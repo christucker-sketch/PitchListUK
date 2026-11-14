@@ -1,5 +1,12 @@
 # Claude status
 
+**14 Nov 2026, FindPitches recovery (Claude Code session with Chris).** Chris commissioned an independent assessment, then a recovery build. Work is on local branch `findpitches-recovery/catalogue` (greenfield + the SEO branch merged); **not pushed, not deployed, no production change.**
+- **Diagnosis (fresh read-only production reads, 14 Nov):** UK shows 123 listings from 3 sites (120 from one organiser); US is 100% Eventeny. The shadow D1 is 8.09 GB and grows 149 MB a day. Stored documents are 0.5 KB stubs, so the 13 Nov handoff's document-growth hypothesis is wrong: growth comes from the producer re-delivering about 1,500 listings a day as new revisions (80,926 revisions for 2,938 records) plus 24-hour proof renewals.
+- **Built:** a one-table, one-Worker catalogue with a prebuilt snapshot that the existing customer Worker reads behind `CATALOGUE_SOURCE=snapshot`. [Summary, measurements, migration and deployment plan](../../docs/findpitches-recovery-2026-11-14.md). 27 new tests pass.
+- **Overlap warning for Codex:** this touches `platform/findpitches-v3/customer-catalogue.mjs` (one hook) and supersedes the capacity, renewal and materialised-catalogue items in the 13 Nov handoff if Chris adopts it. Please do not start those remediations without checking with Chris.
+- **Next:** Chris decides on the deployment steps in the document. Each one needs his explicit approval.
+- **During the assessment** two of my read-only production queries were too heavy (one D1 overload response, one timeout). No writes. I stopped querying after the second.
+
 **4 Nov, FindPitches V3 D1 incident (Claude producer side).** The Pi decoupling [c03e93e0](../../producer/fp-discovery-lab/deploy/pi/) was **INSTALLED by Chris on fpd-pi at about 09:41 GMT**. Hashes were checked before (the old reviewed versions) and after; the rollback copy is in `/root/fpd-rollback-20261104/`.
 - **Delivery recovered:** cycle at 09:41:44, 110/110 batches, 2743 accepted, 0 rejected, 656 new records. At 10:12 there were no open alerts and the source data was 0.4 h old.
 - **Recheck poll:** failing (`request_failed:database_busy`) until Codex's covering-index fix, which went live about 11:07Z (`8275cb3a`).

@@ -1,0 +1,23 @@
+{
+  "measured_at": "2026-11-14T12:51:07.021Z",
+  "sampled": 57,
+  "by_result": {
+    "transient": 7,
+    "ok": 47,
+    "gone": 2,
+    "closed_signal": 1
+  },
+  "by_detail": {
+    "transient:http_403": 1,
+    "ok:http_200": 46,
+    "transient:fetch_failed": 4,
+    "ok:non_html": 1,
+    "transient:http_502": 2,
+    "gone:http_404": 2,
+    "closed_signal:closure_phrase": 1
+  },
+  "published_after_check": 50,
+  "withdrawn_by_this_single_check": 0,
+  "restored_by_this_check": 1,
+  "note": "Aggregate only. Per-site rows are printed by live-check.mjs and are not committed."
+}

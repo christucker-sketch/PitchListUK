@@ -1,0 +1,22 @@
+name: FindPitches catalogue verification
+# Tests only. Deploys nothing and needs no secrets or installed packages.
+on:
+  pull_request:
+    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', '.github/workflows/findpitches-catalogue-ci.yml']
+  push:
+    branches: ['findpitches-recovery/**']
+    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', '.github/workflows/findpitches-catalogue-ci.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/findpitches-catalogue/*.test.mjs
+      - name: Catalogue Worker and customer hook load cleanly
+        run: node --input-type=module -e "await import('./platform/findpitches-catalogue/worker.mjs'); await import('./platform/findpitches-v3/customer-catalogue.mjs')"

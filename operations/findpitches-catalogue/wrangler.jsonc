@@ -1,0 +1,22 @@
+// FindPitches catalogue Worker. NOT deployed. The database and KV ids below
+// are placeholders: create the resources first (see docs/findpitches-recovery.md),
+// then fill them in. Secrets (CATALOGUE_INGEST_TOKEN, CATALOGUE_OPERATOR_TOKEN)
+// are set with `wrangler secret put`, never committed.
+{
+  "name": "findpitches-catalogue",
+  "main": "../../platform/findpitches-catalogue/worker.mjs",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "triggers": { "crons": ["*/30 * * * *"] },
+  "d1_databases": [
+    { "binding": "CATALOGUE_DB", "database_name": "findpitches-catalogue", "database_id": "REPLACE_WITH_NEW_DATABASE_ID", "migrations_dir": "migrations" }
+  ],
+  "kv_namespaces": [
+    { "binding": "CATALOGUE_KV", "id": "REPLACE_WITH_NEW_KV_NAMESPACE_ID" }
+  ],
+  "vars": {
+    // Source checks stay off until the first import has been reviewed.
+    "CATALOGUE_CHECKS_ENABLED": "false",
+    "CATALOGUE_CHECK_BATCH": "20"
+  }
+}

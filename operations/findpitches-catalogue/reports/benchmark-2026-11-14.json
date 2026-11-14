@@ -1,0 +1,211 @@
+{
+  "measured_at": "2026-11-14T12:53:44.226Z",
+  "inputs": {
+    "mk1_uk": 290,
+    "mk1_us": 704,
+    "mk1_ca": 3,
+    "producer": 1903
+  },
+  "import": {
+    "outcomes": {
+      "mk1_uk": {
+        "total": 290,
+        "inserted": 289,
+        "rejected:discussion_site_is_not_a_route": 1
+      },
+      "mk1_us": {
+        "total": 704,
+        "inserted": 704
+      },
+      "mk1_ca": {
+        "total": 3,
+        "inserted": 3
+      },
+      "producer": {
+        "total": 1903,
+        "inserted": 1893,
+        "changed": 10
+      }
+    },
+    "ms": 4110
+  },
+  "coverage": [
+    {
+      "country": "US",
+      "published": 1026,
+      "source_sites": 154,
+      "named_organisers": 491,
+      "evergreen": 2,
+      "recurring": 515,
+      "dated": 509,
+      "council": 2
+    },
+    {
+      "country": "GB",
+      "published": 385,
+      "source_sites": 218,
+      "named_organisers": 128,
+      "evergreen": 172,
+      "recurring": 93,
+      "dated": 120,
+      "council": 108
+    },
+    {
+      "country": "AU",
+      "published": 165,
+      "source_sites": 13,
+      "named_organisers": 118,
+      "evergreen": 0,
+      "recurring": 139,
+      "dated": 26,
+      "council": 3
+    },
+    {
+      "country": "NZ",
+      "published": 35,
+      "source_sites": 4,
+      "named_organisers": 13,
+      "evergreen": 0,
+      "recurring": 32,
+      "dated": 3,
+      "council": null
+    },
+    {
+      "country": "CA",
+      "published": 25,
+      "source_sites": 22,
+      "named_organisers": 11,
+      "evergreen": 1,
+      "recurring": 22,
+      "dated": 2,
+      "council": 3
+    },
+    {
+      "country": "IE",
+      "published": 2,
+      "source_sites": 2,
+      "named_organisers": 1,
+      "evergreen": 0,
+      "recurring": 1,
+      "dated": 1,
+      "council": null
+    }
+  ],
+  "suppressed": [
+    {
+      "reason": "event_ended",
+      "n": 674
+    },
+    {
+      "reason": "deadline_passed",
+      "n": 289
+    },
+    {
+      "reason": "stale_unchecked",
+      "n": 284
+    },
+    {
+      "reason": "not_open_to_traders",
+      "n": 4
+    }
+  ],
+  "concentration": [
+    {
+      "country": "US",
+      "source_host": "eventeny.com",
+      "n": 782
+    },
+    {
+      "country": "GB",
+      "source_host": "ukcraftfairs.com",
+      "n": 108
+    },
+    {
+      "country": "US",
+      "source_host": "marketspread.com",
+      "n": 55
+    },
+    {
+      "country": "GB",
+      "source_host": "localstalls.com",
+      "n": 34
+    },
+    {
+      "country": "US",
+      "source_host": "vendorsmap.com",
+      "n": 23
+    },
+    {
+      "country": "US",
+      "source_host": "form.jotform.com",
+      "n": 9
+    }
+  ],
+  "distinct_opportunities_published": 1638,
+  "rows_served_today": 1638,
+  "storage": {
+    "day0": {
+      "rows": 2889,
+      "bytes": 2879488,
+      "snapshot_bytes": 1118454
+    },
+    "day30": {
+      "rows": 2889,
+      "events": 693,
+      "bytes": 3358720
+    },
+    "growth_bytes_per_day": 15974,
+    "in_place_updates_over_30_days": 63011,
+    "v3_measured_growth_bytes_per_day": 149000000,
+    "v3_measured_size_bytes": 8088000000
+  },
+  "serving": {
+    "snapshot_bytes": 1118454,
+    "cold_parse_and_map_ms": 71.6,
+    "database_queries_per_page_view": 0,
+    "kv_reads_per_page_view": "<=1 (edge cached 60 s)",
+    "read": {
+      "p50_ms": 0.02,
+      "p95_ms": 0.04
+    },
+    "search_uk": {
+      "p50_ms": 0.36,
+      "p95_ms": 0.61
+    },
+    "search_us": {
+      "p50_ms": 1.2,
+      "p95_ms": 1.71
+    },
+    "home": {
+      "p50_ms": 6.09,
+      "p95_ms": 7.52
+    },
+    "v3_measured_rows_read_per_page_view": 190000
+  },
+  "daily_sample": [
+    {
+      "day": 1,
+      "redelivered": 1903,
+      "refreshed": 1903,
+      "unchanged": 0,
+      "checked": 1000,
+      "bytes": 3239936
+    },
+    {
+      "day": 15,
+      "redelivered": 1903,
+      "refreshed": 1903,
+      "unchanged": 0,
+      "checked": 367,
+      "bytes": 3321856
+    },
+    {
+      "day": 30,
+      "redelivered": 1903,
+      "refreshed": 1903,
+      "unchanged": 0,
+      "checked": 297,
+      "bytes": 3358720
+    }
+  ]
+}

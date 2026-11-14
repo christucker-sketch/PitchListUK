@@ -1,0 +1,56 @@
+// Build the catalogue's initial load from existing data. Writes nothing to
+// Cloudflare: it produces batch files for POST /import and a dry-run report.
+//
+//   node operations/findpitches-catalogue/migrate.mjs --out <dir> [--v3 page1.json page2.json ...] [--producer export.jsonl]
+//
+// Sources, in load order (later, fresher sightings of the same page win):
+//   1. the PitchList UK / US / CA catalogues in functions/_data
+//   2. V3 entities exported with v3-export.sql (keeps V3 ids, so saved
+//      opportunities and already-indexed URLs carry over)
+//   3. a discovery-producer export (JSONL), or the 9 Oct fixture if none given
+import fs from 'node:fs';
+import path from 'node:path';
+import { openCatalogue, realSources, readDataModule } from './local.mjs';
+import { upsertMany } from '../../platform/findpitches-catalogue/store.mjs';
+import { buildSnapshot } from '../../platform/findpitches-catalogue/snapshot.mjs';
+import { producerRecord, v3Entity } from '../../platform/findpitches-catalogue/importers.mjs';
+
+const args = process.argv.slice(2), flag = name => args.includes(name);
+const values = name => { const i = args.indexOf(name); if (i < 0) return []; const out = []; for (let j = i + 1; j < args.length && !args[j].startsWith('--'); j++) out.push(args[j]); return out; };
+const outDir = values('--out')[0];
+if (!outDir) { console.error('usage: migrate.mjs --out <dir> [--v3 files...] [--producer export.jsonl]'); process.exit(2); }
+fs.mkdirSync(outDir, { recursive: true });
+
+const sources = realSources(), now = new Date().toISOString();
+const rowsOf = file => { const data = JSON.parse(fs.readFileSync(file, 'utf8')); return Array.isArray(data) ? (data[0]?.results ?? data) : data.results ?? data.rows ?? []; };
+const v3Rows = values('--v3').flatMap(rowsOf);
+const producerFile = values('--producer')[0];
+const producerRows = producerFile ? fs.readFileSync(producerFile, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l)) : null;
+
+// Each load step: the format name POST /import understands, the raw rows it
+// sends, and the same rows mapped locally for the dry run.
+const steps = [
+  { format: 'mk1_uk', rows: sources.mk1_uk.rows, candidates: sources.mk1_uk.candidates },
+  { format: 'mk1_uk', rows: sources.mk1_ca.rows, candidates: sources.mk1_ca.candidates },
+  { format: 'mk1_international', rows: sources.mk1_us.rows, candidates: sources.mk1_us.candidates, exported_at: readDataModule('functions/_data/us-opportunities.mjs').exported_at },
+  ...(v3Rows.length ? [{ format: 'v3', rows: v3Rows, candidates: v3Rows.map(v3Entity) }] : []),
+  producerRows ? { format: 'producer', rows: producerRows, candidates: producerRows.map(producerRecord) } : { format: 'site', rows: sources.producer.rows, candidates: sources.producer.candidates },
+];
+
+const db = openCatalogue(), report = { built_at: now, steps: [] };
+let batch = 0;
+for (const step of steps) {
+  const outcome = await upsertMany(db, step.candidates, now);
+  for (let i = 0; i < step.rows.length; i += 250) {
+    const body = { format: step.format, rows: step.rows.slice(i, i + 250), ...(step.exported_at ? { exported_at: step.exported_at } : {}) };
+    fs.writeFileSync(path.join(outDir, `batch-${String(++batch).padStart(4, '0')}-${step.format}.json`), JSON.stringify(body));
+  }
+  report.steps.push({ format: step.format, rows: step.rows.length, outcome });
+}
+const { snapshot } = await buildSnapshot(db, now);
+report.batches = batch;
+report.expected_published = snapshot.count;
+report.by_country = db.sqlite.prepare("SELECT country, status, COALESCE(status_reason,'') AS reason, COUNT(*) AS n FROM listings GROUP BY 1,2,3 ORDER BY 1,2,4 DESC").all();
+db.close();
+fs.writeFileSync(path.join(outDir, 'dry-run-report.json'), JSON.stringify(report, null, 2) + '\n');
+if (!flag('--quiet')) console.log(JSON.stringify({ batches: report.batches, expected_published: report.expected_published, steps: report.steps }, null, 2));

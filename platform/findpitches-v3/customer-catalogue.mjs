@@ -9,6 +9,7 @@ import {customerError,stmt} from './customer-security.mjs';
 import {validVenueCoordinates} from './source-coordinates.mjs';
 import {validAddressCoordinates} from './address-coordinates.mjs';
 import {USABLE_ROUTE_POLICY,USABLE_ROUTE_TYPES} from './usable-route.mjs';
+import {readSnapshotCatalogue} from '../findpitches-catalogue/customer-read.mjs';
 
 export const types={christmas_market:'Christmas market',holiday_market:'Holiday market',food_festival:'Food festival',festival:'Festival',market:'Market',street_trading:'Street trading',show:'Show',concession:'Concession',event:'Event',sport:'Sports & stadiums'};
 export const marketOf=code=>{const m=MARKETS.find(m=>m.code===code);if(!m)throw customerError('unknown_market',404);return m;};
@@ -94,7 +95,15 @@ async function cachedFull(env,now,seconds){
   if(hit&&age>=0&&age<=seconds*1000)return hit;
   const snapshot=await fetchSnapshot(env,{kind:'full'},now);fullCache.set(env.V3_READY_API,snapshot);return snapshot;
 }
+// CATALOGUE_SOURCE=snapshot serves every read from the prebuilt catalogue
+// snapshot in KV (no database query per page view). Unset it to fall back to
+// the previous live proof read below.
+export const snapshotCatalogue=env=>env.CATALOGUE_SOURCE==='snapshot'&&Boolean(env.CATALOGUE_KV);
 export async function readCatalogue(env,now,options={}) {
+  if(snapshotCatalogue(env)){
+    try{return await readSnapshotCatalogue(env,now,catalogueScope(options),{regionOf:proofRegion,typeLabel:t=>types[t]??'Event',pathOf:routes.opportunityPath,today:budgetDay});}
+    catch(error){if(error?.code==='service_unavailable')throw customerError('service_unavailable',503);throw error;}
+  }
   if(!env.V3_READY_API||!env.V3_STAGING_TOKEN)throw customerError('service_unavailable',503);
   const scope=catalogueScope(options),seconds=catalogueCacheSeconds(env);
   let snapshot=null;
