@@ -1,0 +1,9 @@
+{
+  "input_directory": "/srv/fpd/export/v3",
+  "file_pattern": "feed.jsonl",
+  "ingest_url": "https://SET-BY-fpd-catalogue-go-live.invalid",
+  "token_file": "/etc/fpd/catalogue-ingest.env",
+  "state_dir": "/srv/fpd/delivery/catalogue-state",
+  "environment": "shadow",
+  "interval_seconds": 900
+}

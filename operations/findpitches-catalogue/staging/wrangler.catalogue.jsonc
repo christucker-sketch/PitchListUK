@@ -1,0 +1,28 @@
+// STAGING catalogue Worker. NOT deployed. Separate name, database and KV
+// namespace from anything in production; nothing here reads or writes V3.
+// Fill in the two ids after creating the resources (see
+// docs/findpitches-recovery-phase2-2026-11-14.md, "Staging deployment").
+// Secrets are set with `wrangler secret put`, never committed:
+//   CATALOGUE_INGEST_TOKEN    the Pi producer's delivery token
+//   CATALOGUE_OPERATOR_TOKEN  imports, review, status
+{
+  "name": "findpitches-catalogue-staging",
+  "main": "../../../platform/findpitches-catalogue/worker.mjs",
+  "compatibility_date": "2026-10-01",
+  // The Pi needs an https origin to deliver to. Every route except /health
+  // requires a token, and /health returns times only.
+  "workers_dev": true,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/30 * * * *"] },
+  "d1_databases": [
+    { "binding": "CATALOGUE_DB", "database_name": "findpitches-catalogue-staging", "database_id": "REPLACE_WITH_STAGING_DATABASE_ID", "migrations_dir": "../migrations" }
+  ],
+  "kv_namespaces": [
+    { "binding": "CATALOGUE_KV", "id": "REPLACE_WITH_STAGING_KV_NAMESPACE_ID" }
+  ],
+  "vars": {
+    // Source checks stay off until the first import has been reviewed.
+    "CATALOGUE_CHECKS_ENABLED": "false",
+    "CATALOGUE_CHECK_BATCH": "20"
+  }
+}

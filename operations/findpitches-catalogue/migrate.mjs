@@ -34,7 +34,7 @@ const steps = [
   { format: 'mk1_uk', rows: sources.mk1_ca.rows, candidates: sources.mk1_ca.candidates },
   { format: 'mk1_international', rows: sources.mk1_us.rows, candidates: sources.mk1_us.candidates, exported_at: readDataModule('functions/_data/us-opportunities.mjs').exported_at },
   ...(v3Rows.length ? [{ format: 'v3', rows: v3Rows, candidates: v3Rows.map(v3Entity) }] : []),
-  producerRows ? { format: 'producer', rows: producerRows, candidates: producerRows.map(producerRecord) } : { format: 'site', rows: sources.producer.rows, candidates: sources.producer.candidates },
+  producerRows ? { format: 'producer', rows: producerRows, candidates: producerRows.map(r => producerRecord(r)) } : { format: 'site', rows: sources.producer.rows, candidates: sources.producer.candidates },
 ];
 
 const db = openCatalogue(), report = { built_at: now, steps: [] };

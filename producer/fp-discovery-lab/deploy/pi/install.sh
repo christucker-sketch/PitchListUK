@@ -138,7 +138,7 @@ install -d -m 0755 -o root -g root /opt/fpd /opt/fpd/bin /opt/fpd/delivery /etc/
 install -d -m 0755 -o root -g root "$SRV"
 install -d -m 0750 -o fpd -g fpd "$SRV/data" "$SRV/backups"
 install -d -m 0755 -o fpd -g fpd "$SRV/export"          # non-secret feed, readable by the delivery user
-install -d -m 0700 -o fpdv3 -g fpdv3 "$SRV/delivery" "$SRV/delivery/state"
+install -d -m 0700 -o fpdv3 -g fpdv3 "$SRV/delivery" "$SRV/delivery/state" "$SRV/delivery/catalogue-state"
 
 # ---------------------------------------------------------------- Node 22 (delivery runner)
 log "Node $NODE_VERSION"
@@ -173,6 +173,8 @@ for f in "$KIT"/bin/*; do install -m 0755 "$f" "/opt/fpd/bin/$(basename "$f")"; 
 log "Configuration"
 [[ -f /etc/fpd/fpd.env ]] || install -m 0644 "$KIT/config/fpd.env" /etc/fpd/fpd.env
 install -m 0644 "$KIT/config/v3-runner.json" /etc/fpd/v3-runner.json
+# Catalogue delivery (second, independent delivery): keep the target URL chosen with fpd-catalogue-go-live.
+[[ -f /etc/fpd/catalogue-runner.json ]] || install -m 0644 "$KIT/config/catalogue-runner.json" /etc/fpd/catalogue-runner.json
 if [[ -f /etc/fpd/v3-feed.enabled ]]; then   # keep the delivery source chosen with fpd-v3-feed
   jq '.input_directory="/srv/fpd/export/v3" | .file_pattern="feed.jsonl"' /etc/fpd/v3-runner.json > /etc/fpd/.v3-runner.tmp
   chmod 0644 /etc/fpd/.v3-runner.tmp; mv -f /etc/fpd/.v3-runner.tmp /etc/fpd/v3-runner.json
@@ -182,6 +184,7 @@ fi
 install -d -m 0755 /opt/fpd/kit
 rsync -a --delete --exclude '*.log' "$KIT/" /opt/fpd/kit/
 if [[ -f /etc/fpd/v3-ingest.env ]]; then chown fpdv3:fpdv3 /etc/fpd/v3-ingest.env; chmod 0600 /etc/fpd/v3-ingest.env; fi
+if [[ -f /etc/fpd/catalogue-ingest.env ]]; then chown fpdv3:fpdv3 /etc/fpd/catalogue-ingest.env; chmod 0600 /etc/fpd/catalogue-ingest.env; fi
 
 # ---------------------------------------------------------------- import data from the PC
 if [[ -n "$IMPORT" ]]; then
@@ -228,6 +231,8 @@ if [[ $NO_SYSTEMD -eq 0 ]]; then
   if systemctl is-enabled --quiet fpd-v3-delivery 2>/dev/null; then systemctl reenable fpd-v3-delivery >/dev/null 2>&1 || warn "could not refresh fpd-v3-delivery enable links"; fi
   # The delivery runner is a long-lived loop: restart it (only if already live) so updated runner code takes effect.
   if systemctl is-active --quiet fpd-v3-delivery; then systemctl restart fpd-v3-delivery; echo "restarted fpd-v3-delivery (new runner code)"; fi
+  # Catalogue delivery is never enabled here (use: sudo fpd-catalogue-go-live <url>). If it is already live, pick up new runner code.
+  if systemctl is-active --quiet fpd-catalogue-delivery; then systemctl restart fpd-catalogue-delivery; echo "restarted fpd-catalogue-delivery (new runner code)"; fi
   systemctl list-timers 'fpd-*' --no-pager
 fi
 

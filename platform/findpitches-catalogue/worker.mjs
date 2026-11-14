@@ -1,7 +1,8 @@
 // The whole catalogue back end: one Worker, one D1 database, one KV value.
 //
 //   cron            check a small batch of due sources, rebuild the snapshot
-//   POST /ingest    discovery producer delivers export records (ingest token)
+//   POST /imports   a discovery pipeline delivers export records (its own token)
+//   POST /ingest    the same, with a plain summary instead of a delivery receipt
 //   POST /import    operator loads an existing catalogue (operator token)
 //   POST /review    operator approves or rejects one listing
 //   POST /snapshot  operator forces a rebuild
@@ -36,10 +37,38 @@ async function readRecords(request) {
 const IMPORTERS = {
   mk1_uk: rows => rows.map(mk1Uk),
   mk1_international: (rows, body) => rows.map(r => mk1International(r, body.exported_at)),
-  producer: rows => rows.map(producerRecord),
+  producer: rows => rows.map(r => producerRecord(r)),
   site: rows => rows.map(siteOpportunity),
   v3: rows => rows.map(v3Entity),
 };
+
+// Discovery pipelines that may deliver, each with its own secret. The origin
+// recorded on a listing comes from the token, not from the payload. A pipeline
+// whose secret is not set cannot deliver. Adding a pipeline is one line here
+// and one secret; nothing else in the catalogue knows which pipelines exist.
+const PIPELINES = [['producer', 'CATALOGUE_INGEST_TOKEN'], ['mycelium', 'CATALOGUE_MYCELIUM_TOKEN']];
+async function pipelineOf(request, env) {
+  for (const [origin, secret] of PIPELINES) if (await authorised(request, env[secret])) return origin;
+  return null;
+}
+
+// Store one delivery. Every record ends in exactly one place: a listing
+// (published or suppressed with a reason), the refusal list (with a reason),
+// or `malformed` when it is not a record at all.
+async function ingest(db, origin, records, now) {
+  const good = records.filter(r => r && typeof r === 'object' && !Array.isArray(r)), malformed = records.length - good.length;
+  const summary = await upsertMany(db, good.map(r => producerRecord(r, origin)), now);
+  const not_listed = Object.fromEntries(Object.entries(summary).filter(([k]) => k.startsWith('rejected:')).map(([k, v]) => [k.slice(9), v]));
+  const inserted = summary.inserted ?? 0, changed = summary.changed ?? 0;
+  // Delivery heartbeat for monitoring, one small row per pipeline. Written when
+  // something arrived or every ten minutes, not on every batch.
+  const key = 'ingest:' + origin, had = JSON.parse((await db.prepare('SELECT value FROM catalogue_meta WHERE key=?').bind(key).first())?.value ?? '{}');
+  if (inserted || changed || !had.last_at || Date.parse(now) - Date.parse(had.last_at) > 600000) {
+    const next = { last_at: now, last_new_at: inserted ? now : had.last_new_at ?? null, last_change_at: inserted || changed ? now : had.last_change_at ?? null };
+    await db.prepare('INSERT INTO catalogue_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key, JSON.stringify(next)).run();
+  }
+  return { summary, malformed, not_listed, inserted, changed };
+}
 
 export async function rebuild(env, now) {
   const { snapshot, refreshed, pruned } = await buildSnapshot(env.CATALOGUE_DB, now);
@@ -52,27 +81,38 @@ export default {
     const url = new URL(request.url), now = new Date().toISOString(), db = env.CATALOGUE_DB;
     try {
       if (url.pathname === '/health' && request.method === 'GET') {
-        const built = await db.prepare("SELECT value FROM catalogue_meta WHERE key='snapshot_built_at'").first();
-        return json({ ok: true, snapshot_built_at: built?.value ?? null });
+        const meta = Object.fromEntries((await db.prepare("SELECT key,value FROM catalogue_meta WHERE key='snapshot_built_at' OR key LIKE 'ingest:%'").all()).results.map(r => [r.key, r.value]));
+        // Times only, so an outside monitor can tell a stalled feed or snapshot
+        // from a healthy one. No listing data.
+        const deliveries = Object.fromEntries(Object.entries(meta).filter(([k]) => k.startsWith('ingest:')).map(([k, v]) => [k.slice(7), JSON.parse(v)]));
+        return json({ ok: true, snapshot_built_at: meta.snapshot_built_at ?? null, deliveries });
       }
       if (url.pathname === '/ingest' && request.method === 'POST') {
-        if (!await authorised(request, env.CATALOGUE_INGEST_TOKEN)) return json({ error: 'unauthorised' }, 401);
-        const { records } = await readRecords(request);
-        return json({ accepted: await upsertMany(db, records.map(producerRecord), now) });
+        const origin = await pipelineOf(request, env);
+        if (!origin) return json({ error: 'unauthorised' }, 401);
+        const { records } = await readRecords(request), result = await ingest(db, origin, records, now);
+        return json({ accepted: result.summary, malformed: result.malformed });
       }
       // The existing producer delivery client (operations/findpitches-v3/producer-delivery.mjs)
       // can be pointed here unchanged: same routes, same receipt shape. The
       // catalogue schedules its own source checks, so it never asks the
       // producer for rechecks.
       if (['/imports', '/rechecks', '/rechecks/ack'].includes(url.pathname)) {
-        if (!await authorised(request, env.CATALOGUE_INGEST_TOKEN)) return json({ error: 'unauthorised' }, 401);
+        const origin = await pipelineOf(request, env);
+        if (!origin) return json({ error: 'unauthorised' }, 401);
         if (url.pathname === '/rechecks' && request.method === 'GET') return json({ requests: [], next_cursor: null });
         if (url.pathname === '/rechecks/ack' && request.method === 'POST') return json({ acknowledged: 0 });
         if (url.pathname === '/imports' && request.method === 'POST') {
-          const { records } = await readRecords(request), summary = await upsertMany(db, records.map(producerRecord), now);
-          const rejected = Object.entries(summary).filter(([k]) => k.startsWith('rejected:')).reduce((n, [, v]) => n + v, 0);
-          const inserted = (summary.inserted ?? 0) + (summary.changed ?? 0);
-          return json({ accepted: records.length - rejected, rejected, inserted, duplicates: records.length - inserted, record_ids: [], errors: [] });
+          // Receipt in the shape the delivery client checks. `accepted` means the
+          // catalogue has taken custody of the record: it is a listing, or it is
+          // on the refusal list with its reason (`not_listed`). `rejected` is only
+          // for input that is not a record. A refusal is therefore visible in the
+          // receipt and in /status without making the delivery client report a
+          // failed delivery and re-alert every cycle.
+          const { records } = await readRecords(request), result = await ingest(db, origin, records, now);
+          const inserted = result.inserted + result.changed;
+          return json({ accepted: records.length - result.malformed, rejected: result.malformed, inserted, duplicates: records.length - inserted, record_ids: [], errors: [],
+            new_listings: result.inserted, changed_listings: result.changed, not_listed: result.not_listed });
         }
         return json({ error: 'not_found' }, 404);
       }

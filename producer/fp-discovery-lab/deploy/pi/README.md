@@ -158,6 +158,21 @@ sudo fpd-v3-feed enable      # deliver export/v3/feed.jsonl
 sudo fpd-v3-feed disable     # back to full/current.jsonl
 ```
 
+**Second delivery: the FindPitches catalogue (OFF until started).** The same runner can also send the export to the
+recovery catalogue, as a separate service with its own token, config (`/etc/fpd/catalogue-runner.json`) and state
+(`/srv/fpd/delivery/catalogue-state`). It reads `export/v3/feed.jsonl`, so the catalogue is told about closures. V3
+delivery is not changed, read or restarted by it. Contract: `docs/findpitches-catalogue-ingest-contract.md`.
+
+```bash
+sudo fpd-set-catalogue-token                      # paste the catalogue's own ingest token (the V3 token is refused)
+sudo fpd-catalogue-go-live https://<catalogue worker origin>   # two verification cycles, then enables the service
+sudo fpd-catalogue-go-live status
+sudo fpd-catalogue-go-live stop                   # stop and disable; V3 delivery carries on
+```
+
+A record the catalogue cannot list (for example an unsupported country) is reported in the receipt as `not_listed`
+with its reason and is not a delivery failure. `fpd-status` and the email alerts cover this delivery once it is live.
+
 **Evidence pack** (read-only, no token): `sudo fpd-evidence` writes `~/fpd-evidence-<stamp>.tgz` with recheck
 lifecycle, per-country breakdown, delivery receipts, dedupe candidates, the current export files and service
 state. `--with-db` also copies the newest nightly DB backup to your home directory.

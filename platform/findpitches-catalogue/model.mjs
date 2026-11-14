@@ -111,6 +111,9 @@ export function normalise(candidate) {
     source_url: source_url ?? application_url, application_url: application_url ?? source_url,
     sells: [...new Set((candidate.sells ?? []).filter(s => ['food', 'craft', 'market', 'general'].includes(s)))].sort(),
     origin: clean(candidate.origin) ?? 'unknown', origin_ref: clean(candidate.origin_ref),
+    // Provenance only: never part of the customer content or its hash.
+    discovery_source: clean(candidate.discovery_source)?.slice(0, 60) ?? null,
+    discovery_detail: clean(candidate.discovery_detail)?.slice(0, 120) ?? null,
     source_checked_at: Number.isFinite(Date.parse(candidate.source_checked_at)) ? new Date(candidate.source_checked_at).toISOString() : null,
   };
   listing.source_host = hostOf(listing.source_url);

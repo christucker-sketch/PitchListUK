@@ -103,6 +103,19 @@ problems() {
     fi
     [[ $(systemctl is-active fpd-v3-delivery 2>/dev/null) == active ]] || printf 'delivery_down\tfpd-v3-delivery service is not running\n'
   fi
+  # catalogue delivery (second, independent delivery). Checked only once it has gone live (sudo fpd-catalogue-go-live <url>):
+  # the marker is its own status file, which exists only after a first catalogue delivery.
+  local CST=$SRV/delivery/catalogue-state/status.json
+  if [[ -r $CST ]] && [[ $(systemctl is-enabled fpd-catalogue-delivery 2>/dev/null) == enabled ]]; then
+    local cs; cs=$(jq -c '{checked_at,cf:(.consecutive_failures//0),error,status}' "$CST" 2>/dev/null)
+    if [[ -n $cs ]]; then
+      a=$(age_of "$(jq -r .checked_at <<<"$cs")")
+      [[ $a -lt 0 || $a -gt 2700 ]] && printf 'catalogue_delivery_stalled\tNo catalogue delivery for %sh (last %s). Check: systemctl status fpd-catalogue-delivery\n' "$(hrs $a)" "$(jq -r .checked_at <<<"$cs")"
+      if [[ $(jq .cf <<<"$cs") -ge 2 ]]; then
+        printf 'catalogue_delivery_failing\tCatalogue delivery failing: status=%s error=%s consecutive_failures=%s\n' "$(jq -r .status <<<"$cs")" "$(jq -r '.error // "none"' <<<"$cs" | clean)" "$(jq .cf <<<"$cs")"
+      fi
+    fi
+  fi
   # other fpd units in failed state (backup, prune, off-site)
   for u in $(systemctl list-units 'fpd-*' --state=failed --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -v '^fpd-acquire.service$'); do
     printf 'unit_%s\t%s FAILED: %s\n' "${u%.service}" "$u" "$(journalctl -u "$u" -n 3 --no-pager -o cat 2>/dev/null | clean | tr '\n' ' ')"

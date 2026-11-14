@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Start (or stop) the SECOND delivery: the same export, sent to the FindPitches catalogue as well as to V3.
+# V3 delivery (fpd-v3-delivery) is not touched, read or restarted by anything here.
+#   sudo fpd-catalogue-go-live https://<catalogue worker origin>   verify two cycles, then enable the service
+#   sudo fpd-catalogue-go-live stop                                 stop and disable it (state is kept)
+#   sudo fpd-catalogue-go-live status
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
+CFG=/etc/fpd/catalogue-runner.json; S=/srv/fpd/delivery/catalogue-state; FEED=/srv/fpd/export/v3/feed.jsonl
+case "${1:-status}" in
+  status)
+    echo "service: active=$(systemctl is-active fpd-catalogue-delivery 2>/dev/null || true) enabled=$(systemctl is-enabled fpd-catalogue-delivery 2>/dev/null || true)"
+    echo "target:  $(jq -r .ingest_url "$CFG" 2>/dev/null)   source: $(jq -r '.input_directory + "/" + .file_pattern' "$CFG" 2>/dev/null)"
+    if [[ -r $S/status.json ]]; then jq -c '{status, checked_at, last_success_at, records, accepted, rejected, inserted, duplicates, unchanged_export, error, error_detail, consecutive_failures}' "$S/status.json"; else echo "no delivery yet"; fi
+    exit 0 ;;
+  stop)
+    systemctl disable --now fpd-catalogue-delivery.service fpd-catalogue-prune.timer >/dev/null 2>&1 || true
+    echo "[catalogue] stopped and disabled. V3 delivery is unaffected. Delivery state kept in $S."; exit 0 ;;
+esac
+URL="$1"
+[[ "$URL" =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo "give the catalogue Worker origin, e.g. https://findpitches-catalogue-staging.<account>.workers.dev (no path)" >&2; exit 1; }
+[[ "$URL" != "$(jq -r .ingest_url /etc/fpd/v3-runner.json 2>/dev/null)" ]] || { echo "refused: that is the V3 ingest URL" >&2; exit 1; }
+[[ -s /etc/fpd/catalogue-ingest.env ]] || { echo "no token yet: run sudo fpd-set-catalogue-token" >&2; exit 1; }
+[[ -s $FEED ]] || { echo "no $FEED yet: wait for a discovery cycle (it is written every cycle)" >&2; exit 1; }
+install -d -m 0700 -o fpdv3 -g fpdv3 "$S"
+TMP=$(mktemp /etc/fpd/.catalogue-runner.XXXXXX); jq --arg u "$URL" '.ingest_url=$u' "$CFG" > "$TMP"; chmod 0644 "$TMP"; mv -f "$TMP" "$CFG"
+systemctl stop fpd-catalogue-delivery.service 2>/dev/null || true
+run() { runuser -u fpdv3 -- /opt/node22/bin/node /opt/fpd/delivery/producer-runner.mjs --config "$CFG" 2>&1 | tail -1; }
+show() { jq -c '{status, error, error_detail, unchanged_export, records, accepted, rejected, inserted, duplicates}' 2>/dev/null <<<"$1" || echo "$1"; }
+echo "[catalogue] cycle 1 (first delivery sends every record, 25 per request)..."
+T0=$(date +%s); OUT1=$(run); show "$OUT1"; echo "[catalogue] cycle 1 took $(( $(date +%s) - T0 ))s"
+CP=$(ls -1t "$S"/checkpoints/*.json 2>/dev/null | head -1 || true)
+M1=none; [[ -n "$CP" ]] && M1=$(jq -r '"\(.updated_at)|\(.results|length)"' "$CP")
+# What the catalogue did with the records: new listings, and any it could not list (with reasons).
+if [[ -n "$CP" ]]; then
+  jq -c '{complete, total_records, new_listings: ([.results[].new_listings // 0] | add), changed_listings: ([.results[].changed_listings // 0] | add),
+          not_listed: ([.results[] | (.not_listed // {}) | to_entries[]] | group_by(.key) | map({key: .[0].key, value: (map(.value) | add)}) | from_entries)}' "$CP"
+fi
+echo "[catalogue] cycle 2 (unchanged export: must send nothing)..."
+OUT2=$(run); show "$OUT2"
+M2=none; [[ -n "$CP" ]] && M2=$(jq -r '"\(.updated_at)|\(.results|length)"' "$CP")
+ST1=$(jq -r .status <<<"$OUT1" 2>/dev/null || echo unknown); ST2=$(jq -r .status <<<"$OUT2" 2>/dev/null || echo unknown)
+if [[ "$ST1" == delivered && "$ST2" == delivered && "$M1" == "$M2" ]]; then
+  if [[ -d /run/systemd/system ]]; then
+    systemctl enable --now fpd-catalogue-delivery.service fpd-catalogue-prune.timer >/dev/null
+    echo "[catalogue] LIVE: fpd-catalogue-delivery.service enabled (checks every 15 minutes). Stop with: sudo fpd-catalogue-go-live stop"
+  else echo "[catalogue] verification passed (no systemd here: service not enabled)"; fi
+else
+  echo "[catalogue] NOT enabled: cycle 1=$ST1, cycle 2=$ST2. Check: sudo journalctl -u fpd-catalogue-delivery -n 50" >&2; exit 1
+fi

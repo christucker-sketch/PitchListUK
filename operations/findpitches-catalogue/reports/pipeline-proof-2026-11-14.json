@@ -1,0 +1,308 @@
+{
+ "generated_at": "2026-11-14T19:27:53.548Z",
+ "inputs": {
+  "cycle1_records": 875,
+  "cycle2_records": 877
+ },
+ "first_delivery": {
+  "attempts": 2,
+  "status": "delivered",
+  "error": null,
+  "records": 875,
+  "accepted": 875,
+  "rejected": 0,
+  "inserted_or_changed": 850,
+  "unchanged": 25,
+  "unchanged_export": false,
+  "import_requests": 36,
+  "seconds": 2.8
+ },
+ "after_first_delivery": {
+  "listings": 875,
+  "published": 874,
+  "published_by_kind": {
+   "dated": 545,
+   "evergreen": 2,
+   "recurring": 327
+  },
+  "published_by_country": {
+   "US": 651,
+   "GB": 115,
+   "AU": 87,
+   "CA": 13,
+   "NZ": 6,
+   "IE": 2
+  },
+  "published_by_lane": {
+   "eventeny": 620,
+   "localstalls": 109,
+   "ukcraftfairs": 69,
+   "wikidata_seed": 50,
+   "directory": 24,
+   "council": 2
+  },
+  "published_source_sites": {
+   "US": 30,
+   "GB": 22,
+   "CA": 12,
+   "AU": 9,
+   "NZ": 3,
+   "IE": 2
+  },
+  "not_shown_by_reason": {
+   "event_ended": 1
+  },
+  "refused_by_reason": {},
+  "snapshot": {
+   "opportunities": 874,
+   "bytes": 598064
+  },
+  "database_bytes": 978944
+ },
+ "unchanged_export_cycle": {
+  "attempts": 1,
+  "status": "delivered",
+  "error": null,
+  "records": 875,
+  "accepted": 875,
+  "rejected": 0,
+  "inserted_or_changed": 850,
+  "unchanged": 25,
+  "unchanged_export": true,
+  "import_requests": 0,
+  "seconds": 0.2
+ },
+ "second_delivery": {
+  "attempts": 2,
+  "status": "delivered",
+  "error": null,
+  "records": 877,
+  "accepted": 877,
+  "rejected": 0,
+  "inserted_or_changed": 2,
+  "unchanged": 875,
+  "unchanged_export": false,
+  "import_requests": 37,
+  "seconds": 1.2
+ },
+ "new_in_cycle2": {
+  "count": 2,
+  "snapshot_before": 874,
+  "snapshot_after": 876,
+  "records": [
+   {
+    "producer": {
+     "title": "Castledermot",
+     "lifecycle_event": "NEW",
+     "channel": "current",
+     "country": "IE",
+     "lane": "other",
+     "lane_detail": "marketsireland",
+     "state": "OPEN_NOW",
+     "event_start": "2026-12-06",
+     "recurring": null
+    },
+    "listing": {
+     "kind": "dated",
+     "status": "published",
+     "reason": null,
+     "origin": "producer",
+     "origin_ref_matches": true,
+     "discovery_source": "other",
+     "discovery_detail": "marketsireland / platform_enumeration"
+    },
+    "in_snapshot": true,
+    "anonymous": {
+     "http": {
+      "/api/v3/opportunities/<id>": 200,
+      "/ie/opportunity/<id>/": 200,
+      "/api/v3/opportunities?market=IE&page_size=100": 200
+     },
+     "locked": true,
+     "application_url_given": false,
+     "paid_host_leaks": []
+    },
+    "entitled": {
+     "locked": false,
+     "application_url_is_the_producer_route": true
+    }
+   },
+   {
+    "producer": {
+     "title": "Verdant Works Christmas Market: Food & Drinks",
+     "lifecycle_event": "NEW",
+     "channel": "current",
+     "country": "GB",
+     "lane": "organiser_site",
+     "lane_detail": "dundee_heritage_markets_sco",
+     "state": "OPEN_NOW",
+     "event_start": "2026-11-28",
+     "recurring": null
+    },
+    "listing": {
+     "kind": "dated",
+     "status": "published",
+     "reason": null,
+     "origin": "producer",
+     "origin_ref_matches": true,
+     "discovery_source": "organiser_site",
+     "discovery_detail": "dundee_heritage_markets_sco / other"
+    },
+    "in_snapshot": true,
+    "anonymous": {
+     "http": {
+      "/api/v3/opportunities/<id>": 200,
+      "/uk/opportunity/<id>/": 200,
+      "/api/v3/opportunities?market=GB&page_size=100": 200
+     },
+     "locked": true,
+     "application_url_given": false,
+     "paid_host_leaks": []
+    },
+    "entitled": {
+     "locked": false,
+     "application_url_is_the_producer_route": true
+    }
+   }
+  ]
+ },
+ "standing_route_example": {
+  "producer": {
+   "title": "South Downs Food Festival",
+   "lifecycle_event": "UNCHANGED",
+   "channel": "current",
+   "country": "GB",
+   "lane": "directory",
+   "lane_detail": "rosemary_food_festivals",
+   "state": "OPEN_NOW",
+   "event_start": null,
+   "recurring": null
+  },
+  "listing": {
+   "kind": "evergreen",
+   "status": "published",
+   "reason": null,
+   "origin": "producer",
+   "origin_ref_matches": true,
+   "discovery_source": "directory",
+   "discovery_detail": "rosemary_food_festivals / directory_follow"
+  },
+  "in_snapshot": true,
+  "anonymous": {
+   "http": {
+    "/api/v3/opportunities/<id>": 200,
+    "/uk/opportunity/<id>/": 200,
+    "/api/v3/opportunities?market=GB&page_size=100": 200
+   },
+   "locked": true,
+   "application_url_given": false,
+   "paid_host_leaks": []
+  },
+  "entitled": {
+   "locked": false,
+   "application_url_is_the_producer_route": true
+  }
+ },
+ "dated_event_example": {
+  "producer": {
+   "title": "The Melanin Market",
+   "lifecycle_event": "UNCHANGED",
+   "channel": "current",
+   "country": "US",
+   "lane": "eventeny",
+   "lane_detail": null,
+   "state": "OPEN_NOW",
+   "event_start": "2027-06-26",
+   "recurring": null
+  },
+  "listing": {
+   "kind": "dated",
+   "status": "published",
+   "reason": null,
+   "origin": "producer",
+   "origin_ref_matches": true,
+   "discovery_source": "eventeny",
+   "discovery_detail": "platform_enumeration"
+  },
+  "in_snapshot": true,
+  "anonymous": {
+   "http": {
+    "/api/v3/opportunities/<id>": 200,
+    "/us/opportunity/<id>/": 200,
+    "/api/v3/opportunities?market=US&page_size=100": 200
+   },
+   "locked": true,
+   "application_url_given": false,
+   "paid_host_leaks": []
+  },
+  "entitled": {
+   "locked": false,
+   "application_url_is_the_producer_route": true
+  }
+ },
+ "thirty_days_of_redelivery": {
+  "deliveries": 240,
+  "records_sent": 210480,
+  "listing_rows_before": 877,
+  "listing_rows_after": 877,
+  "row_updates": 29818,
+  "event_rows_added": 0,
+  "database_bytes_before": 978944,
+  "database_bytes_after": 991232,
+  "seconds": 358,
+  "note": "check times are advanced 3 hours per delivery, so the 20-hour freshness step allows at most one small update per listing per day"
+ },
+ "watch_and_held_delivery": {
+  "attempts": 2,
+  "status": "delivered",
+  "error": null,
+  "records": 2342,
+  "accepted": 2342,
+  "rejected": 0,
+  "inserted_or_changed": 1450,
+  "unchanged": 892,
+  "unchanged_export": false,
+  "import_requests": 95,
+  "seconds": 6.7
+ },
+ "watch_and_held": {
+  "records": 1465,
+  "by_channel": {
+   "watch": 1295,
+   "held": 170
+  },
+  "newly_published": 52,
+  "published_by_producer_state": {
+   "ENQUIRY_AVAILABLE": 1,
+   "OPEN_NOW": 19,
+   "ROLLING": 9,
+   "UPCOMING_NOT_OPEN": 23
+  },
+  "not_shown_by_reason": {
+   "deadline_passed": 842,
+   "not_open_to_traders": 452,
+   "event_ended": 105
+  },
+  "refused_by_reason": {
+   "unsupported_country": 14
+  },
+  "new_listings": 1450,
+  "refused": 14,
+  "same_page_as_an_existing_listing": 1
+ },
+ "operator_status_sample": {
+  "arrivals_rows": 27,
+  "rejections": [
+   {
+    "origin": "producer",
+    "reason": "unsupported_country",
+    "n": 14,
+    "last_seen_at": "2026-11-14T19:34:02.416Z"
+   }
+  ],
+  "deliveries": "{\"last_at\":\"2026-11-14T19:34:02.416Z\",\"last_new_at\":\"2026-11-14T19:34:02.416Z\",\"last_change_at\":\"2026-11-14T19:34:02.416Z\"}"
+ },
+ "local_delivery_retries": {
+  "producer_delivery_cycle_failed:EPERM": 126
+ }
+}

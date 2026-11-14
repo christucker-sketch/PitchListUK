@@ -3,6 +3,8 @@
 # 30 days of checkpoints (always at least the newest 20). Runs as user fpdv3.
 set -euo pipefail
 S=/srv/fpd/delivery/state
+# An optional argument names another runner state directory (the catalogue delivery keeps its own).
+if [[ -n "${1:-}" ]]; then S=$1; fi
 # (2026-10-12) Fixed: with pipefail, an empty glob (ls exit 2) or a final non-matching "[[ ]] &&" test (exit 1) used to
 # fail the whole unit once more than 20 checkpoints existed, none older than 30 days.
 shopt -s nullglob

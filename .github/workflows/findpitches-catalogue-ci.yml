@@ -2,10 +2,10 @@ name: FindPitches catalogue verification
 # Tests only. Deploys nothing and needs no secrets or installed packages.
 on:
   pull_request:
-    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', '.github/workflows/findpitches-catalogue-ci.yml']
+    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', 'producer/fp-discovery-lab/deploy/pi/delivery/**', '.github/workflows/findpitches-catalogue-ci.yml']
   push:
     branches: ['findpitches-recovery/**']
-    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', '.github/workflows/findpitches-catalogue-ci.yml']
+    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', 'producer/fp-discovery-lab/deploy/pi/delivery/**', '.github/workflows/findpitches-catalogue-ci.yml']
 permissions:
   contents: read
 jobs:

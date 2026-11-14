@@ -24,7 +24,7 @@ test('every write and status route needs the right token; health exposes no list
   assert.equal((await call('GET', '/status', null)).status, 401);
   assert.equal((await call('POST', '/review', INGEST, {})).status, 401);
   const health = await call('GET', '/health', null);
-  assert.equal(health.status, 200); assert.deepEqual(Object.keys(await health.json()).sort(), ['ok', 'snapshot_built_at']);
+  assert.equal(health.status, 200); assert.deepEqual(Object.keys(await health.json()).sort(), ['deliveries', 'ok', 'snapshot_built_at']);
   const short = setup(t, { CATALOGUE_INGEST_TOKEN: 'short' });
   assert.equal((await short.call('POST', '/ingest', 'short', { records: [] })).status, 401, 'weak secrets are refused');
 });
@@ -91,10 +91,15 @@ test('the existing producer delivery client can deliver to the catalogue unchang
   // The client validates exactly these identities before recording a delivery.
   assert.equal(receipt.accepted + receipt.rejected, batch.length);
   assert.equal(receipt.inserted + receipt.duplicates, batch.length);
-  assert.deepEqual([receipt.accepted, receipt.rejected, receipt.inserted, Array.isArray(receipt.record_ids), Array.isArray(receipt.errors)], [2, 1, 2, true, true]);
+  // A record the catalogue cannot list is still taken into custody: it is on
+  // the refusal list with its reason, and the delivery itself has not failed.
+  assert.deepEqual([receipt.accepted, receipt.rejected, receipt.inserted, Array.isArray(receipt.record_ids), Array.isArray(receipt.errors)], [3, 0, 2, true, true]);
+  assert.deepEqual(receipt.not_listed, { unsupported_country: 1 });
+  assert.deepEqual({ ...db.sqlite.prepare('SELECT origin,origin_ref,reason,times FROM ingest_rejections').get() }, { origin: 'producer', origin_ref: batch[2].opportunity_id, reason: 'unsupported_country', times: 1 });
   const replay = await (await call('POST', '/imports', INGEST, { environment: 'shadow', records: batch })).json();
   assert.deepEqual([replay.inserted, replay.duplicates], [0, 3]);
   assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM listings').get().n, 2);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM ingest_rejections').get().n, 1, 're-delivery adds no refusal rows');
   assert.deepEqual(await (await call('GET', '/rechecks?probe=1', INGEST)).json(), { requests: [], next_cursor: null });
   assert.equal((await call('POST', '/rechecks/ack', INGEST, { acknowledgements: [] })).status, 200);
   assert.equal((await call('POST', '/imports', null, { records: batch })).status, 401);

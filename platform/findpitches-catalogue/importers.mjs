@@ -68,7 +68,11 @@ export function mk1International(r, exportedAt) {
 // Discovery producer export record. The producer has already fetched the
 // source and judged the application state; the catalogue takes that at face
 // value instead of re-proving it.
-export function producerRecord(rec) {
+//
+// `origin` names the delivering pipeline. The Worker sets it from the token
+// that authenticated the delivery, never from the payload, so one pipeline
+// cannot write under another's name.
+export function producerRecord(rec, origin = 'producer') {
   const withdrawn = rec.channel === 'retired' || rec.export_readiness === 'RETIRED' || ['WITHDRAWN', 'CLOSED'].includes(rec.lifecycle_event);
   const route = (rec.application_routes ?? []).map(r => r?.url).find(u => /^https:\/\//.test(u ?? ''));
   return {
@@ -80,7 +84,8 @@ export function producerRecord(rec) {
     application_state: withdrawn ? 'HISTORICAL' : rec.application_state,
     type: siteType(rec), sells: siteSells(rec),
     source_url: rec.source_url, application_url: rec.application_url || route || rec.source_url,
-    source_checked_at: rec.last_checked, origin: 'producer', origin_ref: rec.opportunity_id,
+    source_checked_at: rec.last_checked, origin, origin_ref: rec.opportunity_id,
+    discovery_source: rec.discovery_source, discovery_detail: [rec.discovery_source_detail, rec.discovery_strategy].filter(Boolean).join(' / ') || null,
   };
 }
 
