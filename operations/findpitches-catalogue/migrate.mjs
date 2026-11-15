@@ -41,8 +41,8 @@ const db = openCatalogue(), report = { built_at: now, steps: [] };
 let batch = 0;
 for (const step of steps) {
   const outcome = await upsertMany(db, step.candidates, now);
-  for (let i = 0; i < step.rows.length; i += 250) {
-    const body = { format: step.format, rows: step.rows.slice(i, i + 250), ...(step.exported_at ? { exported_at: step.exported_at } : {}) };
+  for (let i = 0; i < step.rows.length; i += 100) {
+    const body = { format: step.format, rows: step.rows.slice(i, i + 100), ...(step.exported_at ? { exported_at: step.exported_at } : {}) };
     fs.writeFileSync(path.join(outDir, `batch-${String(++batch).padStart(4, '0')}-${step.format}.json`), JSON.stringify(body));
   }
   report.steps.push({ format: step.format, rows: step.rows.length, outcome });

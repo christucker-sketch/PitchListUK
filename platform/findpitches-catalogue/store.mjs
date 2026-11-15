@@ -45,12 +45,28 @@ async function findExisting(db, listing, requestedId) {
 // inserted | changed | refreshed | unchanged | older_ignored | superseded | rejected:<reason>.
 export async function upsertListing(db, candidate, now) {
   const { listing, rejected } = normalise(candidate);
-  if (rejected) { await recordRejection(db, candidate, rejected, now); return { id: null, outcome: 'rejected:' + rejected }; }
+  if (rejected) {
+    await recordRejection(db, candidate, rejected, now);
+    // If this pipeline's earlier, valid version of the record is listed, the
+    // listing must not stay up on the strength of a record that is now refused.
+    if (typeof candidate.origin === 'string' && typeof candidate.origin_ref === 'string') {
+      const owned = await q(db, "SELECT id FROM listings WHERE origin=? AND origin_ref=? AND status='published' LIMIT 1", candidate.origin, candidate.origin_ref).first();
+      if (owned) {
+        await q(db, "UPDATE listings SET application_state='UNKNOWN',status='suppressed',status_reason='not_open_to_traders',last_changed_at=? WHERE id=?", now, owned.id).run();
+        await logEvent(db, owned.id, 'suppressed', 'owner_record_refused:' + rejected, now);
+      }
+    }
+    return { id: null, outcome: 'rejected:' + rejected };
+  }
   const requestedId = ID.test(candidate.id ?? '') ? candidate.id : null;
   const existing = unrow(await findExisting(db, listing, requestedId));
 
   if (!existing) {
-    const id = requestedId ?? 'ent_' + (await sha256(listing.url_key + '|' + listing.title_key)).slice(0, 32);
+    let id = requestedId ?? 'ent_' + (await sha256(listing.url_key + '|' + listing.title_key)).slice(0, 32);
+    // A listing keeps its id when its page or title later changes, so the id
+    // derived from this page and title may already belong to another listing.
+    if (!requestedId && await q(db, 'SELECT 1 AS x FROM listings WHERE id=?', id).first())
+      id = 'ent_' + (await sha256([listing.origin, listing.origin_ref, listing.url_key, listing.title_key, now])).slice(0, 32);
     const seen = listing.source_checked_at;
     const due = seen ? addDays(seen, RECHECK_DAYS[listing.kind]) : now;
     const fresh = { ...listing, id, review: 'auto', check_failures: 0, last_check_result: null };
@@ -71,20 +87,36 @@ export async function upsertListing(db, candidate, now) {
   if (existing.origin === listing.origin && listing.origin_ref && existing.origin_ref && existing.origin_ref !== listing.origin_ref && !USABLE_STATES.includes(listing.application_state))
     return { id: existing.id, outcome: 'superseded' };
 
+  const owner = existing.origin === listing.origin, usable = USABLE_STATES.includes(listing.application_state);
+  // The record that owns the listing is the same record: the one named on the
+  // listing, or (after the pipeline re-identified the page) a usable record of
+  // the same pipeline, which then takes the listing over.
+  const ownRecord = owner && (!existing.origin_ref || !listing.origin_ref || existing.origin_ref === listing.origin_ref || usable);
   const had = Date.parse(existing.source_checked_at ?? '') || 0, got = Date.parse(listing.source_checked_at ?? '') || 0;
-  if (got && had && got < had - FRESHNESS_STEP_HOURS * HOUR) return { id: existing.id, outcome: 'older_ignored' };
+  // An older sighting is ignored, except a withdrawal from the owning record:
+  // a withdrawn record carries the time it was last stored, which can predate
+  // our own later check of the page, and it must still take effect.
+  if (got && had && got < had - FRESHNESS_STEP_HOURS * HOUR && !(ownRecord && !usable)) return { id: existing.id, outcome: 'older_ignored' };
 
   const merged = { ...existing };
   for (const field of CONTENT_FIELDS) {
     const value = listing[field];
     const empty = value === null || value === undefined || (Array.isArray(value) && !value.length);
-    if (empty && KEEP_IF_MISSING.includes(field)) continue;
+    // The owning record removing its deadline is a real change (next cycle
+    // opened, or a correction); other gaps never erase what we hold.
+    if (empty && KEEP_IF_MISSING.includes(field) && !(field === 'application_deadline' && ownRecord)) continue;
     if (field === 'sells' && empty) continue;
     merged[field] = value;
   }
   const hash = await contentHash(merged), changed = hash !== existing.content_hash;
   const fresher = got > had + FRESHNESS_STEP_HOURS * HOUR;
-  if (!changed && !fresher) return { id: existing.id, outcome: 'unchanged' };
+  if (!changed && !fresher) {
+    // Same content under the pipeline's new id for this page: the new id takes
+    // the listing over now, so the old id's withdrawal cannot close it later.
+    if (owner && usable && listing.origin_ref && existing.origin_ref && existing.origin_ref !== listing.origin_ref)
+      await q(db, 'UPDATE listings SET origin_ref=? WHERE id=?', listing.origin_ref, existing.id).run();
+    return { id: existing.id, outcome: 'unchanged' };
+  }
 
   if (fresher) {
     merged.source_checked_at = listing.source_checked_at;
@@ -95,15 +127,17 @@ export async function upsertListing(db, candidate, now) {
   const verdict = decide(merged, now), status = verdict.publish ? 'published' : 'suppressed';
   // The pipeline that owns the listing keeps its identity keys and its lane
   // up to date; another pipeline reporting the same page does not take it over.
-  const owner = existing.origin === listing.origin;
-  await q(db, `UPDATE listings SET url_key=?,title_key=?,discovery_source=?,discovery_detail=?,kind=?,type=?,title=?,organiser=?,organiser_type=?,location=?,locality=?,region=?,region_code=?,lat=?,lng=?,coordinate_precision=?,event_start=?,event_end=?,application_deadline=?,application_state=?,source_url=?,application_url=?,source_host=?,sells=?,
+  await q(db, `UPDATE listings SET origin_ref=?,url_key=?,title_key=?,discovery_source=?,discovery_detail=?,kind=?,type=?,title=?,organiser=?,organiser_type=?,location=?,locality=?,region=?,region_code=?,lat=?,lng=?,coordinate_precision=?,event_start=?,event_end=?,application_deadline=?,application_state=?,source_url=?,application_url=?,source_host=?,sells=?,
       content_hash=?,last_seen_at=?,last_changed_at=?,source_checked_at=?,check_failures=?,last_check_result=?,status=?,status_reason=? WHERE id=?`,
+    owner && usable && listing.origin_ref ? listing.origin_ref : existing.origin_ref ?? null,
     owner ? listing.url_key : existing.url_key, owner ? listing.title_key : existing.title_key,
     owner ? listing.discovery_source ?? existing.discovery_source ?? null : existing.discovery_source ?? null, owner ? listing.discovery_detail ?? existing.discovery_detail ?? null : existing.discovery_detail ?? null,
     merged.kind, merged.type, merged.title, merged.organiser, merged.organiser_type, merged.location, merged.locality, merged.region, merged.region_code, merged.lat, merged.lng, merged.coordinate_precision, merged.event_start, merged.event_end, merged.application_deadline, merged.application_state, merged.source_url, merged.application_url, listing.source_host ?? existing.source_host, JSON.stringify(merged.sells),
     hash, now, changed ? now : existing.last_changed_at, merged.source_checked_at, merged.check_failures, merged.last_check_result, status, verdict.reason, existing.id).run();
   if (status !== existing.status) await logEvent(db, existing.id, status, verdict.reason, now);
   else if (changed) await logEvent(db, existing.id, 'changed', null, now);
+  // A record refused earlier and accepted now (by matching this listing) no longer counts as refused.
+  if (changed && listing.origin_ref) await q(db, 'DELETE FROM ingest_rejections WHERE key=?', listing.origin + '|' + listing.origin_ref).run();
   return { id: existing.id, outcome: changed ? 'changed' : 'refreshed', published: verdict.publish, reason: verdict.reason };
 }
 
@@ -122,7 +156,14 @@ async function recordRejection(db, candidate, reason, now) {
 export async function upsertMany(db, candidates, now) {
   const summary = { total: 0 };
   for (const candidate of candidates) {
-    const result = await upsertListing(db, candidate, now);
+    let result;
+    // One record that cannot be stored (an unexpected field type, say) goes on
+    // the refusal list. It must not fail the request: the delivery client would
+    // retry the same batch for ever and nothing behind it would arrive.
+    try { result = await upsertListing(db, candidate, now); } catch {
+      result = { id: null, outcome: 'rejected:record_error' };
+      try { await recordRejection(db, { origin: short(candidate?.origin, 40) ?? 'unknown', origin_ref: short(candidate?.origin_ref, 80), title: candidate?.title, source_url: candidate?.source_url, country: candidate?.country }, 'record_error', now); } catch { /* counted in the receipt */ }
+    }
     summary.total++;
     summary[result.outcome] = (summary[result.outcome] ?? 0) + 1;
   }
@@ -145,7 +186,9 @@ export async function applyCheck(db, listing, outcome, now) {
   const good = outcome.result === 'ok' || outcome.result === 'closed_signal';
   const next = {
     ...listing,
-    check_failures: good ? 0 : (listing.check_failures ?? 0) + 1,
+    // Earlier timeouts or 5xx answers do not count towards "confirmed gone":
+    // the count restarts at the first 404/410.
+    check_failures: good ? 0 : outcome.result === 'gone' && listing.last_check_result !== 'gone' ? 1 : (listing.check_failures ?? 0) + 1,
     last_check_result: outcome.result === 'transient' ? 'transient:' + (outcome.detail ?? 'error') : outcome.result,
     source_checked_at: good ? now : listing.source_checked_at,
     page_hash: good ? outcome.page_hash ?? listing.page_hash : listing.page_hash,
@@ -161,14 +204,17 @@ export async function applyCheck(db, listing, outcome, now) {
 // Only published rows can change here, so this is a small pass.
 export async function refreshStatuses(db, now) {
   const published = (await q(db, "SELECT * FROM listings WHERE status='published'").all()).results.map(unrow);
-  let suppressed = 0;
+  const writes = [];
   for (const listing of published) {
     const verdict = decide(listing, now);
     if (verdict.publish) continue;
-    await q(db, "UPDATE listings SET status='suppressed',status_reason=? WHERE id=?", verdict.reason, listing.id).run();
-    await logEvent(db, listing.id, 'suppressed', verdict.reason, now);
-    suppressed++;
+    writes.push(q(db, "UPDATE listings SET status='suppressed',status_reason=? WHERE id=?", verdict.reason, listing.id),
+      q(db, 'INSERT INTO listing_events(listing_id,kind,detail,at) VALUES (?,?,?,?)', listing.id, 'suppressed', verdict.reason, now));
   }
+  // Batched so that a day on which hundreds of listings lapse together stays
+  // far inside the per-run query limit.
+  for (let i = 0; i < writes.length; i += 80) await db.batch(writes.slice(i, i + 80));
+  const suppressed = writes.length / 2;
   return { published: published.length - suppressed, suppressed };
 }
 

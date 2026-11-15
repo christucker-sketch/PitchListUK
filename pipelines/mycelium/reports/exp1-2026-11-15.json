@@ -1,0 +1,82 @@
+{
+ "mycelium_version": "0.1",
+ "generated_at": "2026-11-15T00:10:31Z",
+ "baseline": {
+  "hosts": 1234,
+  "urls": 2728
+ },
+ "runs": [
+  {
+   "id": 1,
+   "requests": 150,
+   "seconds": 89.0
+  },
+  {
+   "id": 2,
+   "requests": 2,
+   "seconds": 17.0
+  }
+ ],
+ "pages": {
+  "done": 143,
+  "failed": 6,
+  "skipped": 3
+ },
+ "fetch_errors": {
+  "robots": 3,
+  "http_500": 3,
+  "http_404": 2,
+  "http_403": 1
+ },
+ "sites": {
+  "seen": 11,
+  "seeds": 5,
+  "fetched": 8,
+  "not_in_baseline": 4,
+  "trader_relevant": 5,
+  "trader_relevant_not_in_baseline": 1,
+  "trader_relevant_found_by_following_links": 2,
+  "by_hops": {
+   "0": {
+    "seen": 5,
+    "fetched": 3,
+    "relevant": 3
+   },
+   "1": {
+    "seen": 6,
+    "fetched": 5,
+    "relevant": 2
+   }
+  }
+ },
+ "graph": {
+  "edges": 99,
+  "by_relation": {
+   "mentions": 70,
+   "redirects_to": 1,
+   "topical": 26,
+   "trader_route": 2
+  }
+ },
+ "opportunities": {
+  "total": 6,
+  "standing_routes": 5,
+  "dated_events": 1,
+  "on_council_sites": 4,
+  "from_sources_not_in_baseline": 0,
+  "new_pages_on_known_sources": 4,
+  "already_listed_page": 2,
+  "source_sites_with_an_opportunity": 4,
+  "new_source_sites_with_an_opportunity": 0,
+  "by_kind": {
+   "event": 1,
+   "market": 5
+  },
+  "by_hops": {
+   "0": 5,
+   "1": 1
+  },
+  "found_on_non_seed_sites": 1
+ },
+ "requests_per_opportunity": 25.3
+}

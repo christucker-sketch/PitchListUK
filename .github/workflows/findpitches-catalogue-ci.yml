@@ -1,15 +1,17 @@
 name: FindPitches catalogue verification
-# Tests only. Deploys nothing and needs no secrets or installed packages.
+# Tests only. Deploys nothing and needs no secrets.
 on:
   pull_request:
-    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', 'producer/fp-discovery-lab/deploy/pi/delivery/**', '.github/workflows/findpitches-catalogue-ci.yml']
+    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', 'producer/fp-discovery-lab/**', 'pipelines/mycelium/**', '.github/workflows/findpitches-catalogue-ci.yml']
   push:
     branches: ['findpitches-recovery/**']
-    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', 'producer/fp-discovery-lab/deploy/pi/delivery/**', '.github/workflows/findpitches-catalogue-ci.yml']
+    paths: ['platform/findpitches-catalogue/**', 'operations/findpitches-catalogue/**', 'tests/findpitches-catalogue/**', 'platform/findpitches-v3/customer-catalogue.mjs', 'producer/fp-discovery-lab/**', 'pipelines/mycelium/**', '.github/workflows/findpitches-catalogue-ci.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify:
+    name: Catalogue and delivery (Node)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -18,5 +20,41 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/findpitches-catalogue/*.test.mjs
+      - name: The Pi delivery runner's own tests
+        run: node --test producer/fp-discovery-lab/deploy/pi/delivery/producer-delivery.test.mjs
       - name: Catalogue Worker and customer hook load cleanly
         run: node --input-type=module -e "await import('./platform/findpitches-catalogue/worker.mjs'); await import('./platform/findpitches-v3/customer-catalogue.mjs')"
+      - name: Migration dry run builds
+        run: node operations/findpitches-catalogue/migrate.mjs --out "$RUNNER_TEMP/load" --quiet
+
+  producer:
+    name: Producer engine and Mycelium (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q -r producer/fp-discovery-lab/requirements.txt
+      - name: Producer suite
+        working-directory: producer/fp-discovery-lab
+        run: python -m pytest -q tests
+      - name: Mycelium suite (offline)
+        run: if [ -d pipelines/mycelium/tests ]; then python -m pytest -q pipelines/mycelium/tests; else echo "no mycelium tests"; fi
+
+  pi-kit:
+    name: Pi kit shell scripts (bash, jq)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: jq --version && bash --version | head -1
+      - name: Syntax
+        run: for f in producer/fp-discovery-lab/deploy/pi/bin/* producer/fp-discovery-lab/deploy/pi/install.sh producer/fp-discovery-lab/deploy/pi/build-kit.sh; do if head -1 "$f" | grep -q bash; then bash -n "$f"; fi; done
+      - name: Kit checksums match the committed files
+        working-directory: producer/fp-discovery-lab/deploy/pi
+        run: grep -v 'fpd-app.tgz' SHA256SUMS | sha256sum -c --quiet
+      - run: bash producer/fp-discovery-lab/deploy/pi-tests/prune.test.sh
+      - run: bash producer/fp-discovery-lab/deploy/pi-tests/source-key.test.sh
+      - run: bash producer/fp-discovery-lab/deploy/pi-tests/alert-check.test.sh

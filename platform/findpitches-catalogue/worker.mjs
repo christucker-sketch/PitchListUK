@@ -14,7 +14,9 @@ import { buildSnapshot, storeSnapshot } from './snapshot.mjs';
 import { mk1Uk, mk1International, producerRecord, siteOpportunity, v3Entity } from './importers.mjs';
 import { sha256 } from './model.mjs';
 
-const MAX_RECORDS = 250, MAX_BODY_BYTES = 4000000;
+// 100 records keeps one request (about four database queries per new record)
+// well inside D1's limit of 1,000 queries per invocation.
+const MAX_RECORDS = 100, MAX_BODY_BYTES = 4000000;
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
 
 async function authorised(request, secret) {
@@ -56,8 +58,11 @@ async function pipelineOf(request, env) {
 // (published or suppressed with a reason), the refusal list (with a reason),
 // or `malformed` when it is not a record at all.
 async function ingest(db, origin, records, now) {
-  const good = records.filter(r => r && typeof r === 'object' && !Array.isArray(r)), malformed = records.length - good.length;
-  const summary = await upsertMany(db, good.map(r => producerRecord(r, origin)), now);
+  // A record whose fields cannot even be read (wrong types) is counted with
+  // the input that is not a record; it never fails the request.
+  const mapped = records.map(r => { if (!r || typeof r !== 'object' || Array.isArray(r)) return null; try { return producerRecord(r, origin); } catch { return null; } }).filter(Boolean);
+  const malformed = records.length - mapped.length;
+  const summary = await upsertMany(db, mapped, now);
   const not_listed = Object.fromEntries(Object.entries(summary).filter(([k]) => k.startsWith('rejected:')).map(([k, v]) => [k.slice(9), v]));
   const inserted = summary.inserted ?? 0, changed = summary.changed ?? 0;
   // Delivery heartbeat for monitoring, one small row per pipeline. Written when
@@ -137,7 +142,8 @@ export default {
   async scheduled(_event, env, ctx) {
     ctx.waitUntil((async () => {
       const now = new Date().toISOString(), limit = Math.min(40, Math.max(1, Number(env.CATALOGUE_CHECK_BATCH ?? 20)));
-      if (env.CATALOGUE_CHECKS_ENABLED === 'true') await runChecks(env.CATALOGUE_DB, { now, limit, userAgent: env.CATALOGUE_USER_AGENT || undefined });
+      // A failure while checking sources must never cost that run's snapshot.
+      if (env.CATALOGUE_CHECKS_ENABLED === 'true') { try { await runChecks(env.CATALOGUE_DB, { now, limit, userAgent: env.CATALOGUE_USER_AGENT || undefined }); } catch { /* next run retries */ } }
       await rebuild(env, now);
     })());
   },

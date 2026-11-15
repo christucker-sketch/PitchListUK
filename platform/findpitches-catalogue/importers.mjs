@@ -73,7 +73,11 @@ export function mk1International(r, exportedAt) {
 // that authenticated the delivery, never from the payload, so one pipeline
 // cannot write under another's name.
 export function producerRecord(rec, origin = 'producer') {
-  const withdrawn = rec.channel === 'retired' || rec.export_readiness === 'RETIRED' || ['WITHDRAWN', 'CLOSED'].includes(rec.lifecycle_event);
+  // `held` / NOT_READY: the producer has pulled the record for a named problem
+  // (suspended lane, geography conflict, stale contradiction). It reports that
+  // as WITHDRAWN once and then as UNCHANGED with the old open state, so the
+  // channel, not the event, is what says the record is out.
+  const withdrawn = ['retired', 'held'].includes(rec.channel) || ['RETIRED', 'NOT_READY'].includes(rec.export_readiness) || ['WITHDRAWN', 'CLOSED'].includes(rec.lifecycle_event);
   const route = (rec.application_routes ?? []).map(r => r?.url).find(u => /^https:\/\//.test(u ?? ''));
   return {
     country: rec.country_code, title: rec.event_name, organiser: cleanOrganiser(rec.organiser),

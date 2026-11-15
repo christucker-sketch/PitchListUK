@@ -23,12 +23,17 @@ URL="$1"
 [[ -s /etc/fpd/catalogue-ingest.env ]] || { echo "no token yet: run sudo fpd-set-catalogue-token" >&2; exit 1; }
 [[ -s $FEED ]] || { echo "no $FEED yet: wait for a discovery cycle (it is written every cycle)" >&2; exit 1; }
 install -d -m 0700 -o fpdv3 -g fpdv3 "$S"
+# Keep the previous config: if verification fails it is put back, so a service left enabled from an earlier run can
+# never start against an unverified target.
+cp -p "$CFG" "$CFG.previous"
+restore() { mv -f "$CFG.previous" "$CFG" 2>/dev/null || true; }
 TMP=$(mktemp /etc/fpd/.catalogue-runner.XXXXXX); jq --arg u "$URL" '.ingest_url=$u' "$CFG" > "$TMP"; chmod 0644 "$TMP"; mv -f "$TMP" "$CFG"
 systemctl stop fpd-catalogue-delivery.service 2>/dev/null || true
 run() { runuser -u fpdv3 -- /opt/node22/bin/node /opt/fpd/delivery/producer-runner.mjs --config "$CFG" 2>&1 | tail -1; }
 show() { jq -c '{status, error, error_detail, unchanged_export, records, accepted, rejected, inserted, duplicates}' 2>/dev/null <<<"$1" || echo "$1"; }
 echo "[catalogue] cycle 1 (first delivery sends every record, 25 per request)..."
-T0=$(date +%s); OUT1=$(run); show "$OUT1"; echo "[catalogue] cycle 1 took $(( $(date +%s) - T0 ))s"
+# The runner exits non-zero on a failed cycle; that must reach the report below, not end this script.
+T0=$(date +%s); OUT1=$(run) || true; show "$OUT1"; echo "[catalogue] cycle 1 took $(( $(date +%s) - T0 ))s"
 CP=$(ls -1t "$S"/checkpoints/*.json 2>/dev/null | head -1 || true)
 M1=none; [[ -n "$CP" ]] && M1=$(jq -r '"\(.updated_at)|\(.results|length)"' "$CP")
 # What the catalogue did with the records: new listings, and any it could not list (with reasons).
@@ -37,14 +42,17 @@ if [[ -n "$CP" ]]; then
           not_listed: ([.results[] | (.not_listed // {}) | to_entries[]] | group_by(.key) | map({key: .[0].key, value: (map(.value) | add)}) | from_entries)}' "$CP"
 fi
 echo "[catalogue] cycle 2 (unchanged export: must send nothing)..."
-OUT2=$(run); show "$OUT2"
+OUT2=$(run) || true; show "$OUT2"
 M2=none; [[ -n "$CP" ]] && M2=$(jq -r '"\(.updated_at)|\(.results|length)"' "$CP")
 ST1=$(jq -r .status <<<"$OUT1" 2>/dev/null || echo unknown); ST2=$(jq -r .status <<<"$OUT2" 2>/dev/null || echo unknown)
 if [[ "$ST1" == delivered && "$ST2" == delivered && "$M1" == "$M2" ]]; then
   if [[ -d /run/systemd/system ]]; then
+    rm -f "$CFG.previous"
     systemctl enable --now fpd-catalogue-delivery.service fpd-catalogue-prune.timer >/dev/null
     echo "[catalogue] LIVE: fpd-catalogue-delivery.service enabled (checks every 15 minutes). Stop with: sudo fpd-catalogue-go-live stop"
-  else echo "[catalogue] verification passed (no systemd here: service not enabled)"; fi
+  else rm -f "$CFG.previous"; echo "[catalogue] verification passed (no systemd here: service not enabled)"; fi
 else
-  echo "[catalogue] NOT enabled: cycle 1=$ST1, cycle 2=$ST2. Check: sudo journalctl -u fpd-catalogue-delivery -n 50" >&2; exit 1
+  restore
+  systemctl disable fpd-catalogue-delivery.service >/dev/null 2>&1 || true
+  echo "[catalogue] NOT enabled (previous target restored, service left stopped and disabled): cycle 1=$ST1, cycle 2=$ST2. Check: sudo journalctl -u fpd-catalogue-delivery -n 50" >&2; exit 1
 fi

@@ -39,13 +39,13 @@ test('the producer feed is accepted as JSON or JSON lines; daily re-delivery add
   const withdrawn = await (await call('POST', '/ingest', INGEST, { records: [producer(1, { lifecycle_event: 'WITHDRAWN', last_checked: new Date(Date.now() + 86400000 * 2).toISOString() })] })).json();
   assert.deepEqual(withdrawn.accepted, { total: 1, changed: 1 });
   assert.equal(db.sqlite.prepare("SELECT status_reason FROM listings WHERE origin_ref=?").get(producer(1).opportunity_id).status_reason, 'not_open_to_traders');
-  assert.equal((await call('POST', '/ingest', INGEST, { records: Array.from({ length: 251 }, (_, i) => producer(1, { opportunity_id: 'x' + i })) })).status, 413);
+  assert.equal((await call('POST', '/ingest', INGEST, { records: Array.from({ length: 101 }, (_, i) => producer(1, { opportunity_id: 'x' + i })) })).status, 413);
 });
 
 test('initial load through /import matches the local dry run, and the scheduled run publishes the snapshot', async t => {
   const { call, env, store } = setup(t), sources = realSources();
   let imported = 0;
-  const send = async (format, rows, extra = {}) => { for (let i = 0; i < rows.length; i += 250) { const r = await call('POST', '/import', OPERATOR, { format, rows: rows.slice(i, i + 250), ...extra }); assert.equal(r.status, 200); imported += (await r.json()).imported.total; } };
+  const send = async (format, rows, extra = {}) => { for (let i = 0; i < rows.length; i += 100) { const r = await call('POST', '/import', OPERATOR, { format, rows: rows.slice(i, i + 100), ...extra }); assert.equal(r.status, 200); imported += (await r.json()).imported.total; } };
   await send('mk1_uk', sources.mk1_uk.rows);
   await send('site', sources.producer.rows.filter(o => o.market === 'GB'));
   assert.equal(imported, 290 + sources.producer.rows.filter(o => o.market === 'GB').length);

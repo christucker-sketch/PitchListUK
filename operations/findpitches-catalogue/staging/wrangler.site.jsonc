@@ -4,8 +4,8 @@
 // with the existing preview or production customer Workers, and it has no
 // binding to V3.
 //
-// Fill in the two ids (the KV id is the same staging namespace the catalogue
-// Worker writes to). Secrets, set with `wrangler secret put`:
+// The database and KV namespace below were created empty on 15 November 2026
+// (the KV id is the staging namespace the catalogue Worker writes to). Secrets, set with `wrangler secret put`:
 //   V3_SESSION_SECRET           any new random value of 40+ characters
 //   V3_PREVIEW_OPERATOR_TOKEN   any new random value of 24+ characters
 //
@@ -30,11 +30,11 @@
   "d1_databases": [{
     "binding": "V3_CUSTOMER_DB",
     "database_name": "findpitches-catalogue-staging-site",
-    "database_id": "REPLACE_WITH_STAGING_SITE_DATABASE_ID",
+    "database_id": "5197ce4f-d575-40c0-901a-0c28d651ef31",
     "migrations_dir": "../../findpitches-v3/customer-migrations"
   }],
   "kv_namespaces": [
-    { "binding": "CATALOGUE_KV", "id": "REPLACE_WITH_STAGING_KV_NAMESPACE_ID" }
+    { "binding": "CATALOGUE_KV", "id": "38c425b4e661440c9f2b86f17a1d178f" }
   ],
   "vars": {
     "V3_CUSTOMER_MODE": "restricted_shadow_preview",

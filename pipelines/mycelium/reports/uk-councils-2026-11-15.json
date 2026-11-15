@@ -1,0 +1,129 @@
+{
+ "mycelium_version": "0.1",
+ "generated_at": "2026-11-15T05:01:40Z",
+ "baseline": {
+  "hosts": 1234,
+  "urls": 2728
+ },
+ "runs": [
+  {
+   "id": 1,
+   "requests": 0,
+   "seconds": null
+  }
+ ],
+ "pages": {
+  "done": 1366,
+  "failed": 196,
+  "leased": 8,
+  "pending": 954,
+  "skipped": 79
+ },
+ "fetch_errors": {
+  "robots": 79,
+  "http_404": 54,
+  "http_403": 43,
+  "ConnectError: [Errno 110": 41,
+  "skipped_content_type:app": 23,
+  "ConnectError: [SSL: CERT": 15,
+  "timeout": 10,
+  "http_500": 3
+ },
+ "sites": {
+  "seen": 425,
+  "seeds": 328,
+  "fetched": 324,
+  "not_in_baseline": 343,
+  "trader_relevant": 136,
+  "trader_relevant_not_in_baseline": 95,
+  "trader_relevant_found_by_following_links": 4,
+  "by_hops": {
+   "0": {
+    "seen": 328,
+    "fetched": 250,
+    "relevant": 132
+   },
+   "1": {
+    "seen": 97,
+    "fetched": 74,
+    "relevant": 4
+   }
+  }
+ },
+ "graph": {
+  "edges": 1238,
+  "by_relation": {
+   "mentions": 1063,
+   "redirects_to": 9,
+   "topical": 128,
+   "trader_route": 38
+  }
+ },
+ "opportunities": {
+  "total": 247,
+  "standing_routes": 246,
+  "dated_events": 1,
+  "on_council_sites": 243,
+  "from_sources_not_in_baseline": 160,
+  "new_pages_on_known_sources": 63,
+  "already_listed_page": 24,
+  "source_sites_with_an_opportunity": 128,
+  "new_source_sites_with_an_opportunity": 90,
+  "by_kind": {
+   "event": 8,
+   "market": 58,
+   "street_trading": 181
+  },
+  "by_hops": {
+   "0": 243,
+   "1": 4
+  },
+  "found_on_non_seed_sites": 4
+ },
+ "requests_per_opportunity": 0.0,
+ "note": "Run stopped part-way by the host (low memory) and not restarted; pages still pending are listed under pages.pending. runs[].requests was not written because the run did not end normally.",
+ "export_after_one_per_site_and_kind": {
+  "pipeline": "mycelium",
+  "records": 125,
+  "receipt": {
+   "accepted": 125,
+   "rejected": 0,
+   "new_listings": 125,
+   "changed_listings": 0,
+   "not_listed": {}
+  },
+  "repeat_delivery": {
+   "new_listings": 0,
+   "changed_listings": 0
+  },
+  "catalogue_before": {
+   "listings": 2889,
+   "snapshot": 1609,
+   "uk_published": 380,
+   "uk_source_sites": 218
+  },
+  "catalogue_after": {
+   "listings": 3014,
+   "snapshot": 1734,
+   "uk_published": 505,
+   "uk_source_sites": 308
+  },
+  "listings_owned_by_pipeline": [
+   {
+    "status": "published",
+    "reason": "",
+    "kind": "dated",
+    "n": 1
+   },
+   {
+    "status": "published",
+    "reason": "",
+    "kind": "recurring",
+    "n": 124
+   }
+  ],
+  "merged_into_existing_listings": 0,
+  "published_and_in_snapshot": 125,
+  "council_routes_published": 124
+ }
+}

@@ -1,0 +1,12 @@
+# Mycelium experiment 1: five UK sites of different kinds, all taken from the old PitchList UK catalogue
+# (so each is a known source). Limits: 2 hops, 300 requests, 20 pages per site, robots obeyed.
+# council markets page
+https://www.carmarthenshire.gov.wales/council-services/markets/become-a-trader/
+# market operator
+https://www.peddler.market/street-food-applications/
+# food festival organiser
+https://ashburtonfoodfestival.com/traders/
+# town council event page
+https://www.knutsfordtowncouncil.gov.uk/christmas-market/trade
+# regional destination site
+https://destinationsouthayrshire.co.uk/ayrshow/application-forms/

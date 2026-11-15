@@ -299,3 +299,91 @@ test('each pipeline delivers under its own token and name; a second pipeline doe
   assert.deepEqual(Object.keys(health.deliveries).sort(), ['mycelium', 'producer']);
   assert.ok(Date.parse(health.deliveries.producer.last_new_at) > 0);
 });
+
+// Regressions for the independent review of 15 November 2026.
+test('review fixes: id reuse, held records, re-identified pages, removed deadlines, late withdrawals, bad field types', async t => {
+  const { env, deliver, listing, sql } = setup(t);
+  const post = records => catalogue.fetch(new Request('https://catalogue.internal/imports', { method: 'POST', headers: { authorization: 'Bearer ' + INGEST, 'content-type': 'application/json' }, body: JSON.stringify({ records }) }), env);
+  const base = delivered(byName('World Ag Expo')), later = h => iso(Date.now() + h * 3600000);
+
+  // 1. A record moves to a new URL; another record then appears on the old URL with the same title.
+  await deliver([base]);
+  await deliver([{ ...base, source_url: base.source_url + 'moved/', last_checked: later(1) }]);
+  const second = { ...base, opportunity_id: 'fdx1_11111111111111111111', last_checked: later(2) };
+  const r1 = await post([second]);
+  assert.equal(r1.status, 200, 'no primary-key collision');
+  assert.equal(sql('SELECT COUNT(*) AS n FROM listings')[0].n, 2);
+  assert.notEqual(listing(second).id, listing(base).id);
+
+  // 2. The producer pulls a record into `held`: withdrawn, and still withdrawn when re-sent as UNCHANGED.
+  const festival = delivered(byName('Bratwurst Festival 2027'));
+  await deliver([festival]);
+  for (const event of ['WITHDRAWN', 'UNCHANGED', 'UNCHANGED']) {
+    await post([{ ...festival, channel: 'held', export_readiness: 'NOT_READY', lifecycle_event: event, last_checked: later(3) }]);
+    assert.equal(listing(festival).status, 'suppressed', 'held record (' + event + ') stays withdrawn');
+  }
+  // ... and a later version the catalogue refuses outright also withdraws the listing.
+  const fair = delivered(byName('Stanislaus County Fair'));
+  await deliver([fair]);
+  const refused = await (await post([{ ...fair, country_code: null, last_checked: later(3) }])).json();
+  assert.deepEqual(refused.not_listed, { unsupported_country: 1 });
+  assert.equal(listing(fair).status, 'suppressed');
+
+  // 3. The page was first listed under an old id that is now retired; the new id is live. Feed order: current, then lifecycle.
+  const old = delivered(byName('Manatee County')), renamed = { ...old, opportunity_id: 'fdx1_22222222222222222222' };
+  await deliver([old]);
+  const oldId = listing(old).id;
+  for (let cycle = 0; cycle < 2; cycle++) {
+    await post([renamed, { ...old, channel: 'retired', export_readiness: 'RETIRED', lifecycle_event: 'WITHDRAWN' }]);
+    const now = sql('SELECT id,status,origin_ref FROM listings WHERE id=?', oldId)[0];
+    assert.deepEqual([now.status, now.origin_ref], ['published', renamed.opportunity_id], 'the live id keeps the listing, cycle ' + cycle);
+  }
+
+  // 4. The owning record removes its deadline.
+  const dated = delivered(byName('Prosper Christmas Festival 2026'));
+  await deliver([{ ...dated, application_deadline: dayOf(Date.now() - 3 * DAY) }]);
+  assert.equal(listing(dated).status_reason, 'deadline_passed');
+  await post([{ ...dated, application_deadline: null, last_checked: later(1) }]);
+  assert.deepEqual([listing(dated).status, listing(dated).application_deadline], ['published', null]);
+
+  // 5. Our own check ran after the producer last stored the record; its withdrawal still counts.
+  const market = delivered(byName('Broad Street Market'));
+  await deliver([market]);
+  env.CATALOGUE_DB.sqlite.prepare('UPDATE listings SET source_checked_at=? WHERE origin_ref=?').run(later(72), market.opportunity_id);
+  await post([{ ...market, channel: 'retired', export_readiness: 'RETIRED', lifecycle_event: 'WITHDRAWN' }]);
+  assert.equal(listing(market).status, 'suppressed');
+
+  // 8. Oddly typed fields put that record aside; the rest of the batch is stored.
+  const good = delivered(byName('South Downs Food Festival'));
+  const mixed = await post([{ ...good, opportunity_id: 'fdx1_33333333333333333333', vendor_categories: 'food', region_code: 7, application_routes: { url: 1 } }, good, { ...good, opportunity_id: { a: 1 }, country_code: 'ZZ' }]);
+  assert.equal(mixed.status, 200);
+  const receipt = await mixed.json();
+  assert.equal(receipt.accepted + receipt.rejected, 3);
+  assert.equal(listing(good).status, 'published');
+});
+
+test('review fixes: transient failures do not count towards "gone"; a mass lapse is written in batches', async t => {
+  const { env, deliver, listing, sql, publish } = setup(t);
+  const record = delivered(byName('Broad Street Market'));
+  await deliver([record]);
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  const check = async status => {
+    env.CATALOGUE_DB.sqlite.exec("UPDATE listings SET next_check_at='2000-01-01T00:00:00.000Z'");
+    globalThis.fetch = async url => Object.defineProperty(new Response('<p>page</p>', { status, headers: { 'content-type': 'text/html' } }), 'url', { value: String(url) });
+    await runChecks(env.CATALOGUE_DB, { now: new Date().toISOString(), limit: 5 });
+    return listing(record);
+  };
+  await check(503); await check(503);
+  assert.equal((await check(404)).status, 'published', 'one 404 after two 503s is not "gone twice"');
+  assert.deepEqual([(await check(404)).status, listing(record).status_reason], ['suppressed', 'source_gone']);
+
+  // 300 listings lapse on the same day: one scheduled run withdraws them all.
+  const many = Array.from({ length: 300 }, (_, i) => ({ ...delivered(byName('Bratwurst Festival 2027')), opportunity_id: 'fdx1_' + String(i).padStart(20, '0'), source_url: 'https://www.eventeny.com/events/vendor/?id=' + (70000 + i), application_url: null, event_name: 'Lapse test event ' + i }));
+  for (let i = 0; i < many.length; i += 100) await catalogue.fetch(new Request('https://catalogue.internal/imports', { method: 'POST', headers: { authorization: 'Bearer ' + INGEST, 'content-type': 'application/json' }, body: JSON.stringify({ records: many.slice(i, i + 100) }) }), env);
+  assert.equal(sql("SELECT COUNT(*) AS n FROM listings WHERE status='published' AND title LIKE 'Lapse test%'")[0].n, 300);
+  env.CATALOGUE_DB.sqlite.prepare("UPDATE listings SET event_start=?, event_end=? WHERE title LIKE 'Lapse test%'").run(dayOf(Date.now() - 5 * DAY), dayOf(Date.now() - 5 * DAY));
+  await publish();
+  assert.equal(sql("SELECT COUNT(*) AS n FROM listings WHERE status='suppressed' AND status_reason='event_ended' AND title LIKE 'Lapse test%'")[0].n, 300);
+  assert.equal(sql("SELECT COUNT(*) AS n FROM listing_events WHERE kind='suppressed' AND detail='event_ended'")[0].n, 300);
+});

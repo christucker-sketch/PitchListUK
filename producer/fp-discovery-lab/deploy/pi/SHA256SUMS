@@ -2,7 +2,7 @@ fbc5ed0eb42bd2d5bc0ef60b2349096d2fc7d05f0db957e5279ce0c1aeb8e92b  ./bin/fpd
 406e059e6fabdb1308410d72438aca28625adf295e29c725fce0afbbfae52ee2  ./bin/fpd-alert-check
 78cbefa873c475b99f17a98742575ba5d8e2bbaef890c0ef820bb7724d1cff84  ./bin/fpd-alert-setup
 7e8be4d83baa291092e2eb7e6afec595789af0d664aa8d8b870e106c3d1e8352  ./bin/fpd-backup
-daf54319292d686bef9657d978cea6aab5967cba2bb29273a09b5829b843133e  ./bin/fpd-catalogue-go-live
+acaf994f4bb488b945baf1a4196f96913d3e52b74fd5963e27cfa4384de26899  ./bin/fpd-catalogue-go-live
 d8ae6bc871ffc40adc9a6019173c1ebf9a71a93ea3bd8d7608e8158f856dd6af  ./bin/fpd-cycle
 374e763c8470e04632a09a2de70ff0631cca0da5cfd2cf8e02f7db2e98b1ae0a  ./bin/fpd-evidence
 8a7f7f61cc7ea2be3ddb2a92f44f944c17fc8a9efa26a848c74dea63b9f81a91  ./bin/fpd-go-live
