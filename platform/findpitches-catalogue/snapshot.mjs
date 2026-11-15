@@ -1,6 +1,6 @@
 // The customer site never queries the catalogue database. It reads one
 // prebuilt snapshot (a single KV value) of every published listing.
-import { eventKey, day } from './model.mjs';
+import { eventKey, day, USABLE_STATES, withoutHost } from './model.mjs';
 import { publishedListings, refreshStatuses, prune } from './store.mjs';
 
 export const SNAPSHOT_SCHEMA = 'findpitches-catalogue-snapshot-v1';
@@ -14,12 +14,16 @@ const commonPrefix = titles => {
 };
 
 const item = l => ({
-  id: l.id, country: l.country, kind: l.kind, type: l.type, title: l.title,
-  organiser: l.organiser, organiser_type: l.organiser_type,
+  // Rows stored before the hostname rule existed are cleaned here as well, so
+  // a source hostname cannot reach public text whatever the row holds.
+  id: l.id, country: l.country, kind: l.kind, type: l.type, title: withoutHost(l.title) ?? l.title,
+  organiser: withoutHost(l.organiser), organiser_type: l.organiser_type,
   location: l.location, locality: l.locality, region: l.region, region_code: l.region_code,
   lat: l.lat, lng: l.lng, coordinate_precision: l.coordinate_precision,
   event_start: l.event_start, event_end: l.event_end, application_deadline: l.application_deadline,
-  application_state: l.application_state, sells: l.sells,
+  // An operator approval publishes a listing whatever its recorded state. The
+  // site only shows states a trader can act on, so it is shown as "enquire".
+  application_state: l.review === 'approved' && !USABLE_STATES.includes(l.application_state) ? 'ENQUIRY_AVAILABLE' : l.application_state, sells: l.sells,
   source_url: l.source_url, application_url: l.application_url, checked_at: l.source_checked_at,
 });
 

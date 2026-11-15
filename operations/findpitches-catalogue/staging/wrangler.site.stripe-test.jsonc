@@ -1,0 +1,47 @@
+// STAGING customer site in Stripe TEST mode. NOT deployed. Same Worker, database
+// and KV namespace as wrangler.site.jsonc; the only differences are the two
+// billing variables below. Deploying this file switches the staging site to
+// test-mode checkout; deploying wrangler.site.jsonc again switches it back.
+//
+// Test mode is enforced in code, not just by this file: the site refuses any
+// Stripe key that does not start with sk_test_ and rejects any Stripe object or
+// webhook event marked live. The access gate (401 and noindex without the
+// operator's preview cookie) is unchanged, and only made-up @example.com
+// accounts can sign in through the operator-only test sign-in.
+//
+// Secrets, set with `wrangler secret put` after
+// staging-subscription-check.mjs --setup has created the test-mode objects:
+//   STRIPE_SECRET_KEY                 a Stripe TEST secret key (sk_test_...)
+//   STRIPE_PRICE_ID                   the test price it created (GBP 4.99 a month)
+//   STRIPE_PORTAL_CONFIGURATION_ID    the test billing-portal configuration
+//   STRIPE_WEBHOOK_SECRET             the test webhook endpoint's signing secret
+{
+  "name": "findpitches-catalogue-staging-site",
+  "main": "../../../platform/findpitches-v3/customer-worker.mjs",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [],
+  "assets": {
+    "directory": "../../../web/findpitches-v3-web/public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [{
+    "binding": "V3_CUSTOMER_DB",
+    "database_name": "findpitches-catalogue-staging-site",
+    "database_id": "5197ce4f-d575-40c0-901a-0c28d651ef31",
+    "migrations_dir": "../../findpitches-v3/customer-migrations"
+  }],
+  "kv_namespaces": [
+    { "binding": "CATALOGUE_KV", "id": "38c425b4e661440c9f2b86f17a1d178f" }
+  ],
+  "vars": {
+    "V3_CUSTOMER_MODE": "restricted_shadow_preview",
+    "V3_STRIPE_MODE": "test",
+    "V3_CHECKOUT_ENABLED": "test",
+    "CATALOGUE_SOURCE": "snapshot"
+  }
+}

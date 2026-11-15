@@ -21,6 +21,9 @@ export const STALE_AFTER_DAYS = { evergreen: 120, recurring: 120, dated: 60 };
 // Routine recheck interval when the last check was fine.
 export const RECHECK_DAYS = { evergreen: 30, recurring: 30, dated: 7 };
 export const NEAR_EVENT_DAYS = 14;
+// Imports that are loaded once and never re-delivered. A live pipeline's record
+// for the same page takes such a listing over (store.upsertListing).
+export const HISTORICAL_ORIGINS = ['mk1', 'v3'];
 export const NEAR_EVENT_RECHECK_DAYS = 2;
 // A source must be reported gone (404/410) this many consecutive times before
 // the listing is withdrawn. One bad day does not remove a listing.
@@ -29,6 +32,11 @@ export const GONE_CONFIRMATIONS = 2;
 const DAY = 86400000;
 export const day = iso => String(iso ?? '').slice(0, 10);
 export const addDays = (iso, n) => new Date(Date.parse(iso) + n * DAY).toISOString();
+// The day against which a listing's dates lapse. Midnight UTC is the afternoon
+// of the same day in North America, so a deadline or event there gets one
+// further day before it counts as past. `now` is an ISO time or YYYY-MM-DD.
+const WEST_OF_UTC = ['US', 'CA'];
+export const lapseDay = (country, now) => day(WEST_OF_UTC.includes(country) ? addDays(now, -1) : now);
 const isDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const clean = value => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '') || null;
 
@@ -48,6 +56,20 @@ export function publicUrl(value) {
   const host = url.hostname.toLowerCase();
   if (!host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') || /(^|\.)(localhost|local|internal|invalid|test|example)$/.test(host)) return null;
   return url.toString();
+}
+
+// Two titles describe the same opportunity when most of the distinctive words
+// of the shorter one appear in the other. Used before one source's record is
+// matched to another source's listing on the same page: a page can carry two
+// different opportunities, and an unsure match must not merge or retitle them.
+const TITLE_NOISE = new Set(['the', 'and', 'for', 'our', 'your', 'with', 'from', 'apply', 'application', 'applications', 'form', 'forms', 'information', 'info', 'council', 'city', 'borough', 'district', 'county', 'town', 'page', 'home']);
+const titleWords = title => new Set(slug(title).split('-').filter(w => w.length > 2 && !TITLE_NOISE.has(w)));
+export function sameTitle(a, b) {
+  const x = titleWords(a), y = titleWords(b);
+  if (!x.size || !y.size) return false;
+  let shared = 0;
+  for (const word of x) if (y.has(word)) shared++;
+  return shared / Math.min(x.size, y.size) >= 0.6;
 }
 
 // Stable form of a URL for identity: host without www, no fragment, no
@@ -80,10 +102,18 @@ export function kindOf({ event_start, event_end, recurring }) {
 // Normalise any candidate (from an importer or the producer feed) into the
 // listing shape. Returns {listing} or {rejected: reason}. The only hard
 // requirements are the ones without which a trader cannot use the listing.
+// The source site is a paid field, and titles and organiser names are public.
+// Some sources give the site's own hostname as the organiser, or append it to
+// the page title ("Start a market | Province.example.ca"). Neither may reach the public
+// text: a bare hostname is not an organiser name, and the suffix is dropped.
+const HOSTNAME = /^(?:www\d*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
+const HOST_SUFFIX = /\s*[|–—:-]\s*(?:www\d*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\s*$/i;
+export const withoutHost = value => { let v = clean(value); while (v && HOST_SUFFIX.test(v)) v = clean(v.replace(HOST_SUFFIX, '')); return v && !HOSTNAME.test(v) ? v : null; };
+
 export function normalise(candidate) {
   const country = String(candidate.country ?? '').toUpperCase();
   if (!COUNTRIES.includes(country)) return { rejected: 'unsupported_country' };
-  const title = clean(candidate.title);
+  const title = withoutHost(candidate.title);
   if (!title || title.length < 3) return { rejected: 'missing_title' };
   const source_url = publicUrl(candidate.source_url), application_url = publicUrl(candidate.application_url);
   if (!source_url && !application_url) return { rejected: 'missing_route' };
@@ -98,7 +128,7 @@ export function normalise(candidate) {
   const listing = {
     country, kind, title: title.slice(0, 300),
     type: SITE_TYPES.includes(candidate.type) ? candidate.type : null,
-    organiser: clean(candidate.organiser)?.slice(0, 200) ?? null,
+    organiser: withoutHost(candidate.organiser)?.slice(0, 200) ?? null,
     organiser_type: clean(candidate.organiser_type),
     location: clean(candidate.location)?.slice(0, 300) ?? null,
     locality: clean(candidate.locality), region: clean(candidate.region), region_code: clean(candidate.region_code),
@@ -131,7 +161,7 @@ export const contentHash = listing => sha256(CONTENT_FIELDS.map(f => listing[f] 
 
 // Publish or suppress, with a single reason. `today` is YYYY-MM-DD.
 export function decide(listing, now) {
-  const today = day(now);
+  const today = lapseDay(listing.country, now);
   const no = reason => ({ publish: false, reason });
   if (listing.review === 'rejected') return no('operator_rejected');
   if (!listing.title) return no('missing_title');

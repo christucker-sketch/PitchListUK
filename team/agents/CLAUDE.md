@@ -290,3 +290,37 @@ Files/components owned: the independent producer (`fp-discovery-lab` engine plus
 **Paid queries, messages, publication or production changes made:** none. No Serper calls, no emails, no Stripe or Cloudflare changes, and V2 untouched.
 
 **Source mutations, identity changes or leakage:** none by me. The token is not in any file, log or update I produced.
+
+## Update: 2026-11-15, about 19:45 UTC. FindPitches recovery phase 4: isolated staging deployed and tested
+
+Branch `findpitches-recovery/pipeline-integration`, uncommitted changes on top of `f16ce745`. Report: [phase 4](../../docs/findpitches-recovery-phase4-2026-11-15.md).
+
+- **Approved by Chris, about 18:50 UTC:** staging schema, two staging-only Workers, their secrets, the 94-batch load and the snapshot. Production cutover is not approved.
+- **Deployed:** `findpitches-catalogue-staging` and `findpitches-catalogue-staging-site` on `workers.dev`, bound only to the three staging resources. The site is 401 and `noindex` without a preview cookie; Stripe unconfigured; checkout disabled; source checks off.
+- **Measured on Cloudflare:** the load published 1,519 opportunities (UK 360, US 1,136), equal to the local dry run; production showed 1,259 (UK 123, US 1,118) at 17:46 UTC. API medians 44 to 67 ms; 150 concurrent requests all 200.
+- **Fixed during staging:** review findings 7, 10, 12, 14; a source hostname in public titles and organiser names (ten listings). Catalogue suite 40 of 40 on Windows.
+- **Open:** hand review of the load, Linux validation, Pi install, a signed-in subscriber test, production-mode SEO checks. A second post of the historical load rewrites about 120 rows; post it once.
+- **Read-only on production:** one V3 export, 17 pages, about 34,000 rows read, 0 written. `findpitches-v3-shadow` 8.332 GB at 19:39 UTC, 173 to 193 MB a day.
+- **Production changes, pushes, paid queries, customer or Stripe changes:** none.
+
+## Update: 2026-11-15, about 22:40 UTC. FindPitches recovery phase 4: readiness items prepared, nothing deployed
+
+Branch `findpitches-recovery/pipeline-integration`, still uncommitted on top of `f16ce745`. Reports: [readiness](../../docs/findpitches-recovery-phase4-readiness-2026-11-15.md), [cutover checklist](../../docs/findpitches-recovery-cutover-checklist.md).
+
+- **Import idempotency fixed** in `platform/findpitches-catalogue/store.mjs`: a repeat of the full historical load now writes nothing (was 173 writes per repeat); published result unchanged at 1,519 opportunities. Local only; staging still runs the old code. Catalogue suite 41 of 41.
+- **UK review file built** (private, not in the repository): 360 published UK listings ranked, 56 conflicts, 493 held back. No listing published or withdrawn. Awaiting Chris's decisions.
+- **Prepared, not run:** WSL test script (`linux-validation.sh`; WSL not installed, needs a restart Chris must approve); staging-only Stripe test-mode config and journey (`staging-subscription-check.mjs`; needs approval and a test key); production cutover config and version comparison check.
+- **Finding:** 166 published UK listings rest on July and August checks; 50 lapse by 23 November unless source checks are on at cutover.
+- **Finding:** the V3 release tool cannot do the cutover (it requires checkout disabled; checkout is live). The checklist uses a version upload with `--keep-vars`, a binding comparison, then 10% before 100%.
+- **Read-only on production:** the customer Worker's current version and binding names; five public pages.
+- **Approval required:** staging redeploy and repeat-load proof; staging Stripe test; every production step. Cutover target 19 November, V3 writers stopped by 22 November.
+- **Production changes, pushes, paid queries, customer or Stripe changes:** none.
+
+## Update: 2026-11-15, about 23:10 UTC. Import fix proven on staging; phase 4 committed locally
+
+- **Approved by Chris:** deploy the import fix to the staging catalogue Worker and repeat the load twice; prepare the 52-listing review; treat the UK country page timing as a baseline. Production cutover remains unapproved.
+- **Staging:** `findpitches-catalogue-staging` version `b9afaef6`, bindings verified staging-only before the deploy. Second repeat of the 94-batch load: 0 inserted, 0 changed, 0 refreshed. 8,703 listings, 1,721 published, 1,540 opportunities, all unchanged. Four unpublished US listings changed held-back reason.
+- **Review:** 52-listing file with evidence and recommendations in the private folder. No listing approved or rejected.
+- **Not run:** Stripe test-mode journey (no test key yet), Linux validation (WSL not installed).
+- **Committed locally, not pushed.** Private exports, review files and secrets are outside the repository.
+- **Production changes, pushes, paid queries, customer or Stripe changes:** none.

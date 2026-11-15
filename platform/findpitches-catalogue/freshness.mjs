@@ -5,7 +5,7 @@
 import { publicUrl, sha256 } from './model.mjs';
 import { dueListings, applyCheck } from './store.mjs';
 
-const MAX_BYTES = 400000;
+const MAX_BYTES = 400000, MAX_REDIRECTS = 5;
 export const DEFAULT_USER_AGENT = 'Mozilla/5.0 (compatible; link-check/1.0)';
 
 // Explicit statements that trader applications are shut. Only applied to dated
@@ -35,9 +35,22 @@ async function readLimited(response) {
 export async function checkSource(listing, { fetcher = fetch, timeoutMs = 12000, userAgent = DEFAULT_USER_AGENT } = {}) {
   const url = publicUrl(listing.source_url) ?? publicUrl(listing.application_url);
   if (!url) return { result: 'gone', detail: 'no_public_url' };
-  let response;
+  // Redirects are followed by hand so that every hop is checked as a public
+  // https address before it is requested, wherever this code runs.
+  let response, target = url;
   try {
-    response = await fetcher(url, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.5' } });
+    const signal = AbortSignal.timeout(timeoutMs);
+    for (let hop = 0; ; hop++) {
+      response = await fetcher(target, { redirect: 'manual', signal, headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.5' } });
+      const location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+      if (!location) break;
+      try { await response.body?.cancel(); } catch { /* nothing to release */ }
+      let next = null;
+      try { next = publicUrl(new URL(location, target).toString()); } catch { /* unparseable */ }
+      if (!next) return { result: 'transient', detail: 'unsafe_redirect' };
+      if (hop >= MAX_REDIRECTS) return { result: 'transient', detail: 'too_many_redirects' };
+      target = next;
+    }
   } catch (error) {
     return { result: 'transient', detail: error?.name === 'TimeoutError' ? 'timeout' : 'fetch_failed' };
   }
@@ -47,7 +60,7 @@ export async function checkSource(listing, { fetcher = fetch, timeoutMs = 12000,
   if (!response.ok) return { result: 'transient', detail: 'http_' + response.status };
   // A deep page that now lands on the site's front page has been removed.
   try {
-    const from = new URL(url), to = new URL(response.url || url);
+    const from = new URL(url), to = new URL(target !== url ? target : response.url || url);
     if (from.pathname.replace(/\/+$/, '') !== '' && to.pathname.replace(/\/+$/, '') === '' && !to.search) return { result: 'gone', detail: 'redirected_to_home' };
   } catch { /* keep going with the body */ }
   const type = response.headers.get('content-type') ?? '';

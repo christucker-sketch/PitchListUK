@@ -1,7 +1,7 @@
 // Post the batch files written by migrate.mjs to a catalogue Worker's
 // operator import route, one at a time, in order. Stops at the first failure;
-// run it again with --from <n> to continue. Re-posting a batch is harmless
-// (the import is idempotent).
+// run it again with --from <n> to continue. Re-posting a batch, or the whole
+// load, writes nothing (covered by a regression test).
 //
 //   CATALOGUE_URL=https://<worker origin> CATALOGUE_OPERATOR_TOKEN=... \
 //     node operations/findpitches-catalogue/post-batches.mjs --dir <migrate output dir> [--from 1]

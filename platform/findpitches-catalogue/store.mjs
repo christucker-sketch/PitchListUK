@@ -2,7 +2,7 @@
 //
 // Every operation updates a listing row in place. Re-delivering or re-checking
 // an unchanged opportunity writes at most one small UPDATE and never adds rows.
-import { normalise, contentHash, decide, nextCheck, sha256, addDays, CONTENT_FIELDS, RECHECK_DAYS, USABLE_STATES } from './model.mjs';
+import { normalise, contentHash, decide, nextCheck, sha256, addDays, CONTENT_FIELDS, RECHECK_DAYS, USABLE_STATES, HISTORICAL_ORIGINS, sameTitle } from './model.mjs';
 
 const q = (db, sql, ...values) => db.prepare(sql).bind(...values);
 const HOUR = 3600000;
@@ -12,6 +12,12 @@ const FRESHNESS_STEP_HOURS = 20;
 // Fields an importer may leave empty without erasing a value we already hold.
 const KEEP_IF_MISSING = ['type', 'organiser', 'organiser_type', 'location', 'locality', 'region', 'region_code', 'lat', 'lng', 'coordinate_precision', 'application_deadline'];
 const ID = /^ent_[a-f0-9]{32}$/;
+// Precedence of the pipelines that can hold a listing: the historical imports
+// in the order they are loaded, then every live pipeline.
+const rank = origin => { const i = HISTORICAL_ORIGINS.indexOf(origin); return i < 0 ? HISTORICAL_ORIGINS.length : i; };
+const historical = origin => HISTORICAL_ORIGINS.includes(origin);
+// Dated listings that ended this long ago are pruned, so they are not stored either.
+const KEEP_ENDED_DAYS = 180;
 
 const row = listing => ({ ...listing, sells: JSON.stringify(listing.sells ?? []) });
 const unrow = r => (r ? { ...r, sells: JSON.parse(r.sells ?? '[]') } : null);
@@ -31,6 +37,11 @@ async function findExisting(db, listing, requestedId) {
   if (listing.origin_ref) {
     const byOrigin = await q(db, 'SELECT * FROM listings WHERE origin=? AND origin_ref=? LIMIT 1', listing.origin, listing.origin_ref).first();
     if (byOrigin) return byOrigin;
+    // A re-run of a historical import finds the listing a live pipeline has since taken over.
+    if (HISTORICAL_ORIGINS.includes(listing.origin)) {
+      const adopted = await q(db, 'SELECT * FROM listings WHERE imported_from=? LIMIT 1', listing.origin + ':' + listing.origin_ref).first();
+      if (adopted) return adopted;
+    }
   }
   const candidates = (await q(db, 'SELECT * FROM listings WHERE url_key=?', listing.url_key).all()).results;
   if (!candidates.length) return null;
@@ -38,11 +49,15 @@ async function findExisting(db, listing, requestedId) {
     ?? candidates.find(c => c.title_key === listing.title_key)
     // The same page reported by a different source (e.g. the old PitchList
     // catalogue and the discovery producer) is the same opportunity.
-    ?? (candidates.length === 1 && candidates[0].origin !== listing.origin ? candidates[0] : null);
+    // (Not when that listing was taken over from another record of this same import.)
+    // Only a confident match counts: the one listing on that exact page, with
+    // a title that describes the same thing. Otherwise the record is a separate
+    // opportunity on the same page and gets its own listing.
+    ?? (candidates.length === 1 && candidates[0].origin !== listing.origin && !candidates[0].imported_from?.startsWith(listing.origin + ':') && sameTitle(candidates[0].title, listing.title) ? candidates[0] : null);
 }
 
 // Insert or update one candidate. Returns {id, outcome} where outcome is one of
-// inserted | changed | refreshed | unchanged | older_ignored | superseded | rejected:<reason>.
+// inserted | changed | refreshed | unchanged | older_ignored | superseded | expired | rejected:<reason>.
 export async function upsertListing(db, candidate, now) {
   const { listing, rejected } = normalise(candidate);
   if (rejected) {
@@ -71,6 +86,11 @@ export async function upsertListing(db, candidate, now) {
     const due = seen ? addDays(seen, RECHECK_DAYS[listing.kind]) : now;
     const fresh = { ...listing, id, review: 'auto', check_failures: 0, last_check_result: null };
     const verdict = decide(fresh, now);
+    // An event that ended so long ago that prune() would delete the row at the
+    // next snapshot is not stored: otherwise every repeat of an import inserts
+    // it again and the next snapshot deletes it again.
+    if (listing.kind === 'dated' && ['event_ended', 'deadline_passed'].includes(verdict.reason) && (listing.event_end ?? listing.event_start ?? listing.application_deadline) < addDays(now, -KEEP_ENDED_DAYS).slice(0, 10))
+      return { id: null, outcome: 'expired' };
     await q(db, `INSERT INTO listings (id,url_key,title_key,country,kind,type,title,organiser,organiser_type,location,locality,region,region_code,lat,lng,coordinate_precision,event_start,event_end,application_deadline,application_state,source_url,application_url,source_host,sells,origin,origin_ref,review,status,status_reason,content_hash,first_seen_at,last_seen_at,last_changed_at,source_checked_at,next_check_at,discovery_source,discovery_detail)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'auto',?,?,?,?,?,?,?,?,?,?)`,
       id, listing.url_key, listing.title_key, listing.country, listing.kind, listing.type, listing.title, listing.organiser, listing.organiser_type, listing.location, listing.locality, listing.region, listing.region_code, listing.lat, listing.lng, listing.coordinate_precision, listing.event_start, listing.event_end, listing.application_deadline, listing.application_state, listing.source_url, listing.application_url, listing.source_host, JSON.stringify(listing.sells), listing.origin, listing.origin_ref,
@@ -87,12 +107,45 @@ export async function upsertListing(db, candidate, now) {
   if (existing.origin === listing.origin && listing.origin_ref && existing.origin_ref && existing.origin_ref !== listing.origin_ref && !USABLE_STATES.includes(listing.application_state))
     return { id: existing.id, outcome: 'superseded' };
 
-  const owner = existing.origin === listing.origin, usable = USABLE_STATES.includes(listing.application_state);
+  const had = Date.parse(existing.source_checked_at ?? '') || 0, got = Date.parse(listing.source_checked_at ?? '') || 0;
+  // A historical import is a fixed set of records, and repeating it must write
+  // nothing. These rules make the result independent of how often, and in
+  // which order, its records arrive:
+  //  - an older pipeline's record never rewrites a listing a newer pipeline
+  //    holds (mk1 < v3 < live);
+  //  - of two records in one import that describe the same listing, the one
+  //    with the later source check holds it; without that, the first one does;
+  //  - a record with no source check never rewrites what a checked one said.
+  // The listing's own record, matched by its reference, still updates it.
+  if (historical(listing.origin)) {
+    if (rank(existing.origin) > rank(listing.origin)) return { id: existing.id, outcome: 'superseded' };
+    if (existing.origin === listing.origin) {
+      const another = (listing.origin_ref && existing.origin_ref && existing.origin_ref !== listing.origin_ref) || (requestedId && requestedId !== existing.id && !existing.imported_from);
+      if (another && !(got > had + FRESHNESS_STEP_HOURS * HOUR)) return { id: existing.id, outcome: 'superseded' };
+      if (had && !got) return { id: existing.id, outcome: 'older_ignored' };
+    }
+  }
+
+  const usable = USABLE_STATES.includes(listing.application_state);
+  // A listing that came from a historical import has no live owner. The first
+  // usable record a live pipeline delivers for the page takes it over, keeping
+  // the public id. A second record of that pipeline for the same page with a
+  // different title is then a separate listing instead of the two overwriting
+  // each other on every delivery.
+  //
+  // A later historical import takes over an earlier one's listing in the same
+  // way, whatever state it reports (V3 is the later account of the page), so
+  // that the earlier import's record cannot write its own version back when
+  // that import is repeated. The earlier title and reference are kept.
+  const succeed = Boolean(listing.origin_ref) && historical(listing.origin) && rank(listing.origin) > rank(existing.origin);
+  const adopt = succeed || (usable && Boolean(listing.origin_ref) && historical(existing.origin) && !historical(listing.origin));
+  const owner = existing.origin === listing.origin || adopt;
   // The record that owns the listing is the same record: the one named on the
   // listing, or (after the pipeline re-identified the page) a usable record of
   // the same pipeline, which then takes the listing over.
-  const ownRecord = owner && (!existing.origin_ref || !listing.origin_ref || existing.origin_ref === listing.origin_ref || usable);
-  const had = Date.parse(existing.source_checked_at ?? '') || 0, got = Date.parse(listing.source_checked_at ?? '') || 0;
+  // (An import that succeeds another fills gaps like any second source: a
+  // deadline it does not carry is not a deadline removed.)
+  const ownRecord = owner && !succeed && (!existing.origin_ref || !listing.origin_ref || existing.origin_ref === listing.origin_ref || usable);
   // An older sighting is ignored, except a withdrawal from the owning record:
   // a withdrawn record carries the time it was last stored, which can predate
   // our own later check of the page, and it must still take effect.
@@ -110,7 +163,7 @@ export async function upsertListing(db, candidate, now) {
   }
   const hash = await contentHash(merged), changed = hash !== existing.content_hash;
   const fresher = got > had + FRESHNESS_STEP_HOURS * HOUR;
-  if (!changed && !fresher) {
+  if (!changed && !fresher && !adopt) {
     // Same content under the pipeline's new id for this page: the new id takes
     // the listing over now, so the old id's withdrawal cannot close it later.
     if (owner && usable && listing.origin_ref && existing.origin_ref && existing.origin_ref !== listing.origin_ref)
@@ -127,13 +180,15 @@ export async function upsertListing(db, candidate, now) {
   const verdict = decide(merged, now), status = verdict.publish ? 'published' : 'suppressed';
   // The pipeline that owns the listing keeps its identity keys and its lane
   // up to date; another pipeline reporting the same page does not take it over.
-  await q(db, `UPDATE listings SET origin_ref=?,url_key=?,title_key=?,discovery_source=?,discovery_detail=?,kind=?,type=?,title=?,organiser=?,organiser_type=?,location=?,locality=?,region=?,region_code=?,lat=?,lng=?,coordinate_precision=?,event_start=?,event_end=?,application_deadline=?,application_state=?,source_url=?,application_url=?,source_host=?,sells=?,
+  await q(db, `UPDATE listings SET origin=?,imported_from=?,imported_title=?,origin_ref=?,url_key=?,title_key=?,discovery_source=?,discovery_detail=?,kind=?,type=?,title=?,organiser=?,organiser_type=?,location=?,locality=?,region=?,region_code=?,lat=?,lng=?,coordinate_precision=?,event_start=?,event_end=?,application_deadline=?,application_state=?,source_url=?,application_url=?,source_host=?,sells=?,
       content_hash=?,last_seen_at=?,last_changed_at=?,source_checked_at=?,check_failures=?,last_check_result=?,status=?,status_reason=? WHERE id=?`,
-    owner && usable && listing.origin_ref ? listing.origin_ref : existing.origin_ref ?? null,
+    adopt ? listing.origin : existing.origin, adopt ? existing.origin + ':' + (existing.origin_ref ?? '') : existing.imported_from ?? null, adopt ? existing.title : existing.imported_title ?? null,
+    (owner && usable) || succeed ? listing.origin_ref ?? existing.origin_ref ?? null : existing.origin_ref ?? null,
     owner ? listing.url_key : existing.url_key, owner ? listing.title_key : existing.title_key,
     owner ? listing.discovery_source ?? existing.discovery_source ?? null : existing.discovery_source ?? null, owner ? listing.discovery_detail ?? existing.discovery_detail ?? null : existing.discovery_detail ?? null,
     merged.kind, merged.type, merged.title, merged.organiser, merged.organiser_type, merged.location, merged.locality, merged.region, merged.region_code, merged.lat, merged.lng, merged.coordinate_precision, merged.event_start, merged.event_end, merged.application_deadline, merged.application_state, merged.source_url, merged.application_url, listing.source_host ?? existing.source_host, JSON.stringify(merged.sells),
     hash, now, changed ? now : existing.last_changed_at, merged.source_checked_at, merged.check_failures, merged.last_check_result, status, verdict.reason, existing.id).run();
+  if (adopt) await logEvent(db, existing.id, 'adopted', existing.origin + ' -> ' + listing.origin, now);
   if (status !== existing.status) await logEvent(db, existing.id, status, verdict.reason, now);
   else if (changed) await logEvent(db, existing.id, 'changed', null, now);
   // A record refused earlier and accepted now (by matching this listing) no longer counts as refused.
@@ -248,7 +303,7 @@ export async function status(db) {
   // last 14 days. A historical import shows up as one large day under its own
   // origin, so it cannot be mistaken for discovery.
   const since = addDays(new Date().toISOString(), -14);
-  const arrivals = (await q(db, `SELECT substr(first_seen_at,1,10) AS day,origin,COALESCE(discovery_source,'') AS lane,country,COUNT(*) AS new_listings,SUM(status='published') AS published,COUNT(DISTINCT source_host) AS source_sites
+  const arrivals = (await q(db, `SELECT substr(first_seen_at,1,10) AS day,CASE WHEN imported_from IS NOT NULL THEN substr(imported_from,1,instr(imported_from,':')-1) ELSE origin END AS origin,COALESCE(discovery_source,'') AS lane,country,COUNT(*) AS new_listings,SUM(status='published') AS published,COUNT(DISTINCT source_host) AS source_sites
       FROM listings WHERE first_seen_at>=? GROUP BY 1,2,3,4 ORDER BY 1 DESC,5 DESC`, since).all()).results;
   const rejections = (await q(db, 'SELECT origin,reason,COUNT(*) AS n,MAX(last_seen_at) AS last_seen_at FROM ingest_rejections GROUP BY 1,2 ORDER BY 3 DESC').all()).results;
   return { counts, checks_due: due?.n ?? 0, arrivals, rejections, meta };

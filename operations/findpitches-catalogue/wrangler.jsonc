@@ -6,7 +6,10 @@
   "name": "findpitches-catalogue",
   "main": "../../platform/findpitches-catalogue/worker.mjs",
   "compatibility_date": "2026-10-01",
-  "workers_dev": false,
+  // Reached on its workers.dev address, so the cutover needs no DNS or route
+  // change. Every route needs a token except /health, which returns times only.
+  "workers_dev": true,
+  "preview_urls": false,
   "triggers": { "crons": ["*/30 * * * *"] },
   "d1_databases": [
     { "binding": "CATALOGUE_DB", "database_name": "findpitches-catalogue", "database_id": "REPLACE_WITH_NEW_DATABASE_ID", "migrations_dir": "migrations" }

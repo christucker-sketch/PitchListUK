@@ -150,7 +150,7 @@ test('a day of three-hourly re-deliveries of unchanged records writes nothing bu
   const stamps = [];
   for (let cycle = 0; cycle < 8; cycle++) {
     const receipt = await deliver(base.map(r => ({ ...r, last_checked: iso(Date.parse(r.last_checked) + (cycle + 1) * 3 * 3600000) })));
-    assert.deepEqual([receipt.status, receipt.rejected, receipt.records], ['delivered', 0, base.length]);
+    assert.deepEqual([receipt.status, receipt.rejected, receipt.records], ['delivered', 0, base.length], 'cycle ' + cycle + ': ' + receipt.error + ' / ' + receipt.error_detail);
     stamps.push(sql('SELECT source_checked_at AS at FROM listings').filter(r => Date.parse(r.at) !== Date.parse(base[0].last_checked)).length);
   }
   const end = rows();

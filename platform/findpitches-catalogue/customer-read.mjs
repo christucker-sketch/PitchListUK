@@ -6,7 +6,7 @@
 // listing drops out on the right day even between snapshot builds.
 import { toSiteOpportunity } from '../../web/findpitches-v3-web/contract/reference/map-producer-record.mjs';
 import { SNAPSHOT_SCHEMA, SNAPSHOT_KEY } from './snapshot.mjs';
-import { publicUrl } from './model.mjs';
+import { publicUrl, lapseDay } from './model.mjs';
 
 const REFRESH_MS = 60000, DEFAULT_MAX_AGE_HOURS = 48, MAX_ITEMS = 50000;
 const memo = new WeakMap(); // KV binding -> {fetched_at, snapshot, rows: Map<today, {rows, aliases}>}
@@ -17,6 +17,7 @@ const unavailable = () => Object.assign(new Error('service_unavailable'), { code
 // when the listing should not be shown today.
 export function mapListing(item, today, { regionOf, typeLabel, pathOf }) {
   if (!/^ent_[a-f0-9]{32}$/.test(item.id ?? '') || !item.title || !publicUrl(item.application_url)) return null;
+  today = lapseDay(item.country, today);
   // A recurring market's last known date may have passed; the market itself has not ended.
   const lapsed = item.kind !== 'dated' && (item.event_end ?? item.event_start ?? '9999') < today;
   if (lapsed) item = { ...item, event_start: null, event_end: null };

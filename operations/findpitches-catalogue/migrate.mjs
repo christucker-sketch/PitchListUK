@@ -1,7 +1,7 @@
 // Build the catalogue's initial load from existing data. Writes nothing to
 // Cloudflare: it produces batch files for POST /import and a dry-run report.
 //
-//   node operations/findpitches-catalogue/migrate.mjs --out <dir> [--v3 page1.json page2.json ...] [--producer export.jsonl]
+//   node operations/findpitches-catalogue/migrate.mjs --out <dir> [--v3 page1.json page2.json ...] [--producer export.jsonl] [--no-fixture]
 //
 // Sources, in load order (later, fresher sightings of the same page win):
 //   1. the PitchList UK / US / CA catalogues in functions/_data
@@ -34,7 +34,9 @@ const steps = [
   { format: 'mk1_uk', rows: sources.mk1_ca.rows, candidates: sources.mk1_ca.candidates },
   { format: 'mk1_international', rows: sources.mk1_us.rows, candidates: sources.mk1_us.candidates, exported_at: readDataModule('functions/_data/us-opportunities.mjs').exported_at },
   ...(v3Rows.length ? [{ format: 'v3', rows: v3Rows, candidates: v3Rows.map(v3Entity) }] : []),
-  producerRows ? { format: 'producer', rows: producerRows, candidates: producerRows.map(r => producerRecord(r)) } : { format: 'site', rows: sources.producer.rows, candidates: sources.producer.candidates },
+  // --no-fixture: with a current V3 export the 9 October producer fixture is
+  // older than what V3 holds and must not be laid over it.
+  ...(producerRows ? [{ format: 'producer', rows: producerRows, candidates: producerRows.map(r => producerRecord(r)) }] : flag('--no-fixture') ? [] : [{ format: 'site', rows: sources.producer.rows, candidates: sources.producer.candidates }]),
 ];
 
 const db = openCatalogue(), report = { built_at: now, steps: [] };

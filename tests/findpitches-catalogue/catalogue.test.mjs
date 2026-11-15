@@ -171,7 +171,8 @@ test('scheduled checks are bounded per run and per host, and are spread by kind'
 
 test('long-finished events and old log rows are pruned so the database stays bounded', async t => {
   const db = setup(t);
-  await upsertListing(db, festival({ event_start: '2026-03-01', event_end: '2026-03-01', application_deadline: null }), NOW);
+  // Stored while it was recent (a record that is already this old on arrival is not stored at all).
+  await upsertListing(db, festival({ event_start: '2026-03-01', event_end: '2026-03-01', application_deadline: null }), '2026-04-01T12:00:00.000Z');
   await upsertListing(db, festival({ event_start: '2026-10-01', event_end: '2026-10-01', application_deadline: null, source_url: 'https://harbourfood.co.uk/autumn', origin_ref: 'x2' }), NOW);
   await upsertListing(db, council(), NOW);
   db.sqlite.prepare("INSERT INTO listing_events(listing_id,kind,at) VALUES ('x','changed','2026-06-01T00:00:00.000Z')").run();
@@ -228,3 +229,132 @@ test('producer export records map straight in; withdrawn records are never publi
   assert.equal(decide(live, NOW).publish, true);
   assert.equal(decide(normalise(producerRecord({ ...rec, lifecycle_event: 'WITHDRAWN' })).listing, NOW).reason, 'not_open_to_traders');
 });
+
+// Phase 4: the review findings that were still open after phase 3.
+test('finding 7: a live pipeline takes over an imported listing, and its second record for the page is a separate listing', async t => {
+  const db = setup(t), later = addDays(NOW, 1);
+  const mk1 = await upsertListing(db, council(), NOW);
+  // 'Street trading consents' confidently matches the imported 'Street trading consent application'; 'Market pitch licence' does not.
+  const a = { title: 'Street trading consents', origin: 'producer', origin_ref: 'fdx1_a', source_checked_at: NOW, discovery_source: 'council' };
+  const b = { title: 'Market pitch licence', origin: 'producer', origin_ref: 'fdx1_b', source_checked_at: NOW, discovery_source: 'council' };
+  const first = await upsertListing(db, council(a), NOW), second = await upsertListing(db, council(b), NOW);
+  assert.equal(first.id, mk1.id, 'the public id is kept');
+  assert.notEqual(second.id, mk1.id); assert.equal(count(db), 2);
+  const row = get(db, mk1.id);
+  assert.deepEqual([row.origin, row.origin_ref, row.imported_from, row.imported_title, row.title, row.organiser], ['producer', 'fdx1_a', 'mk1:OPP-1', 'Street trading consent application', 'Street trading consents', 'Lichfield District Council']);
+  // Further deliveries of both records change nothing and add no event rows.
+  const events = count(db, 'SELECT COUNT(*) AS n FROM listing_events');
+  for (const record of [a, b, a, b]) assert.equal((await upsertListing(db, council(record), later)).outcome, 'unchanged');
+  assert.equal(count(db, 'SELECT COUNT(*) AS n FROM listing_events'), events);
+  assert.deepEqual([get(db, mk1.id).title, get(db, second.id).title], ['Street trading consents', 'Market pitch licence']);
+  // Re-running the import finds the listing that was taken over; it adds nothing.
+  assert.equal((await upsertListing(db, council(), later)).id, mk1.id); assert.equal(count(db), 2);
+  // An unsure match never retitles: a differently titled record that arrives first on an imported page is its own listing.
+  const page2 = await upsertListing(db, council({ source_url: 'https://www.lichfielddc.gov.uk/licensing', origin_ref: 'OPP-7' }), NOW);
+  const stranger = await upsertListing(db, council({ source_url: 'https://www.lichfielddc.gov.uk/licensing', title: 'Christmas market stalls', origin: 'producer', origin_ref: 'fdx1_d', source_checked_at: NOW }), NOW);
+  assert.notEqual(stranger.id, page2.id);
+  assert.deepEqual([get(db, page2.id).origin, get(db, page2.id).title, get(db, page2.id).imported_title], ['mk1', 'Street trading consent application', null]);
+  // A record that is not usable does not take a listing over.
+  const other = await upsertListing(db, council({ source_url: 'https://www.lichfielddc.gov.uk/markets', origin_ref: 'OPP-9' }), NOW);
+  await upsertListing(db, council({ source_url: 'https://www.lichfielddc.gov.uk/markets', title: 'Street trading consent', origin: 'producer', origin_ref: 'fdx1_c', application_state: 'UNKNOWN', source_checked_at: NOW }), NOW);
+  assert.equal(get(db, other.id).origin, 'mk1');
+});
+
+test('finding 10: a listing the operator approved is shown as "enquire" when its recorded state is not usable', async t => {
+  const db = setup(t), { id } = await upsertListing(db, council({ application_state: 'UNKNOWN' }), NOW);
+  await setReview(db, id, 'approved', NOW);
+  const [shown] = groupListings([get(db, id)]);
+  assert.equal(shown.application_state, 'ENQUIRY_AVAILABLE');
+  assert.equal(get(db, id).application_state, 'UNKNOWN', 'the stored state is not rewritten');
+  assert.equal(groupListings([{ ...get(db, id), review: 'auto', application_state: 'ROLLING' }])[0].application_state, 'ROLLING');
+});
+
+test('finding 12: a North American deadline or event day does not lapse at midnight UTC', () => {
+  const us = extra => ({ ...normalise(festival({ country: 'US', ...extra })).listing, review: 'auto', source_checked_at: NOW });
+  // 15 November 00:30 UTC is 16:30 on 14 November in Los Angeles.
+  const early = '2026-11-15T00:30:00.000Z', nextDay = '2026-11-16T00:30:00.000Z';
+  assert.equal(decide(us({ application_deadline: '2026-11-14' }), early).publish, true);
+  assert.equal(decide(us({ application_deadline: '2026-11-14' }), nextDay).reason, 'deadline_passed');
+  assert.equal(decide(us({ event_start: '2026-11-14', event_end: '2026-11-14', application_deadline: null }), early).publish, true);
+  assert.equal(decide(us({ event_start: '2026-11-14', event_end: '2026-11-14', application_deadline: null }), nextDay).reason, 'event_ended');
+  // The UK rule is unchanged.
+  assert.equal(decide({ ...us({ application_deadline: '2026-11-14' }), country: 'GB' }, early).reason, 'deadline_passed');
+});
+
+test('finding 14: every redirect hop is validated before it is requested', async () => {
+  const listing = normalise(council()).listing, asked = [];
+  const hops = map => async requested => { asked.push(requested); const to = map[requested]; return to ? new Response(null, { status: 302, headers: { location: to } }) : new Response('<html><body><p>Apply for a pitch.</p></body></html>', { status: 200, headers: { 'content-type': 'text/html' } }); };
+  const start = 'https://www.lichfielddc.gov.uk/street-trading';
+  for (const bad of ['http://127.0.0.1/admin', 'https://localhost/x', 'https://10.0.0.8/', 'ftp://files.example.co.uk/x', 'https://metadata.internal/latest']) {
+    asked.length = 0;
+    assert.deepEqual(await checkSource(listing, { fetcher: hops({ [start]: bad }) }), { result: 'transient', detail: 'unsafe_redirect' });
+    assert.deepEqual(asked, [start], 'the unsafe address is never requested');
+  }
+  asked.length = 0;
+  assert.equal((await checkSource(listing, { fetcher: hops({ [start]: '/licensing/street-trading' }) })).result, 'ok');
+  assert.deepEqual(asked, [start, 'https://www.lichfielddc.gov.uk/licensing/street-trading']);
+  assert.equal((await checkSource(listing, { fetcher: hops({ [start]: 'https://www.lichfielddc.gov.uk/' }) })).detail, 'redirected_to_home');
+  assert.equal((await checkSource(listing, { fetcher: async u => new Response(null, { status: 302, headers: { location: u + 'x' } }) })).detail, 'too_many_redirects');
+});
+
+test('a source hostname never becomes public text: not as an organiser, not as a title suffix', () => {
+  const of = extra => normalise(council(extra)).listing;
+  for (const host of ['countyfair.example.com', 'www2.gov.example.ca', 'www.province.example.ca', 'Province.example.ca']) assert.equal(of({ organiser: host }).organiser, null, host);
+  assert.equal(of({ title: "Start an approved farmers' market | Province.example.ca" }).title, "Start an approved farmers' market");
+  assert.equal(of({ title: 'Street trading - www.lichfielddc.gov.uk' }).title, 'Street trading');
+  assert.equal(normalise(council({ title: 'lichfielddc.gov.uk' })).rejected, 'missing_title');
+  // Ordinary names and titles are untouched.
+  assert.equal(of({ organiser: 'Lichfield District Council' }).organiser, 'Lichfield District Council');
+  assert.equal(of({ organiser: 'St. Albans Markets Ltd.' }).organiser, 'St. Albans Markets Ltd.');
+  assert.equal(of({ title: 'Makers Market - Winter 2027' }).title, 'Makers Market - Winter 2027');
+  assert.equal(of({ title: 'Food festival: apply by 1 March' }).title, 'Food festival: apply by 1 March');
+  // A row stored before the rule is cleaned when the snapshot is built.
+  const stored = { ...of({}), id: 'ent_' + 'a'.repeat(32), organiser: 'province.example.ca', title: 'Start a market | Province.example.ca' };
+  assert.deepEqual([groupListings([stored])[0].organiser, groupListings([stored])[0].title], [null, 'Start a market']);
+});
+
+test('repeating a historical import writes nothing: no rewrites between overlapping records, no re-inserted expired events', async t => {
+  const db = setup(t), later = addDays(NOW, 1);
+  const ID_A = 'ent_' + 'a'.repeat(32), ID_B = 'ent_' + 'b'.repeat(32), ID_C = 'ent_' + 'c'.repeat(32), ID_D = 'ent_' + 'd'.repeat(32);
+  const v3 = extra => council({ origin: 'v3', source_checked_at: null, ...extra });
+  const records = [
+    // 1. The old catalogue and V3 describe the same page; V3 has no check time and a different title and state.
+    council(),
+    v3({ id: ID_A, origin_ref: 'src-1', title: 'Street trading consent | Lichfield', application_state: 'UNKNOWN', application_deadline: null }),
+    // 2. Two V3 entities for one source record that contradict each other, neither checked: the first holds the listing.
+    v3({ id: ID_B, origin_ref: 'src-2', title: 'Makers market stall application', source_url: 'https://makers.example.co.uk/apply', application_state: 'OPEN_NOW' }),
+    v3({ id: ID_C, origin_ref: 'src-2', title: 'Makers market stall application', source_url: 'https://makers.example.co.uk/apply', application_state: 'CLOSED_CURRENT_CYCLE' }),
+    // 3. Two V3 entities for one page, the second with a verified check: the checked one holds the listing.
+    v3({ id: ID_D, origin_ref: 'src-3', title: 'Farmers market pitches', source_url: 'https://farm.example.co.uk/pitches', application_state: 'UNKNOWN' }),
+    v3({ origin_ref: 'src-4', title: 'Farmers market pitches', source_url: 'https://farm.example.co.uk/pitches', application_state: 'ROLLING', source_checked_at: '2026-11-10T12:00:00.000Z' }),
+    // 4. An event that ended more than 180 days ago.
+    v3({ origin_ref: 'src-5', title: 'Spring fair traders', source_url: 'https://fair.example.co.uk/traders', event_start: '2026-03-01', event_end: '2026-03-01', application_state: 'OPEN_NOW' }),
+  ];
+  const first = [];
+  for (const record of records) first.push(await upsertListing(db, record, NOW));
+  assert.deepEqual(first.map(r => r.outcome), ['inserted', 'changed', 'inserted', 'superseded', 'inserted', 'changed', 'expired']);
+  assert.equal(count(db), 3);
+  // 1. V3 took the old catalogue's listing over; the earlier title and reference are kept, and a deadline V3 does not carry is not erased.
+  const one = get(db, first[0].id);
+  assert.deepEqual([one.origin, one.origin_ref, one.imported_from, one.imported_title, one.title, one.application_state], ['v3', 'src-1', 'mk1:OPP-1', 'Street trading consent application', 'Street trading consent | Lichfield', 'UNKNOWN']);
+  // 2 and 3.
+  assert.equal(get(db, ID_B).application_state, 'OPEN_NOW');
+  assert.deepEqual([get(db, ID_D).application_state, get(db, ID_D).origin_ref, get(db, ID_D).status], ['ROLLING', 'src-4', 'published']);
+  const before = db.sqlite.prepare('SELECT * FROM listings ORDER BY id').all(), events = count(db, 'SELECT COUNT(*) AS n FROM listing_events');
+  // The same import again, twice, and once in reverse order: nothing is written.
+  for (const run of [records, records, [...records].reverse()]) for (const record of run) {
+    const { outcome } = await upsertListing(db, record, later);
+    assert.ok(['unchanged', 'superseded', 'older_ignored', 'expired'].includes(outcome), record.origin + ' ' + record.origin_ref + ': ' + outcome);
+  }
+  assert.deepEqual(db.sqlite.prepare('SELECT * FROM listings ORDER BY id').all(), before);
+  assert.equal(count(db, 'SELECT COUNT(*) AS n FROM listing_events'), events);
+  // A real update still arrives: the listing's own record with a later check and a new deadline.
+  const update = await upsertListing(db, v3({ id: ID_B, origin_ref: 'src-2', title: 'Makers market stall application', source_url: 'https://makers.example.co.uk/apply', application_state: 'OPEN_NOW', application_deadline: '2027-02-01', source_checked_at: '2026-11-14T09:00:00.000Z' }), later);
+  assert.equal(update.outcome, 'changed'); assert.equal(get(db, ID_B).application_deadline, '2027-02-01');
+  // And a live pipeline still takes an imported listing over; the import repeated after that changes nothing.
+  const live = await upsertListing(db, council({ title: 'Street trading consents', origin: 'producer', origin_ref: 'fdx1_z', source_checked_at: NOW }), later);
+  assert.equal(live.id, first[0].id); assert.equal(get(db, live.id).origin, 'producer');
+  for (const record of records.slice(0, 2)) assert.equal((await upsertListing(db, record, later)).outcome, 'superseded');
+  assert.equal(get(db, live.id).title, 'Street trading consents');
+});
+

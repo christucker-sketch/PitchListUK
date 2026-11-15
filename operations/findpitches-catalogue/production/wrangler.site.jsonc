@@ -1,0 +1,45 @@
+// CUTOVER configuration for the live customer site. NOT applied. Using it needs
+// explicit approval (docs/findpitches-recovery-cutover-checklist.md, step 4).
+//
+// It describes the existing Worker `findpitches-v3-customer-production` exactly
+// as it runs today (version a3803f31, deployed 16 October 2026), plus the two
+// additions that move its reads onto the catalogue snapshot:
+//   - the CATALOGUE_KV binding (fill in the production namespace id from step 1);
+//   - CATALOGUE_SOURCE=snapshot.
+//
+// It is used ONLY with `wrangler versions upload --keep-vars`, never with
+// `wrangler deploy`:
+//   - a version upload does not move traffic, routes or the 5-minute timer;
+//   - --keep-vars keeps every existing variable (Stripe mode, price ids, email
+//     sender, public origin and so on), which is why none of them is repeated here;
+//   - secrets are always kept by Cloudflare and are never in this file.
+// compare-versions.mjs then proves the uploaded version differs from the live
+// one by exactly the two additions before any traffic is moved to it.
+//
+// No routes, no triggers and no workers_dev setting on purpose: none is changed.
+{
+  "name": "findpitches-v3-customer-production",
+  "main": "../../../platform/findpitches-v3/customer-worker.mjs",
+  "compatibility_date": "2026-10-01",
+  "limits": { "cpu_ms": 30000 },
+  "assets": {
+    "directory": "../../../web/findpitches-v3-web/public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [{
+    "binding": "V3_CUSTOMER_DB",
+    "database_name": "findpitches-v3-customer-production",
+    "database_id": "b2738da7-7b00-4e0e-9347-4153c8c2aa53"
+  }],
+  // Kept: with CATALOGUE_SOURCE removed the site reads V3 again, which is the fallback.
+  "services": [{ "binding": "V3_READY_API", "service": "findpitches-v3-api-shadow" }],
+  "kv_namespaces": [
+    { "binding": "CATALOGUE_KV", "id": "REPLACE_WITH_PRODUCTION_KV_NAMESPACE_ID" }
+  ],
+  "vars": {
+    "CATALOGUE_SOURCE": "snapshot"
+  }
+}
