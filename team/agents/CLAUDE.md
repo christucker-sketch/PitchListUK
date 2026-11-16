@@ -337,3 +337,11 @@ Handover for the next agent: [docs/FINDPITCHES-RECOVERY-HANDOVER.md](../../docs/
 - **Staging:** unchanged since 15 November (`findpitches-catalogue-staging` version `b9afaef6`); it does not carry today's check-order change, which only acts when checks are on.
 - **Committed locally, not pushed.** Production cutover remains unapproved.
 - **Production changes, pushes, paid queries, customer or Stripe changes:** none.
+
+## 16 November 2026, 20:40 UTC: production cutover done (Claude, on Chris's approval)
+
+- `findpitches.com` serves the recovered catalogue snapshot at 100%: customer Worker version `27bb0ef9-c6e5-4515-9fe5-e8b168caa67b`. Rollback target `a3803f31-fe3b-4482-816d-72bd05bd9987` (`wrangler versions deploy "<id>@100%" --name findpitches-v3-customer-production --yes`), valid while V3's writers run.
+- New production resources: D1 `findpitches-catalogue` (`8bb3828c-…`), KV `2f3e2a34…`, Workers `findpitches-catalogue` (source checks ON) and `findpitches-catalogue-monitor`.
+- Catalogue: 1,287 opportunities (GB 282, US 984) after the 251 audited decisions; 109 temporary holds recorded under `review-policy:<id>` in `catalogue_meta`.
+- Not done, by decision: the Pi is NOT connected to production; V3 writers still run. Private evidence: `findpitches-private\cutover\`.
+- Next: rehearse the real Pi feed on staging and review what it publishes before production step 6; stop V3 writers after two stable days (separate approval; V3 database reaches 10 GB about 24 November); put an emailing uptime check on the monitor's `/health`.
