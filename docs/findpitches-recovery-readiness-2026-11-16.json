@@ -1,0 +1,353 @@
+{
+  "at": "2026-11-16T14:11:19.499Z",
+  "production_version": "a3803f31-fe3b-4482-816d-72bd05bd9987",
+  "production_read_only": true,
+  "production_bindings": [
+    {
+      "name": "ASSETS",
+      "type": "assets"
+    },
+    {
+      "name": "STRIPE_PORTAL_CONFIGURATION_ID",
+      "type": "plain_text"
+    },
+    {
+      "name": "STRIPE_SECRET_KEY",
+      "type": "secret_text"
+    },
+    {
+      "name": "STRIPE_WEBHOOK_SECRET",
+      "type": "secret_text"
+    },
+    {
+      "name": "V3_ACCOUNT_RECOVERY_ENABLED",
+      "type": "plain_text"
+    },
+    {
+      "name": "V3_CHECKOUT_ENABLED",
+      "type": "plain_text"
+    },
+    {
+      "name": "V3_CUSTOMER_DB",
+      "type": "d1",
+      "id": "b2738da7-7b00-4e0e-9347-4153c8c2aa53"
+    },
+    {
+      "name": "V3_CUSTOMER_MODE",
+      "type": "plain_text"
+    },
+    {
+      "name": "V3_EMAIL_API_KEY",
+      "type": "secret_text"
+    },
+    {
+      "name": "V3_EMAIL_FROM",
+      "type": "plain_text"
+    },
+    {
+      "name": "V3_LIVE_PRICE_IDS",
+      "type": "plain_text"
+    },
+    {
+      "name": "V3_LIVE_PRODUCT_ID",
+      "type": "plain_text"
+    },
+    {
+      "name": "V3_PRODUCTION_OPERATOR_TOKEN",
+      "type": "secret_text"
+    },
+    {
+      "name": "V3_PUBLIC_ENABLED",
+      "type": "plain_text"
+    },
+    {
+      "name": "V3_PUBLIC_ORIGIN",
+      "type": "plain_text"
+    },
+    {
+      "name": "V3_READY_API",
+      "type": "service",
+      "service": "findpitches-v3-api-shadow"
+    },
+    {
+      "name": "V3_SESSION_SECRET",
+      "type": "secret_text"
+    },
+    {
+      "name": "V3_STAGING_TOKEN",
+      "type": "secret_text"
+    },
+    {
+      "name": "V3_STRIPE_MODE",
+      "type": "plain_text"
+    }
+  ],
+  "production_db_metadata": [
+    {
+      "name": "findpitches-v3-customer-production",
+      "uuid": "b2738da7-7b00-4e0e-9347-4153c8c2aa53",
+      "file_size": 10747904
+    },
+    {
+      "name": "findpitches-v3-shadow",
+      "uuid": "75ccfd1a-f136-4598-8cfb-9a4489d174b9",
+      "file_size": 8461893632
+    }
+  ],
+  "production_requests": [
+    {
+      "route": "/api/v3/stats",
+      "status": 200,
+      "ms": 2088
+    },
+    {
+      "route": "/api/v3/billing/plans",
+      "status": 200,
+      "ms": 439
+    }
+  ],
+  "staging_catalogue_version": "b9afaef6-8eea-4feb-86af-2c5fd79422d9",
+  "staging_customer_version": "34b74eb8-f26b-4d81-b41a-77bb66b21dc8",
+  "staging_counts": [
+    {
+      "country": "AU",
+      "status": "published",
+      "reason": "",
+      "n": 16
+    },
+    {
+      "country": "AU",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 224
+    },
+    {
+      "country": "AU",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 65
+    },
+    {
+      "country": "AU",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 38
+    },
+    {
+      "country": "AU",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 2
+    },
+    {
+      "country": "CA",
+      "status": "published",
+      "reason": "",
+      "n": 6
+    },
+    {
+      "country": "CA",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 89
+    },
+    {
+      "country": "CA",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 83
+    },
+    {
+      "country": "CA",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 10
+    },
+    {
+      "country": "CA",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 3
+    },
+    {
+      "country": "FR",
+      "status": "published",
+      "reason": "",
+      "n": 1
+    },
+    {
+      "country": "FR",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 20
+    },
+    {
+      "country": "FR",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 8
+    },
+    {
+      "country": "FR",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 7
+    },
+    {
+      "country": "FR",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 5
+    },
+    {
+      "country": "GB",
+      "status": "published",
+      "reason": "",
+      "n": 355
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 453
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 316
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 143
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "stale_unchecked",
+      "n": 49
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 3
+    },
+    {
+      "country": "HK",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 7
+    },
+    {
+      "country": "HK",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 7
+    },
+    {
+      "country": "HK",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 1
+    },
+    {
+      "country": "IE",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 112
+    },
+    {
+      "country": "IE",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 67
+    },
+    {
+      "country": "IE",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 4
+    },
+    {
+      "country": "IE",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 3
+    },
+    {
+      "country": "NZ",
+      "status": "published",
+      "reason": "",
+      "n": 4
+    },
+    {
+      "country": "NZ",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 130
+    },
+    {
+      "country": "NZ",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 100
+    },
+    {
+      "country": "NZ",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 67
+    },
+    {
+      "country": "SG",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 10
+    },
+    {
+      "country": "SG",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 5
+    },
+    {
+      "country": "US",
+      "status": "published",
+      "reason": "",
+      "n": 1325
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 1613
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 1513
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 1027
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 572
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "stale_unchecked",
+      "n": 240
+    }
+  ]
+}

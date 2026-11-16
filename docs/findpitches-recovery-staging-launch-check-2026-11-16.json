@@ -1,0 +1,156 @@
+{
+  "at": "2026-11-16T15:47:07.685Z",
+  "counts": {
+    "snapshot_items": 1305,
+    "snapshot_by_country": {
+      "US": 993,
+      "GB": 285,
+      "NZ": 4,
+      "CA": 6,
+      "AU": 16,
+      "FR": 1
+    },
+    "site_total": 1305,
+    "site_by_market": {
+      "GB": 285,
+      "US": 993,
+      "CA": 6,
+      "AU": 16,
+      "IE": 0,
+      "NZ": 4,
+      "SG": 0,
+      "HK": 0,
+      "FR": 1
+    }
+  },
+  "redaction": {
+    "responses": 108,
+    "paid_urls_searched": 1482,
+    "paid_hosts_searched": 191,
+    "url_leaks": [],
+    "host_mentions": [],
+    "application_routes_field": [],
+    "non_200": [],
+    "unlocked": []
+  },
+  "burst": {
+    "requests": 150,
+    "concurrency": 50,
+    "wall_ms": 1384,
+    "statuses": {
+      "200": 150
+    },
+    "median_ms": 227,
+    "p95_ms": 662,
+    "max_ms": 1016
+  },
+  "timings_ms": {
+    "home data": {
+      "first": 54,
+      "median": 54,
+      "p95": 154,
+      "statuses": {
+        "200": 15
+      }
+    },
+    "UK search": {
+      "first": 44,
+      "median": 44,
+      "p95": 55,
+      "statuses": {
+        "200": 15
+      }
+    },
+    "US search": {
+      "first": 46,
+      "median": 44,
+      "p95": 62,
+      "statuses": {
+        "200": 15
+      }
+    },
+    "US text search": {
+      "first": 40,
+      "median": 42,
+      "p95": 58,
+      "statuses": {
+        "200": 15
+      }
+    },
+    "UK country page": {
+      "first": 99,
+      "median": 104,
+      "p95": 166,
+      "statuses": {
+        "200": 15
+      }
+    },
+    "listing page": {
+      "first": 47,
+      "median": 47,
+      "p95": 106,
+      "statuses": {
+        "200": 15
+      }
+    },
+    "home page": {
+      "first": 53,
+      "median": 52,
+      "p95": 77,
+      "statuses": {
+        "200": 15
+      }
+    },
+    "stats": {
+      "first": 44,
+      "median": 40,
+      "p95": 51,
+      "statuses": {
+        "200": 15
+      }
+    }
+  },
+  "access_control": {
+    "/": {
+      "status": 401,
+      "x_robots_tag": "noindex, nofollow",
+      "bytes": 99
+    },
+    "/uk/": {
+      "status": 401,
+      "x_robots_tag": "noindex, nofollow",
+      "bytes": 99
+    },
+    "/us/": {
+      "status": 401,
+      "x_robots_tag": "noindex, nofollow",
+      "bytes": 99
+    },
+    "/api/v3/stats": {
+      "status": 401,
+      "x_robots_tag": "noindex, nofollow",
+      "bytes": 99
+    },
+    "/api/v3/opportunities?market=GB": {
+      "status": 401,
+      "x_robots_tag": "noindex, nofollow",
+      "bytes": 99
+    },
+    "/sitemap.xml": {
+      "status": 401,
+      "x_robots_tag": "noindex, nofollow",
+      "bytes": 99
+    },
+    "/robots.txt": {
+      "status": 401,
+      "x_robots_tag": "noindex, nofollow",
+      "bytes": 99,
+      "body": "{\"ok\":false,\"error\":\"preview_access_required\",\"message\":\"Please check your request and try again.\"}"
+    },
+    "/billing.html": {
+      "status": 401,
+      "x_robots_tag": "noindex, nofollow",
+      "bytes": 99
+    }
+  }
+}

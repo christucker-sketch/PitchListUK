@@ -38,7 +38,7 @@ If step 4 has not happened by **Saturday 21 November**, decide that day between 
 | 4 | No paid URL or host in any anonymous response | Met on staging |
 | 5 | Trial and paid subscribers get the application route; free accounts do not | Met in isolated GB/Stripe TEST staging on16November: hosted trial/paid renewal, portal, actual deliveries, redaction and cleanup. [Scope and production-path limits](findpitches-recovery-stripe-audit-2026-11-16.md) |
 | 6 | Hand review signed off by you | Review file ready. Your decisions pending |
-| 7 | Suites pass on Linux | Procedure ready. Needs WSL and a restart. The script was corrected on 16 November (it named test directories, which Node 22 refuses) |
+| 7 | Suites pass on Linux | Met on16November: Chris's WSL Ubuntu24.04 run, including420/420 catalogue checks and596/596 V3. [Evidence and permanent setup correction](findpitches-recovery-linux-acceptance-2026-11-16.md). Do not repeat completed validation. |
 | 8 | Customer database backup and the live version id recorded | Step 0 |
 | 9 | You are available for the hour after step 4 | To arrange |
 

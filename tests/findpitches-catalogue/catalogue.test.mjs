@@ -209,6 +209,18 @@ test('operator review can reject junk and approve a route the rules could not cl
   await assert.rejects(setReview(db, 'ent_' + '0'.repeat(32), 'approved', NOW), /listing_not_found/);
 });
 
+test('audited temporary closures retain reversible hold provenance without changing source facts',async t=>{
+  const db=setup(t),{id}=await upsertListing(db,council(),NOW),before=get(db,id);
+  await setReview(db,id,'rejected',NOW,{action:'EXCLUDE-UNTIL-REOPENS',evidence_ref:'independent-launch-audit'});
+  let policy=JSON.parse(db.sqlite.prepare('SELECT value FROM catalogue_meta WHERE key=?').get('review-policy:'+id).value);
+  assert.equal(policy.kind,'temporary_hold');assert.equal(policy.restore_review,'auto');
+  await upsertListing(db,council({source_checked_at:NOW}),addDays(NOW,1));assert.equal(get(db,id).status,'suppressed','delivery alone is not reopening proof');
+  await setReview(db,id,'auto',addDays(NOW,1));assert.equal(get(db,id).status,'published');
+  policy=JSON.parse(db.sqlite.prepare('SELECT value FROM catalogue_meta WHERE key=?').get('review-policy:'+id).value);assert.ok(policy.released_at);
+  for(const field of ['id','origin','origin_ref','source_url','application_url','event_start','application_state'])assert.equal(get(db,id)[field],before[field]);
+  await assert.rejects(setReview(db,id,'rejected',NOW,{action:'invented',evidence_ref:'invalid'}),/invalid_review_policy/);
+});
+
 test('several application forms for one event are shown as one opportunity with every route', () => {
   const form = (title, n) => ({ ...normalise(festival({ country: 'US', title, organiser: 'Macon Georgia Cherry Blossom Festival', location: 'Carolyn Crayton Park, Macon', event_start: '2027-03-19', event_end: '2027-03-28', source_url: 'https://www.eventeny.com/events/vendor/?id=' + n, application_url: 'https://www.eventeny.com/events/vendor/?id=' + n })).listing, id: 'ent_' + String(n).repeat(32).slice(0, 32) });
   const members = [form('2027 Festival at CCP Concessionaires', 1), form('2027 Festival at CCP Mobile Marketing', 2)];

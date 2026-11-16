@@ -1,4 +1,5 @@
 operations/findpitches-catalogue/linux-validation.sh text eol=lf
+operations/**/*.sql text eol=lf
 producer/fp-discovery-lab/deploy/**/*.sh text eol=lf
 producer/fp-discovery-lab/deploy/pi/bin/* text eol=lf
 producer/fp-discovery-lab/deploy/pi/systemd/* text eol=lf

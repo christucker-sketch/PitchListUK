@@ -1,0 +1,11 @@
+{
+  "at": "2026-11-16T15:05:56.618Z",
+  "launch_holds": 27,
+  "applied": 26,
+  "already_absent": 1,
+  "promotions": 0,
+  "all_held_ids_absent_from_snapshot": true,
+  "original_owner_file_unchanged": true,
+  "snapshot_count": 1504,
+  "snapshot_listings": 1685
+}

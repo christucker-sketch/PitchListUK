@@ -1,0 +1,18 @@
+{
+  "at": "2026-11-16T15:05:49.758Z",
+  "export_pages": 17,
+  "export_entities": 8198,
+  "producer_fixture_included": false,
+  "batches": 94,
+  "local_expected_before_launch_holds": 1500,
+  "repeat_totals": {
+    "total": 9195,
+    "superseded": 467,
+    "unchanged": 8603,
+    "rejected:discussion_site_is_not_a_route": 6,
+    "expired": 55,
+    "rejected:missing_route": 8,
+    "older_ignored": 56
+  },
+  "production_writes": 0
+}

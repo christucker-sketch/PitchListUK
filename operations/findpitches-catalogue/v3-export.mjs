@@ -34,9 +34,13 @@ while (page < maxPages) {
   // The query holds no double quotes, so it is passed as one double-quoted
   // argument (npx needs a shell on Windows, and a shell splits unquoted text).
   if (sql.includes('"')) { console.error('query must not contain double quotes'); process.exit(2); }
-  const run = spawnSync(`npx --yes wrangler@4 d1 execute ${DATABASE} --remote --json --command "${sql}"`, { encoding: 'utf8', shell: true, maxBuffer: 64 * 1024 * 1024, cwd: out });
+  const pinned=process.env.FP_WRANGLER_JS;
+  const options={encoding:'utf8',maxBuffer:64*1024*1024,cwd:out,timeout:60000};
+  const run = pinned ? spawnSync(process.execPath,[pinned,'d1','execute',DATABASE,'--remote','--json','--command',sql],options)
+    : spawnSync(`npx --yes wrangler@4 d1 execute ${DATABASE} --remote --json --command "${sql}"`,{...options,shell:true});
   if (run.status !== 0) { console.error(`page ${page + 1} failed; nothing further was sent. Run again to resume.`, (run.stderr || run.stdout || '').slice(0, 400)); process.exit(1); }
   const parsed = JSON.parse(run.stdout.slice(run.stdout.indexOf('['))), rows = parsed[0]?.results ?? [], meta = parsed[0]?.meta ?? {};
+  if((meta.rows_written??0)!==0||(meta.rows_read??0)>10000){console.error('export safety limit exceeded; no further page sent');process.exit(1);}
   if (!rows.length) break;
   fs.writeFileSync(pageFile(++page), JSON.stringify(rows));
   total += rows.length; cursor = Math.max(...rows.map(r => r.cursor));

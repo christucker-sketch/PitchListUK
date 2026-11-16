@@ -12,7 +12,7 @@
 #   3. runs the suites and writes ~/fp-validate-report.txt.
 # It changes nothing in the Windows copy of the repository, deploys nothing and
 # contacts no FindPitches service. Network use: package downloads only.
-set -u
+set -euo pipefail
 SOURCE="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 WORK="$HOME/fp-validate"
 REPORT="$HOME/fp-validate-report.txt"
@@ -26,12 +26,31 @@ if ! command -v node >/dev/null || [ "$(node -p 'Number(process.versions.node.sp
 fi
 
 echo "== copying working tree to $WORK"
+# This script may replace only its dedicated Linux copy, never the source.
+SOURCE="$(realpath "$SOURCE")"
+[ -f "$SOURCE/package.json" ] && [ -d "$SOURCE/operations/findpitches-v3" ] || { echo 'invalid source checkout' >&2; exit 1; }
+[ ! -L "$WORK" ] && [ "$(realpath -m "$WORK")" = "$(realpath "$HOME")/fp-validate" ] && [ "$SOURCE" != "$(realpath -m "$WORK")" ] || { echo 'unsafe validation copy path' >&2; exit 1; }
 mkdir -p "$WORK"
 rsync -a --delete --exclude .git --exclude node_modules --exclude .wrangler "$SOURCE"/ "$WORK"/
 cd "$WORK" || exit 1
 # Scripts copied from a Windows checkout may carry CRLF line endings and no execute bit.
 find producer/fp-discovery-lab/deploy -type f \( -name '*.sh' -o -path '*/bin/*' \) -exec sed -i 's/\r$//' {} + -exec chmod +x {} +
-npm ci --no-audit --no-fund >/dev/null 2>&1 || npm install --no-audit --no-fund >/dev/null 2>&1
+# SQL fixture parsing must not depend on Windows checkout line endings.
+find operations -type f -name '*.sql' -exec sed -i 's/\r$//' {} +
+install_node_dependencies() {
+  local directory="$1"
+  if [ -f "$directory/package-lock.json" ]; then
+    npm ci --prefix "$directory" --no-audit --no-fund
+  else
+    npm install --prefix "$directory" --no-audit --no-fund
+  fi
+}
+install_node_dependencies "$WORK"
+# Runtime/release tests require this package's pinned Miniflare, Wrangler,
+# esbuild and undici; installing the root package alone is insufficient.
+install_node_dependencies "$WORK/operations/findpitches-v3"
+export V3_TOOLING_ROOT="$WORK/operations/findpitches-v3"
+node -e "const {createRequire}=require('node:module');const r=createRequire(process.env.V3_TOOLING_ROOT+'/package.json');for(const m of ['miniflare','wrangler','esbuild','undici'])r.resolve(m)"
 python3 -m venv "$HOME/fp-validate-venv" && "$HOME/fp-validate-venv/bin/pip" install -q pytest -r producer/fp-discovery-lab/requirements.txt
 
 : > "$REPORT"
@@ -42,9 +61,9 @@ run() { # name, repetitions, command...
   for i in $(seq 1 "$times"); do
     local log="$HOME/fp-validate-$(echo "$name" | tr ' /' '__')-$i.log"
     if "$@" > "$log" 2>&1; then result=PASS; else result=FAIL; failures=$((failures + 1)); fi
-    summary=$(grep -E '^# (tests|pass|fail|skipped) |[0-9]+ (passed|failed)' "$log" | tr '\n' ' ')
+    summary=$( { grep -E '^# (tests|pass|fail|skipped) |[0-9]+ (passed|failed)' "$log" || true; } | tr '\n' ' ')
     echo "$result  $name (run $i of $times)  $summary" | tee -a "$REPORT"
-    [ "$result" = FAIL ] && echo "      log: $log" | tee -a "$REPORT"
+    if [ "$result" = FAIL ]; then echo "      log: $log" | tee -a "$REPORT"; fi
   done
 }
 PY="$HOME/fp-validate-venv/bin/python"

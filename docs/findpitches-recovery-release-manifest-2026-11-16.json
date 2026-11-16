@@ -1,0 +1,87 @@
+{
+  "at": "2026-11-16T14:59:58.319Z",
+  "build_only": true,
+  "production_uploads": 0,
+  "production_resource_creation": 0,
+  "placeholder_ids_for_local_build_only": true,
+  "rollback_worker": "findpitches-v3-customer-production",
+  "rollback_version": "a3803f31-fe3b-4482-816d-72bd05bd9987",
+  "source_commit": "3ab81b77a1dc80ec4a409910154c98b9ee857809",
+  "includes_uncommitted_readiness_changes": true,
+  "customer_code_delta_files": [
+    "platform/findpitches-v3/customer-billing.mjs",
+    "platform/findpitches-v3/customer-catalogue.mjs",
+    "platform/findpitches-v3/customer-ssr.mjs",
+    "platform/findpitches-v3/customer-worker.mjs",
+    "web/findpitches-v3-web/public/assets/js/pages/finder.js",
+    "web/findpitches-v3-web/public/assets/js/pages/index.js",
+    "web/findpitches-v3-web/public/assets/js/pages/opportunity.js",
+    "web/findpitches-v3-web/public/assets/js/pages/seo.js",
+    "web/findpitches-v3-web/public/assets/js/routes.js",
+    "web/findpitches-v3-web/public/assets/js/seo/seo-core.js",
+    "web/findpitches-v3-web/public/assets/js/shell.js",
+    "web/findpitches-v3-web/server/seo-edge.mjs"
+  ],
+  "artifacts": [
+    {
+      "role": "customer",
+      "file": "customer-worker.js",
+      "bytes": 383836,
+      "sha256": "54100fa2f2b3a05f18a8ca8fefc08b3b3541163530f834bdbba3e02ed6ec065f"
+    },
+    {
+      "role": "customer",
+      "file": "customer-worker.js.map",
+      "bytes": 669455,
+      "sha256": "9283fbb6393fc285bed8d4b669557e7d59c6624a15d4087e718d20d68493b2a4"
+    },
+    {
+      "role": "customer",
+      "file": "README.md",
+      "bytes": 135,
+      "sha256": "1e7f43cd08b51c9b05eb235d89499cb19b9c2a515c8e30942b6ce8d906334bc9"
+    },
+    {
+      "role": "catalogue",
+      "file": "README.md",
+      "bytes": 122,
+      "sha256": "eebe42455ec5fd862ea5b97b423f3f26ba4b8ed0231dc9ef06980ef71dfc7467"
+    },
+    {
+      "role": "catalogue",
+      "file": "worker.js",
+      "bytes": 55627,
+      "sha256": "313fbdbf6a787d7c8fe0a60d8f0d762ea739ff41e91e2ae2e904856c62131aff"
+    },
+    {
+      "role": "catalogue",
+      "file": "worker.js.map",
+      "bytes": 111418,
+      "sha256": "84b5092ca40a8699a615a70d93909bd4454402c6654dd2f08df4b0a4f123dd42"
+    },
+    {
+      "role": "monitor",
+      "file": "monitor.js",
+      "bytes": 3585,
+      "sha256": "cbef82c12db1f4dcc34a15c8eb347e74a2b819cc4ca9c3b0372055ef67341fee"
+    },
+    {
+      "role": "monitor",
+      "file": "monitor.js.map",
+      "bytes": 5428,
+      "sha256": "3fe387a149b41c8b638085d5685f78b43ac56917cb580a282b7d3a1480692835"
+    },
+    {
+      "role": "monitor",
+      "file": "README.md",
+      "bytes": 130,
+      "sha256": "e3c6f4a3f84f8bb348977df74b5808139f22cb58437bf650f51124c7589f2bf4"
+    }
+  ],
+  "release_gates": [
+    "create actual production catalogue storage and populate reviewed fresh export",
+    "upload customer version without traffic; compare actual bindings/runtime",
+    "explicit owner approval before production application upload or traffic switch"
+  ],
+  "rollback_command": "wrangler versions deploy a3803f31-fe3b-4482-816d-72bd05bd9987@100% --name findpitches-v3-customer-production --yes"
+}

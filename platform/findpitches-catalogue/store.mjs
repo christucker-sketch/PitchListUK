@@ -285,13 +285,24 @@ export async function prune(db, now) {
   return { events_removed: events.meta?.changes ?? 0, listings_removed: ended.meta?.changes ?? 0 };
 }
 
-export async function setReview(db, id, review, now) {
+export async function setReview(db, id, review, now, policy = null) {
   if (!['auto', 'approved', 'rejected'].includes(review)) throw new Error('invalid_review');
+  const actions=['EXCLUDE-PERMANENT','EXCLUDE-DUPLICATE','EXCLUDE-UNTIL-REOPENS','HOLD','PUBLISH'];
+  if(policy&&(!actions.includes(policy.action)||typeof policy.evidence_ref!=='string'||policy.evidence_ref.length>250))throw Error('invalid_review_policy');
   const existing = unrow(await q(db, 'SELECT * FROM listings WHERE id=?', id).first());
   if (!existing) throw new Error('listing_not_found');
   const verdict = decide({ ...existing, review }, now), status = verdict.publish ? 'published' : 'suppressed';
   await q(db, 'UPDATE listings SET review=?,status=?,status_reason=? WHERE id=?', review, status, verdict.reason, id).run();
   await logEvent(db, id, 'review:' + review, verdict.reason, now);
+  const key='review-policy:'+id;
+  if(policy){
+    const temporary=['HOLD','EXCLUDE-UNTIL-REOPENS'].includes(policy.action);
+    const value={action:policy.action,kind:temporary?'temporary_hold':review==='approved'?'approval':'permanent_exclusion',evidence_ref:policy.evidence_ref,reviewed_at:now,restore_review:temporary?'auto':null,release_requires:temporary?'fresh evidence that the correct application is open; never HTTP 200 alone':null};
+    await q(db,'INSERT INTO catalogue_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,JSON.stringify(value)).run();
+  }else if(review==='auto'){
+    const old=await q(db,'SELECT value FROM catalogue_meta WHERE key=?',key).first();
+    if(old){const value={...JSON.parse(old.value),released_at:now};await q(db,'UPDATE catalogue_meta SET value=? WHERE key=?',JSON.stringify(value),key).run();}
+  }
   return { id, status, reason: verdict.reason };
 }
 

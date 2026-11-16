@@ -1,0 +1,22 @@
+{
+  "at": "2026-11-16T15:46:11.970Z",
+  "audit_sha256": "6b07cbf8ef955f1faad1e0c5cc4a0ea126c3e76a1209f39116b039fa4081c36d",
+  "decisions": 251,
+  "applied": 250,
+  "already_absent": 1,
+  "prior_holds_restored": 1,
+  "temporary_holds_reversible": 112,
+  "all_exclusions_absent": true,
+  "by_country": {
+    "GB": {
+      "published_records": 285,
+      "opportunities": 285,
+      "distinct_routes": 150
+    },
+    "US": {
+      "published_records": 1165,
+      "opportunities": 993,
+      "distinct_routes": 1160
+    }
+  }
+}

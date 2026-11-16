@@ -129,7 +129,7 @@ export default {
       }
       if (url.pathname === '/review' && request.method === 'POST') {
         const body = await request.json();
-        return json(await setReview(db, body.id, body.review, now));
+        return json(await setReview(db, body.id, body.review, now, body.policy ?? null));
       }
       if (url.pathname === '/snapshot' && request.method === 'POST') return json(await rebuild(env, now));
       if (url.pathname === '/status' && request.method === 'GET') return json(await status(db));

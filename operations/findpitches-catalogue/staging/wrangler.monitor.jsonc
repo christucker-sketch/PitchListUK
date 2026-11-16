@@ -1,0 +1,13 @@
+{
+  "name": "findpitches-catalogue-staging-monitor",
+  "main": "../../../platform/findpitches-catalogue/monitor.mjs",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "kv_namespaces": [{ "binding": "MONITOR_KV", "id": "38c425b4e661440c9f2b86f17a1d178f" }],
+  "services": [{ "binding": "CATALOGUE_HEALTH", "service": "findpitches-catalogue-staging" }],
+  "vars": { "REQUIRE_PRODUCER": "false" },
+  "observability": { "enabled": true }
+}
