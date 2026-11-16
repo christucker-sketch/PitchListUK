@@ -95,7 +95,9 @@ export default {
         // Times only, so an outside monitor can tell a stalled feed or snapshot
         // from a healthy one. No listing data.
         const deliveries = Object.fromEntries(Object.entries(meta).filter(([k]) => k.startsWith('ingest:')).map(([k, v]) => [k.slice(7), JSON.parse(v)]));
-        return json({ ok: true, snapshot_built_at: meta.snapshot_built_at ?? null, deliveries });
+        // When a source was last looked at: tells a monitor that the check scheduler is alive.
+        const checks = { enabled: env.CATALOGUE_CHECKS_ENABLED === 'true', last_at: (await db.prepare('SELECT MAX(last_check_at) AS at FROM listings').first())?.at ?? null };
+        return json({ ok: true, snapshot_built_at: meta.snapshot_built_at ?? null, deliveries, checks });
       }
       if (url.pathname === '/ingest' && request.method === 'POST') {
         const origin = await pipelineOf(request, env);

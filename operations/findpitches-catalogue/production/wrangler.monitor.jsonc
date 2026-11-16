@@ -9,6 +9,9 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   "kv_namespaces": [{ "binding": "MONITOR_KV", "id": "2f3e2a3406f8410c881743c5265de28f" }],
   "services": [{ "binding": "CATALOGUE_HEALTH", "service": "findpitches-catalogue" }],
-  "vars": { "REQUIRE_PRODUCER": "false", "MONITOR_TARGET": "https://findpitches-catalogue.ctucker.workers.dev/health" },
+  // NTFY_TOPIC is a secret (wrangler secret put): the private push topic alerts go to.
+  // MIN_GB / MIN_US are floors, set well below the launch counts (282 / 984) because the catalogue
+  // shrinks by date rule until the Pi delivers. Set REQUIRE_PRODUCER to "true" once it does.
+  "vars": { "REQUIRE_PRODUCER": "false", "REQUIRE_CHECKS": "true", "MONITOR_SITE": "true", "MIN_GB": "180", "MIN_US": "600", "MONITOR_TARGET": "https://findpitches-catalogue.ctucker.workers.dev/health" },
   "observability": { "enabled": true }
 }

@@ -24,7 +24,7 @@ test('every write and status route needs the right token; health exposes no list
   assert.equal((await call('GET', '/status', null)).status, 401);
   assert.equal((await call('POST', '/review', INGEST, {})).status, 401);
   const health = await call('GET', '/health', null);
-  assert.equal(health.status, 200); assert.deepEqual(Object.keys(await health.json()).sort(), ['deliveries', 'ok', 'snapshot_built_at']);
+  assert.equal(health.status, 200); assert.deepEqual(Object.keys(await health.json()).sort(), ['checks', 'deliveries', 'ok', 'snapshot_built_at']);
   const short = setup(t, { CATALOGUE_INGEST_TOKEN: 'short' });
   assert.equal((await short.call('POST', '/ingest', 'short', { records: [] })).status, 401, 'weak secrets are refused');
 });
