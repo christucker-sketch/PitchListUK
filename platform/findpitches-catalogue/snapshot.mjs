@@ -54,13 +54,19 @@ export function groupListings(listings) {
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-export async function buildSnapshot(db, now = new Date().toISOString()) {
+export async function buildSnapshot(db, now = new Date().toISOString(), { deferMeta = false } = {}) {
   const refreshed = await refreshStatuses(db, now), pruned = await prune(db, now);
   const listings = await publishedListings(db), items = groupListings(listings);
   const snapshot = { schema: SNAPSHOT_SCHEMA, built_at: now, day: day(now), count: items.length, listings: listings.length, items };
-  for (const [key, value] of [['snapshot_built_at', now], ['snapshot_count', String(items.length)], ['snapshot_listings', String(listings.length)]])
-    await db.prepare('INSERT INTO catalogue_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key, value).run();
+  if (!deferMeta) await recordSnapshot(db, snapshot);
   return { snapshot, refreshed, pruned };
+}
+
+// The times /health reports. The Worker records them only after the snapshot
+// is stored, so a failed store can never look like a fresh snapshot.
+export async function recordSnapshot(db, snapshot) {
+  for (const [key, value] of [['snapshot_built_at', snapshot.built_at], ['snapshot_count', String(snapshot.count)], ['snapshot_listings', String(snapshot.listings)]])
+    await db.prepare('INSERT INTO catalogue_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key, value).run();
 }
 
 export async function storeSnapshot(kv, snapshot) {

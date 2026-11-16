@@ -1,12 +1,12 @@
 {
-  "at": "2026-11-16T14:59:58.319Z",
+  "at": "2026-11-16T19:05:49.159Z",
   "build_only": true,
   "production_uploads": 0,
   "production_resource_creation": 0,
   "placeholder_ids_for_local_build_only": true,
   "rollback_worker": "findpitches-v3-customer-production",
   "rollback_version": "a3803f31-fe3b-4482-816d-72bd05bd9987",
-  "source_commit": "3ab81b77a1dc80ec4a409910154c98b9ee857809",
+  "source_commit": "26b410e33ae731263c7759a907dda3216b971b0b",
   "includes_uncommitted_readiness_changes": true,
   "customer_code_delta_files": [
     "platform/findpitches-v3/customer-billing.mjs",
@@ -32,50 +32,50 @@
     {
       "role": "customer",
       "file": "customer-worker.js.map",
-      "bytes": 669455,
-      "sha256": "9283fbb6393fc285bed8d4b669557e7d59c6624a15d4087e718d20d68493b2a4"
+      "bytes": 669781,
+      "sha256": "5356595092cf2e735ae72d5c9523296013f4ec5fe7434d6f70f879d030933a68"
     },
     {
       "role": "customer",
       "file": "README.md",
       "bytes": 135,
-      "sha256": "1e7f43cd08b51c9b05eb235d89499cb19b9c2a515c8e30942b6ce8d906334bc9"
+      "sha256": "63eda70f21c833a9bd082adada5bfe7aea96e52dc0c3ee08b87e7284b96a0ab7"
     },
     {
       "role": "catalogue",
       "file": "README.md",
       "bytes": 122,
-      "sha256": "eebe42455ec5fd862ea5b97b423f3f26ba4b8ed0231dc9ef06980ef71dfc7467"
+      "sha256": "18930f4cb4e36fb929432f4c3b1d38033410529fa637796633b0f547cf7ddea5"
     },
     {
       "role": "catalogue",
       "file": "worker.js",
-      "bytes": 55627,
-      "sha256": "313fbdbf6a787d7c8fe0a60d8f0d762ea739ff41e91e2ae2e904856c62131aff"
+      "bytes": 57394,
+      "sha256": "e7fbb6f3c77e962b3baf9705d4e41cecd9160d26d9ce3416e507054be6db7712"
     },
     {
       "role": "catalogue",
       "file": "worker.js.map",
-      "bytes": 111418,
-      "sha256": "84b5092ca40a8699a615a70d93909bd4454402c6654dd2f08df4b0a4f123dd42"
+      "bytes": 114440,
+      "sha256": "627edf7965f48e649e8a6b365b7c7be736bed3e7b5598d010a7f88c070481816"
     },
     {
       "role": "monitor",
       "file": "monitor.js",
-      "bytes": 3585,
-      "sha256": "cbef82c12db1f4dcc34a15c8eb347e74a2b819cc4ca9c3b0372055ef67341fee"
+      "bytes": 3586,
+      "sha256": "c3720991acdd32bd52c0e83b49bc5421ba1cdf5f8bedd985b319bc11ca840259"
     },
     {
       "role": "monitor",
       "file": "monitor.js.map",
-      "bytes": 5428,
-      "sha256": "3fe387a149b41c8b638085d5685f78b43ac56917cb580a282b7d3a1480692835"
+      "bytes": 5429,
+      "sha256": "17f9d283f2a1c39398232f439a427a6eec077abf255ba5c56362381537d3a0c7"
     },
     {
       "role": "monitor",
       "file": "README.md",
       "bytes": 130,
-      "sha256": "e3c6f4a3f84f8bb348977df74b5808139f22cb58437bf650f51124c7589f2bf4"
+      "sha256": "470394694f2ff00faa84ffbb17f448bb403439ba1658f3f7da70cedff7e41c4f"
     }
   ],
   "release_gates": [

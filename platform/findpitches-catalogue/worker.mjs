@@ -10,7 +10,7 @@
 //   GET  /health    public liveness (no listing data)
 import { upsertMany, setReview, status } from './store.mjs';
 import { runChecks } from './freshness.mjs';
-import { buildSnapshot, storeSnapshot } from './snapshot.mjs';
+import { buildSnapshot, storeSnapshot, recordSnapshot } from './snapshot.mjs';
 import { mk1Uk, mk1International, producerRecord, siteOpportunity, v3Entity } from './importers.mjs';
 import { sha256 } from './model.mjs';
 
@@ -76,8 +76,13 @@ async function ingest(db, origin, records, now) {
 }
 
 export async function rebuild(env, now) {
-  const { snapshot, refreshed, pruned } = await buildSnapshot(env.CATALOGUE_DB, now);
+  const { snapshot, refreshed, pruned } = await buildSnapshot(env.CATALOGUE_DB, now, { deferMeta: true });
+  // An empty snapshot would blank every listing page. A catalogue that held
+  // listings a moment ago and now holds none is a fault, not a result.
+  const previous = Number((await env.CATALOGUE_DB.prepare("SELECT value FROM catalogue_meta WHERE key='snapshot_count'").first())?.value ?? 0);
+  if (snapshot.count === 0 && previous > 0) throw new Error('empty_snapshot_refused');
   const stored = await storeSnapshot(env.CATALOGUE_KV, snapshot);
+  await recordSnapshot(env.CATALOGUE_DB, snapshot);
   return { built_at: snapshot.built_at, count: snapshot.count, listings: snapshot.listings, bytes: stored.bytes, refreshed, pruned };
 }
 

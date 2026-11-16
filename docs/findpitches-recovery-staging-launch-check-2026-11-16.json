@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-16T15:47:07.685Z",
+  "at": "2026-11-16T19:03:53.617Z",
   "counts": {
     "snapshot_items": 1305,
     "snapshot_by_country": {
@@ -36,75 +36,75 @@
   "burst": {
     "requests": 150,
     "concurrency": 50,
-    "wall_ms": 1384,
+    "wall_ms": 1440,
     "statuses": {
       "200": 150
     },
-    "median_ms": 227,
-    "p95_ms": 662,
-    "max_ms": 1016
+    "median_ms": 222,
+    "p95_ms": 626,
+    "max_ms": 1437
   },
   "timings_ms": {
     "home data": {
-      "first": 54,
-      "median": 54,
-      "p95": 154,
+      "first": 88,
+      "median": 91,
+      "p95": 125,
       "statuses": {
         "200": 15
       }
     },
     "UK search": {
-      "first": 44,
-      "median": 44,
-      "p95": 55,
+      "first": 54,
+      "median": 63,
+      "p95": 73,
       "statuses": {
         "200": 15
       }
     },
     "US search": {
-      "first": 46,
-      "median": 44,
-      "p95": 62,
+      "first": 55,
+      "median": 65,
+      "p95": 85,
       "statuses": {
         "200": 15
       }
     },
     "US text search": {
-      "first": 40,
-      "median": 42,
-      "p95": 58,
+      "first": 69,
+      "median": 60,
+      "p95": 89,
       "statuses": {
         "200": 15
       }
     },
     "UK country page": {
-      "first": 99,
-      "median": 104,
-      "p95": 166,
+      "first": 175,
+      "median": 175,
+      "p95": 270,
       "statuses": {
         "200": 15
       }
     },
     "listing page": {
-      "first": 47,
-      "median": 47,
-      "p95": 106,
+      "first": 70,
+      "median": 73,
+      "p95": 90,
       "statuses": {
         "200": 15
       }
     },
     "home page": {
-      "first": 53,
-      "median": 52,
-      "p95": 77,
+      "first": 78,
+      "median": 76,
+      "p95": 111,
       "statuses": {
         "200": 15
       }
     },
     "stats": {
-      "first": 44,
-      "median": 40,
-      "p95": 51,
+      "first": 59,
+      "median": 58,
+      "p95": 83,
       "statuses": {
         "200": 15
       }

@@ -104,3 +104,23 @@ test('the existing producer delivery client can deliver to the catalogue unchang
   assert.equal((await call('POST', '/rechecks/ack', INGEST, { acknowledgements: [] })).status, 200);
   assert.equal((await call('POST', '/imports', null, { records: batch })).status, 401);
 });
+
+test('a snapshot that cannot be stored never looks fresh to the monitor, and an emptied catalogue is not published', async t => {
+  const { env, store, call } = setup(t);
+  assert.equal((await call('POST', '/ingest', INGEST, { records: [producer(1)] })).status, 200);
+  assert.equal((await call('POST', '/snapshot', OPERATOR)).status, 200);
+  const good = (await (await call('GET', '/health', null)).json()).snapshot_built_at, stored = store.get(SNAPSHOT_KEY);
+  assert.ok(good && JSON.parse(stored).count === 1);
+  // The KV write fails: /health must keep the time of the last snapshot that was really stored.
+  const put = env.CATALOGUE_KV.put;
+  env.CATALOGUE_KV.put = async () => { throw new Error('kv_unavailable'); };
+  await new Promise(r => setTimeout(r, 5));
+  assert.equal((await call('POST', '/snapshot', OPERATOR)).status, 500);
+  assert.equal((await (await call('GET', '/health', null)).json()).snapshot_built_at, good);
+  env.CATALOGUE_KV.put = put;
+  // Every listing vanishes from the database: the last good snapshot stays in place.
+  env.CATALOGUE_DB.sqlite.prepare('DELETE FROM listings').run();
+  assert.equal((await call('POST', '/snapshot', OPERATOR)).status, 500);
+  assert.equal(store.get(SNAPSHOT_KEY), stored);
+  assert.equal((await (await call('GET', '/health', null)).json()).snapshot_built_at, good);
+});

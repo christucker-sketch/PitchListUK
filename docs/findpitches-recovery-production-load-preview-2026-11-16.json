@@ -1,0 +1,267 @@
+{
+  "at": "2026-11-16T19:04:57.735Z",
+  "production_writes": 0,
+  "producer_fixtures": false,
+  "batches": 94,
+  "expected_opportunities": 1287,
+  "launch_policy": {
+    "applied": 246,
+    "already_absent": 5,
+    "temporary_holds": 109,
+    "approvals": 7
+  },
+  "by_country": [
+    {
+      "country": "AU",
+      "status": "published",
+      "reason": "",
+      "n": 12
+    },
+    {
+      "country": "AU",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 221
+    },
+    {
+      "country": "AU",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 65
+    },
+    {
+      "country": "AU",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 43
+    },
+    {
+      "country": "AU",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 3
+    },
+    {
+      "country": "CA",
+      "status": "published",
+      "reason": "",
+      "n": 4
+    },
+    {
+      "country": "CA",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 89
+    },
+    {
+      "country": "CA",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 84
+    },
+    {
+      "country": "CA",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 11
+    },
+    {
+      "country": "CA",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 3
+    },
+    {
+      "country": "FR",
+      "status": "published",
+      "reason": "",
+      "n": 1
+    },
+    {
+      "country": "FR",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 19
+    },
+    {
+      "country": "FR",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 9
+    },
+    {
+      "country": "FR",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 7
+    },
+    {
+      "country": "FR",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 5
+    },
+    {
+      "country": "GB",
+      "status": "published",
+      "reason": "",
+      "n": 282
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 447
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 308
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 153
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "operator_rejected",
+      "n": 74
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "stale_unchecked",
+      "n": 48
+    },
+    {
+      "country": "GB",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 3
+    },
+    {
+      "country": "HK",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 7
+    },
+    {
+      "country": "HK",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 7
+    },
+    {
+      "country": "HK",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 1
+    },
+    {
+      "country": "IE",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 111
+    },
+    {
+      "country": "IE",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 65
+    },
+    {
+      "country": "IE",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 7
+    },
+    {
+      "country": "IE",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 3
+    },
+    {
+      "country": "NZ",
+      "status": "published",
+      "reason": "",
+      "n": 4
+    },
+    {
+      "country": "NZ",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 130
+    },
+    {
+      "country": "NZ",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 100
+    },
+    {
+      "country": "NZ",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 67
+    },
+    {
+      "country": "SG",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 10
+    },
+    {
+      "country": "SG",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 5
+    },
+    {
+      "country": "US",
+      "status": "published",
+      "reason": "",
+      "n": 1156
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "not_open_to_traders",
+      "n": 1589
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "never_checked",
+      "n": 1501
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "event_ended",
+      "n": 1114
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "deadline_passed",
+      "n": 538
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "stale_unchecked",
+      "n": 234
+    },
+    {
+      "country": "US",
+      "status": "suppressed",
+      "reason": "operator_rejected",
+      "n": 165
+    }
+  ]
+}
