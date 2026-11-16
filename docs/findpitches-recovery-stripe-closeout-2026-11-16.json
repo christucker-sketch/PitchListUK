@@ -1,0 +1,64 @@
+{
+  "at": "2026-11-16T13:43:51.769Z",
+  "stripe_staging_decision": "GO",
+  "production_cutover_authorized": false,
+  "renewal_checks": 19,
+  "focused_local_tests_passed": 63,
+  "final_staging_version": "34b74eb8-f26b-4d81-b41a-77bb66b21dc8",
+  "bindings": [
+    {
+      "name": "ASSETS",
+      "type": "assets"
+    },
+    {
+      "name": "CATALOGUE_KV",
+      "type": "kv_namespace",
+      "namespace_id": "38c425b4e661440c9f2b86f17a1d178f"
+    },
+    {
+      "name": "CATALOGUE_SOURCE",
+      "type": "plain_text",
+      "text": "snapshot"
+    },
+    {
+      "name": "V3_CHECKOUT_ENABLED",
+      "type": "plain_text",
+      "text": "disabled"
+    },
+    {
+      "name": "V3_CUSTOMER_DB",
+      "type": "d1",
+      "id": "5197ce4f-d575-40c0-901a-0c28d651ef31"
+    },
+    {
+      "name": "V3_CUSTOMER_MODE",
+      "type": "plain_text",
+      "text": "restricted_shadow_preview"
+    },
+    {
+      "name": "V3_PREVIEW_OPERATOR_TOKEN",
+      "type": "secret_text"
+    },
+    {
+      "name": "V3_SESSION_SECRET",
+      "type": "secret_text"
+    },
+    {
+      "name": "V3_STRIPE_MODE",
+      "type": "plain_text",
+      "text": "unconfigured"
+    }
+  ],
+  "original_auth_secrets_preserved": true,
+  "introduced_stripe_secrets_absent": true,
+  "all_three_run_customers_deleted_verified": true,
+  "run_product_price_archived": true,
+  "run_portal_deactivated": false,
+  "run_default_portal_retained_neutralized": true,
+  "run_default_portal_all_features_and_login_disabled": true,
+  "run_webhook_deleted": true,
+  "open_checkouts_expired": 1,
+  "final_unauthenticated_status": 401,
+  "final_noindex": true,
+  "temporary_credential_file_deleted": true
+}

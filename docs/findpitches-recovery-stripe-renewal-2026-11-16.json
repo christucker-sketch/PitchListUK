@@ -1,0 +1,83 @@
+{
+  "at": "2026-11-16T13:25:45.236Z",
+  "result": "passed",
+  "error": null,
+  "checks": [
+    {
+      "name": "renewal_key_test_prefix",
+      "pass": true
+    },
+    {
+      "name": "renewal_test_staging_endpoint",
+      "pass": true
+    },
+    {
+      "name": "returning_account_signed_in_and_lapsed",
+      "pass": true
+    },
+    {
+      "name": "completed_checkout_reservation_409_resolved",
+      "pass": true
+    },
+    {
+      "name": "unfinished_renewal_checkout_idempotent",
+      "pass": true
+    },
+    {
+      "name": "returning_hosted_no_free_trial",
+      "pass": true
+    },
+    {
+      "name": "hosted_cancellation_returns_to_staging",
+      "pass": true
+    },
+    {
+      "name": "cancel_return_grants_no_entitlement",
+      "pass": true
+    },
+    {
+      "name": "cancelled_unfinished_checkout_reused",
+      "pass": true
+    },
+    {
+      "name": "returning_hosted_owned_confirmation",
+      "pass": true
+    },
+    {
+      "name": "returning_hosted_pro_without_trial",
+      "pass": true
+    },
+    {
+      "name": "provider_renewal_has_no_trial",
+      "pass": true
+    },
+    {
+      "name": "renewal_paid_499_test_pence",
+      "pass": true
+    },
+    {
+      "name": "renewal_unlocks_gb",
+      "pass": true
+    },
+    {
+      "name": "renewal_rendered_application_visible",
+      "pass": true
+    },
+    {
+      "name": "browser_logout_signed_out",
+      "pass": true
+    },
+    {
+      "name": "old_session_cookie_revoked",
+      "pass": true
+    },
+    {
+      "name": "anonymous_api_redacted",
+      "pass": true
+    },
+    {
+      "name": "anonymous_browser_link_redacted",
+      "pass": true
+    }
+  ]
+}

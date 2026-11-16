@@ -1,0 +1,201 @@
+{
+  "at": "2026-11-16T13:36:54.160Z",
+  "source": "real Stripe event IDs matched to deployed D1 receipts; no synthetic posts",
+  "events": [
+    {
+      "event_id": "evt_1UcPuPEIdSfbjtdossOE4WSa",
+      "type": "checkout.session.completed",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPuPEIdSfbjtdop1UbB240",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPuPEIdSfbjtdowRO90efX",
+      "type": "invoice.payment_succeeded",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPQPEIdSfbjtdoiLwewfMo",
+      "type": "customer.subscription.deleted",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPQJEIdSfbjtdoarDHenYS",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPOlEIdSfbjtdoXIfewFIJ",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPMDEIdSfbjtdobWfYj8jy",
+      "type": "checkout.session.completed",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPMEEIdSfbjtdo7rF8Vo8x",
+      "type": "invoice.payment_succeeded",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPBxEIdSfbjtdoL8MPk9Lm",
+      "type": "customer.subscription.deleted",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPBsEIdSfbjtdoFXHfT5Pw",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPBsEIdSfbjtdoLuuOo3wJ",
+      "type": "invoice.payment_succeeded",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPBqEIdSfbjtdo1PP2IKI8",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPBkEIdSfbjtdoJ23COhim",
+      "type": "invoice.payment_failed",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPBiEIdSfbjtdoJuv4Ys0P",
+      "type": "invoice.payment_failed",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPBhEIdSfbjtdohE2m4WKd",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPBfEIdSfbjtdocuxLTDZS",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPBdEIdSfbjtdoAUvQKmQv",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcPAZEIdSfbjtdoGeYwOqXV",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": false,
+      "deliberately_suppressed_for_fallback": true
+    },
+    {
+      "event_id": "evt_1UcPALEIdSfbjtdoxdePnVY6",
+      "type": "invoice.payment_succeeded",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcOtGEIdSfbjtdoURSzBLwn",
+      "type": "customer.subscription.deleted",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcOtEEIdSfbjtdof7om85OZ",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcOtCEIdSfbjtdoiNwQMy5j",
+      "type": "customer.subscription.updated",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcOtDEIdSfbjtdoTKkicioW",
+      "type": "invoice.payment_succeeded",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    },
+    {
+      "event_id": "evt_1UcOt8EIdSfbjtdohlUTXI9t",
+      "type": "invoice.payment_succeeded",
+      "test_mode": true,
+      "pending_webhooks": 0,
+      "receipt_processed": true,
+      "deliberately_suppressed_for_fallback": false
+    }
+  ],
+  "required_types_processed": true,
+  "all_selected_processed_or_deliberately_suppressed": true,
+  "all_selected_delivered": true
+}

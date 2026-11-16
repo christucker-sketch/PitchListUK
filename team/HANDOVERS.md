@@ -4813,3 +4813,11 @@ Spend, messages, publication, production and preservation outcomes:
 - no spend, messages or production changes;
 - one heavy read-only query (14.3M rows, 34 s) and about 500 audit-crawl 503s on 13 Nov, both disclosed.
 Incoming contributor acknowledgement: pending.
+
+## 16 November 2026 — Codex isolated Stripe TEST validation checkpoint
+
+Owner: Codex, REC-003. [Audit, defect, sanitized receipts and exact next action](../docs/findpitches-recovery-stripe-audit-2026-11-16.md). Hosted Checkout/owned confirmation/trial, portal cancel/resume, actual deliveries, entitlement redaction, failed-payment recovery and independent refresh proven. Completed Checkout reservation blocks renewal with409; local fix62/62pass, deployment approval pending. Staging billing restored disabled/unconfigured and temporary Stripe bindings removed; no application upload/production/DNS/Pi/GitHub action. Test objects/private credential retained for possible approved retest; teardown and exact key-file deletion remain pending. Do not claim GO or completed cleanup. Next: owner decision on staged fix/retest, then close run-owned resources and delete credential once no longer needed.
+
+## 16 November 2026 — Codex Stripe validation completed
+
+REC-003 DONE; [final audit/evidence](../docs/findpitches-recovery-stripe-audit-2026-11-16.md), [Fable assessment](../docs/findpitches-recovery-fable-assessment-2026-11-16.md). Approved staging renewal fix passes 19/19 browser continuation checks and 63/63 local tests. Stripe staging GO; production cutover remains gated. Staging disabled; original authentication preserved; introduced Stripe secrets absent; test customers/webhook removed; product/price archived; immutable default test portal neutralized; key file deleted. Local commit follows this entry; no push or production/DNS/Pi/live billing action. Next: Linux acceptance, owner listing decisions, catalogue alignment/replay, health monitor and explicit production preflight/cutover grant. No demonstrated Fable-only blocker.

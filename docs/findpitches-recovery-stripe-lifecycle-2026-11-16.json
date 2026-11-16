@@ -1,0 +1,44 @@
+{
+  "at": "2026-11-16T12:39:34.597Z",
+  "checks": [
+    {
+      "name": "lifecycle_endpoint_is_staging_test",
+      "pass": true
+    },
+    {
+      "name": "lifecycle_one_test_customer",
+      "pass": true
+    },
+    {
+      "name": "lifecycle_trial_access",
+      "pass": true
+    },
+    {
+      "name": "hosted_portal_loaded",
+      "pass": true
+    },
+    {
+      "name": "independent_refresh_retains_trial_and_updates_cancellation",
+      "pass": true
+    },
+    {
+      "name": "provider_payment_failure_past_due",
+      "pass": true
+    },
+    {
+      "name": "payment_failure_removes_access",
+      "pass": true
+    },
+    {
+      "name": "payment_recovery_restores_pro",
+      "pass": true
+    },
+    {
+      "name": "returning_customer_checkout_created",
+      "pass": true
+    }
+  ],
+  "completed": true,
+  "no_second_trial_proven": false,
+  "withdrawn_assertion": "Checkout Session retrieval omits subscription_data; absence does not prove no second trial"
+}

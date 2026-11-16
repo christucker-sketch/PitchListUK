@@ -1,0 +1,41 @@
+{
+  "at": "2026-11-16T12:52:45.191Z",
+  "checks": [
+    {
+      "name": "credential_test_prefix",
+      "pass": true
+    },
+    {
+      "name": "hosted_one_test_customer",
+      "pass": true
+    },
+    {
+      "name": "hosted_one_subscription",
+      "pass": true
+    },
+    {
+      "name": "hosted_provider_seven_day_trial",
+      "pass": true
+    },
+    {
+      "name": "hosted_subscription_owned",
+      "pass": true
+    },
+    {
+      "name": "hosted_session_complete_no_initial_charge",
+      "pass": true
+    },
+    {
+      "name": "hosted_portal_origin",
+      "pass": true
+    },
+    {
+      "name": "portal_cancelled_at_period_end",
+      "pass": true
+    },
+    {
+      "name": "portal_cancel_retains_trial_access",
+      "pass": true
+    }
+  ]
+}

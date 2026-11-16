@@ -1,0 +1,64 @@
+{
+  "at": "2026-11-16T12:54:32.827Z",
+  "checks": [
+    {
+      "name": "credential_test_prefix",
+      "pass": true
+    },
+    {
+      "name": "hosted_one_test_customer",
+      "pass": true
+    },
+    {
+      "name": "hosted_one_subscription",
+      "pass": true
+    },
+    {
+      "name": "hosted_provider_seven_day_trial",
+      "pass": true
+    },
+    {
+      "name": "hosted_subscription_owned",
+      "pass": true
+    },
+    {
+      "name": "hosted_session_complete_no_initial_charge",
+      "pass": true
+    },
+    {
+      "name": "portal_resume_clears_cancellation",
+      "pass": true
+    },
+    {
+      "name": "hosted_trial_api_unlocked",
+      "pass": true
+    },
+    {
+      "name": "hosted_trial_rendered_application_link",
+      "pass": true
+    },
+    {
+      "name": "hosted_trial_us_api_redacted",
+      "pass": true
+    },
+    {
+      "name": "hosted_lapsed_account_free",
+      "pass": true
+    },
+    {
+      "name": "hosted_lapse_api_redacted",
+      "pass": true
+    },
+    {
+      "name": "hosted_lapse_rendered_link_redacted",
+      "pass": true
+    }
+  ],
+  "result": "failed",
+  "error": "site_http_409",
+  "blocked_checks": [
+    "returning Checkout without second trial",
+    "hosted cancellation return",
+    "final hosted browser logout"
+  ]
+}

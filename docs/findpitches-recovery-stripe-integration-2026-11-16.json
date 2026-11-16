@@ -1,0 +1,148 @@
+{
+  "site": "https://findpitches-catalogue-staging-site.ctucker.workers.dev",
+  "started_at": "2026-11-16T12:19:52.414Z",
+  "test_mode_only": true,
+  "checks": [
+    {
+      "name": "site_uses_stripe_test_mode",
+      "pass": true
+    },
+    {
+      "name": "price_is_gbp_4_99_monthly",
+      "pass": true
+    },
+    {
+      "name": "free_sign_in_link_accepted",
+      "pass": true
+    },
+    {
+      "name": "free_signed_in",
+      "pass": true
+    },
+    {
+      "name": "uk_listings_served",
+      "pass": true,
+      "detail": {
+        "total": 355
+      }
+    },
+    {
+      "name": "free_account_sees_no_application_details",
+      "pass": true
+    },
+    {
+      "name": "free_account_detail_page_redacted",
+      "pass": true
+    },
+    {
+      "name": "free_account_tier",
+      "pass": true
+    },
+    {
+      "name": "subscriber_sign_in_link_accepted",
+      "pass": true
+    },
+    {
+      "name": "subscriber_signed_in",
+      "pass": true
+    },
+    {
+      "name": "checkout_page_created",
+      "pass": true
+    },
+    {
+      "name": "checkout_repeat_is_same_page",
+      "pass": true
+    },
+    {
+      "name": "one_test_mode_stripe_customer",
+      "pass": true
+    },
+    {
+      "name": "stripe_subscription_is_trialing",
+      "pass": true
+    },
+    {
+      "name": "stripe_trial_is_exactly_seven_days",
+      "pass": true
+    },
+    {
+      "name": "trial_recognised_by_site",
+      "pass": true,
+      "detail": {
+        "status": "trialing"
+      }
+    },
+    {
+      "name": "subscribed_account_cannot_start_second_trial",
+      "pass": true
+    },
+    {
+      "name": "trial_unlocks_application_details",
+      "pass": true
+    },
+    {
+      "name": "trial_unlocks_listing_results",
+      "pass": true
+    },
+    {
+      "name": "free_account_still_redacted",
+      "pass": true
+    },
+    {
+      "name": "test_subscription_does_not_unlock_us",
+      "pass": true
+    },
+    {
+      "name": "stripe_subscription_active_after_trial",
+      "pass": true
+    },
+    {
+      "name": "paid_subscription_recognised",
+      "pass": true
+    },
+    {
+      "name": "cancelled_keeps_access_until_period_end",
+      "pass": true
+    },
+    {
+      "name": "billing_portal_session_created",
+      "pass": true
+    },
+    {
+      "name": "forged_webhook_refused",
+      "pass": true
+    },
+    {
+      "name": "signed_webhook_accepted",
+      "pass": true
+    },
+    {
+      "name": "webhook_replay_recognised",
+      "pass": true
+    },
+    {
+      "name": "ended_subscription_loses_access",
+      "pass": true
+    },
+    {
+      "name": "ended_subscription_redacted_again",
+      "pass": true
+    },
+    {
+      "name": "sign_out_ends_session",
+      "pass": true
+    }
+  ],
+  "notes": [
+    "The Checkout page itself is not driven by this script. To see it, open the checkout URL in a browser while signed in and pay with the Stripe test card 4242 4242 4242 4242.",
+    "Test-mode subscriptions are UK-scoped by the site (live subscriptions are global). US result for the test subscriber locked: true",
+    "Billing portal request: HTTP 200 with a Stripe test-mode portal link",
+    "Stripe also sends its own test events to the registered endpoint; see the endpoint in the Stripe test dashboard for their delivery results."
+  ],
+  "result": "passed",
+  "cleanup_failures": [],
+  "finished_at": "2026-11-16T12:20:10.920Z",
+  "passed": 31,
+  "failed": 0
+}

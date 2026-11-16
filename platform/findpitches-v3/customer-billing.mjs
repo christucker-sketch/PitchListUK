@@ -79,7 +79,9 @@ export async function checkout(db,env,customer,body,{now,origin,fetcher=fetch}={
   if(await subscriberAssociation(db,customer.id))throw customerError('subscription_exists',409);
   if(subs.some(s=>['active','trialing','past_due','unpaid','incomplete','paused'].includes(s.status)))throw customerError('subscription_exists',409);
   const expiresAt=new Date(Math.floor(Date.parse(now)/1000)*1000+23*3600000).toISOString();
-  const reservation=await stmt(db,`INSERT INTO checkout_reservations VALUES (?,?,?) ON CONFLICT(customer_id) DO UPDATE SET attempt_id=excluded.attempt_id,expires_at=excluded.expires_at WHERE checkout_reservations.expires_at<=? RETURNING attempt_id,expires_at`,customer.id,'v3-test-checkout-'+crypto.randomUUID(),expiresAt,now).first()
+  // Canonical subscription checks above allow a lapsed customer to renew.
+  // A completed Checkout must not reserve that customer's slot for 23 hours.
+  const reservation=await stmt(db,`INSERT INTO checkout_reservations VALUES (?,?,?) ON CONFLICT(customer_id) DO UPDATE SET attempt_id=excluded.attempt_id,expires_at=excluded.expires_at WHERE checkout_reservations.expires_at<=? OR EXISTS (SELECT 1 FROM checkout_attempts WHERE id=checkout_reservations.attempt_id AND customer_id=excluded.customer_id AND completed_at IS NOT NULL) RETURNING attempt_id,expires_at`,customer.id,'v3-test-checkout-'+crypto.randomUUID(),expiresAt,now).first()
     ??await stmt(db,'SELECT attempt_id,expires_at FROM checkout_reservations WHERE customer_id=?',customer.id).first();
   const attemptId=reservation.attempt_id;
   let attempt=await stmt(db,'SELECT * FROM checkout_attempts WHERE id=?',attemptId).first();if(attempt?.checkout_url&&!attempt.completed_at)return {checkout_url:attempt.checkout_url};

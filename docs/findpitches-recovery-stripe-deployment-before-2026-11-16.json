@@ -1,0 +1,76 @@
+{
+  "settings": {
+    "placement": {},
+    "compatibility_date": "2026-10-01",
+    "compatibility_flags": [],
+    "usage_model": "standard",
+    "tags": [],
+    "tail_consumers": [],
+    "logpush": false,
+    "annotations": {
+      "workers/triggered_by": "upload"
+    },
+    "bindings": [
+      {
+        "name": "ASSETS",
+        "type": "assets"
+      },
+      {
+        "name": "CATALOGUE_KV",
+        "namespace_id": "38c425b4e661440c9f2b86f17a1d178f",
+        "type": "kv_namespace"
+      },
+      {
+        "name": "CATALOGUE_SOURCE",
+        "text": "snapshot",
+        "type": "plain_text"
+      },
+      {
+        "name": "STRIPE_PORTAL_CONFIGURATION_ID",
+        "type": "secret_text"
+      },
+      {
+        "name": "STRIPE_PRICE_ID",
+        "type": "secret_text"
+      },
+      {
+        "name": "STRIPE_SECRET_KEY",
+        "type": "secret_text"
+      },
+      {
+        "name": "STRIPE_WEBHOOK_SECRET",
+        "type": "secret_text"
+      },
+      {
+        "name": "V3_CHECKOUT_ENABLED",
+        "text": "disabled",
+        "type": "plain_text"
+      },
+      {
+        "database_id": "5197ce4f-d575-40c0-901a-0c28d651ef31",
+        "id": "5197ce4f-d575-40c0-901a-0c28d651ef31",
+        "name": "V3_CUSTOMER_DB",
+        "type": "d1"
+      },
+      {
+        "name": "V3_CUSTOMER_MODE",
+        "text": "restricted_shadow_preview",
+        "type": "plain_text"
+      },
+      {
+        "name": "V3_PREVIEW_OPERATOR_TOKEN",
+        "type": "secret_text"
+      },
+      {
+        "name": "V3_SESSION_SECRET",
+        "type": "secret_text"
+      },
+      {
+        "name": "V3_STRIPE_MODE",
+        "text": "unconfigured",
+        "type": "plain_text"
+      }
+    ]
+  },
+  "version": "3dcbff53-25ce-4d66-b62d-e0beaed3d34c"
+}

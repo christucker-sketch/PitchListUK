@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-16T13:39:26.292Z",
+  "version": "34b74eb8-f26b-4d81-b41a-77bb66b21dc8",
+  "changes": {
+    "V3_STRIPE_MODE": "unconfigured",
+    "V3_CHECKOUT_ENABLED": "disabled"
+  },
+  "unrelated_bindings_preserved": true,
+  "application_upload": false
+}

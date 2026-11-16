@@ -1,0 +1,53 @@
+{
+  "checked_at": "2026-11-16T11:39:30.208Z",
+  "site": "https://findpitches-catalogue-staging-site.ctucker.workers.dev",
+  "scope": "staging access control only; no Stripe or customer creation",
+  "checks": [
+    {
+      "name": "unauthenticated_catalogue_gated",
+      "pass": true
+    },
+    {
+      "name": "unauthenticated_noindex",
+      "pass": true
+    },
+    {
+      "name": "invalid_operator_refused",
+      "pass": true
+    },
+    {
+      "name": "operator_preview_granted",
+      "pass": true
+    },
+    {
+      "name": "secure_httponly_preview_cookie",
+      "pass": true
+    },
+    {
+      "name": "preview_visitor_is_free_and_signed_out",
+      "pass": true
+    },
+    {
+      "name": "snapshot_available",
+      "pass": true
+    },
+    {
+      "name": "free_list_urls_redacted",
+      "pass": true
+    },
+    {
+      "name": "free_detail_urls_redacted",
+      "pass": true
+    },
+    {
+      "name": "checkout_without_csrf_refused",
+      "pass": true
+    },
+    {
+      "name": "deployed_billing_unconfigured_and_checkout_disabled",
+      "pass": true
+    }
+  ],
+  "passed": 11,
+  "failed": 0
+}

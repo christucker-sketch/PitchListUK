@@ -2,6 +2,8 @@
 
 Written 16 November 2026 by Claude (Fable), whose access ends today. It is for the next agent (Codex or another Claude model) and for Chris. It assumes no memory of earlier sessions.
 
+**Codex continuation,16November13:44UTC:** [isolated Stripe staging validation completed/GO](findpitches-recovery-stripe-audit-2026-11-16.md), with approved renewal correction, actual hosted journeys, final disabled staging and verified credential deletion. Historical "not run" Stripe statements below are superseded by that evidence. Linux validation, owner listing review and separately approved production/Pi steps remain open. [Fable-needed/Codex-can-handle assessment](findpitches-recovery-fable-assessment-2026-11-16.md): no demonstrated Fable-only launch blocker. Original handover history is retained.
+
 **State in one paragraph.** The recovered catalogue (one D1 table, one KV snapshot, one Worker) runs on isolated Cloudflare staging and is proven there. Nothing has been deployed to production and the production cutover is **not approved**. Three checks are still owed before it can be: the Linux test run, the Stripe test-mode run on staging, and Chris's decisions on 52 listings. The target is a cutover on **Thursday 19 November 2026**, because the old V3 database reaches its 10 GB limit around 24 to 25 November.
 
 ## 1. Repository, branch, commit

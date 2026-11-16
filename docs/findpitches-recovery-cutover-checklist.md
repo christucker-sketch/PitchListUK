@@ -2,6 +2,8 @@
 
 Prepared 15 November 2026, reviewed and corrected 16 November (see "Corrections of 16 November" at the end). The full handover is `docs/FINDPITCHES-RECOVERY-HANDOVER.md`. **Nothing here has been run and nothing here is approved.** Every numbered step that writes to Cloudflare, the Pi or Stripe needs your explicit go-ahead at the time.
 
+**16November13:44UTC update:** isolated customer-staging Stripe validation is complete/GO, including the approved renewal fix and actual hosted journeys; [evidence and cleanup](findpitches-recovery-stripe-audit-2026-11-16.md). This does not execute or approve any numbered production/Pi step below. [Fable handover assessment](findpitches-recovery-fable-assessment-2026-11-16.md) identifies the remaining launch gates; no Fable-only blocker is established.
+
 Target: step 4 (the cutover) on **Thursday 19 November**, V3 writers stopped by **Sunday 22 November**, one day inside the 23 November capacity deadline.
 
 All commands run in PowerShell from the repository root, `C:\Users\ChrisT\PitchListUK`, on the cutover branch. Private files go in `C:\Users\ChrisT\findpitches-private\cutover\`; none of them is committed.
@@ -34,7 +36,7 @@ If step 4 has not happened by **Saturday 21 November**, decide that day between 
 | 2 | Staging publishes at least what production shows | Met: UK 360 against 123, US 1,136 against 1,118 |
 | 3 | A repeat of the historical load writes nothing | Met on staging, 15 November: second repeat 0 inserted, 0 changed, 0 refreshed |
 | 4 | No paid URL or host in any anonymous response | Met on staging |
-| 5 | Trial and paid subscribers get the application route; free accounts do not | Code-level check met. Staging Stripe test-mode run prepared, pending approval and a test key |
+| 5 | Trial and paid subscribers get the application route; free accounts do not | Met in isolated GB/Stripe TEST staging on16November: hosted trial/paid renewal, portal, actual deliveries, redaction and cleanup. [Scope and production-path limits](findpitches-recovery-stripe-audit-2026-11-16.md) |
 | 6 | Hand review signed off by you | Review file ready. Your decisions pending |
 | 7 | Suites pass on Linux | Procedure ready. Needs WSL and a restart. The script was corrected on 16 November (it named test directories, which Node 22 refuses) |
 | 8 | Customer database backup and the live version id recorded | Step 0 |

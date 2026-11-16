@@ -1,0 +1,18 @@
+{
+  "at": "2026-11-16T13:39:26.414Z",
+  "customers": [
+    {
+      "id": "cus_VdgHvhQdMJopzk",
+      "deleted_verified": true
+    },
+    {
+      "id": "cus_VdgXkFVflYUCMo",
+      "deleted_verified": true
+    }
+  ],
+  "open_checkouts_expired": 1,
+  "endpoint_paused": true,
+  "endpoint_id": "we_1UcOrZEIdSfbjtdoEKEt1vKP",
+  "previously_deleted_runner_customer_verified": true,
+  "complete": true
+}

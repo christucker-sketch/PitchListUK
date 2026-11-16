@@ -1,6 +1,6 @@
 // End-to-end subscription test for the STAGING customer site, in Stripe TEST
 // mode only. It never runs against production and cannot touch live billing:
-//   - the site address must be a workers.dev host containing "staging";
+//   - the site address must be the exact isolated staging origin;
 //   - the Stripe key must start with sk_test_ (a live or restricted key is refused);
 //   - every Stripe answer is checked, and a live-mode object stops the run;
 //   - only made-up @example.com accounts are used (the site's operator-only
@@ -28,8 +28,8 @@ const args = process.argv.slice(2), flag = name => args.includes(name), value = 
 const site = process.env.SITE_URL?.replace(/\/$/, ''), key = process.env.STRIPE_TEST_KEY, operator = process.env.SITE_OPERATOR_TOKEN, dir = value('--state'), outFile = value('--out');
 const stop = message => { console.error(message); process.exit(2); };
 if (!site || !key || !dir || !(flag('--setup') || flag('--run') || flag('--teardown'))) stop('usage: STRIPE_TEST_KEY=sk_test_... SITE_URL=https://<staging site> [SITE_OPERATOR_TOKEN=...] staging-subscription-check.mjs --setup|--run|--teardown --state <private dir>');
-const host = new URL(site).hostname;
-if (!/staging/.test(host) || !host.endsWith('.workers.dev') || new URL(site).protocol !== 'https:') stop('refusing: this test only runs against the staging site on workers.dev');
+if (site !== 'https://findpitches-catalogue-staging-site.ctucker.workers.dev') stop('refusing: this test only runs against the exact isolated staging site');
+if (['--setup', '--run', '--teardown'].filter(flag).length !== 1) stop('refusing: select exactly one operation');
 if (!key.startsWith('sk_test_')) stop('refusing: STRIPE_TEST_KEY must be a Stripe test-mode secret key (sk_test_...)');
 if (flag('--run') && !operator) stop('SITE_OPERATOR_TOKEN is required for --run');
 fs.mkdirSync(dir, { recursive: true });
@@ -37,6 +37,7 @@ const stateFile = path.join(dir, 'stripe-test-private.json');
 const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : { generation: crypto.randomUUID(), site };
 const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
 if (state.site !== site) stop('refusing: this state directory belongs to a different site');
+if (!flag('--teardown') && (state.price_archived || state.product_archived)) stop('refusing: this state was torn down; use a fresh private state directory');
 
 // Stripe, test mode only, and only the object types this test needs.
 const STRIPE_ROUTES = /^\/(products|prices|customers|payment_methods|subscriptions|webhook_endpoints|billing_portal\/configurations)(\/|$)/;
@@ -61,7 +62,8 @@ if (flag('--setup')) {
   if (!state.portal_id) {
     try {
       state.portal_id = (await stripe('/billing_portal/configurations', { method: 'POST', idempotency: 'fp-staging-portal-' + g, params: { 'business_profile[headline]': 'FindPitches staging test', 'features[subscription_cancel][enabled]': 'true', 'features[subscription_cancel][mode]': 'at_period_end', 'features[invoice_history][enabled]': 'true', 'features[payment_method_update][enabled]': 'true', 'metadata[purpose]': 'findpitches_catalogue_staging' } })).id;
-    } catch (error) { state.portal_error = error.message; }
+      delete state.portal_error;
+    } catch (error) { state.portal_error = error.message; save(); stop('portal_setup_failed: state preserved for cleanup; no validation pass is possible'); }
     save();
   }
   if (!state.webhook_id) {
@@ -76,15 +78,27 @@ if (flag('--setup')) {
 
 if (flag('--teardown')) {
   const done = {};
-  if (state.webhook_id) { await stripe('/webhook_endpoints/' + state.webhook_id, { method: 'DELETE' }); done.webhook_endpoint = 'deleted'; delete state.webhook_id; delete state.webhook_secret; fs.rmSync(path.join(dir, 'webhook-secret.txt'), { force: true }); }
-  for (const account of Object.values(state.accounts ?? {})) if (account.stripe_customer_id) { await stripe('/customers/' + account.stripe_customer_id, { method: 'DELETE' }).catch(() => null); delete account.stripe_customer_id; }
-  if (state.price_id) { await stripe('/prices/' + state.price_id, { method: 'POST', params: { active: 'false' } }); done.price = 'archived'; }
-  if (state.product_id) { await stripe('/products/' + state.product_id, { method: 'POST', params: { active: 'false' } }); done.product = 'archived'; }
+  if (state.webhook_id) { await stripe('/webhook_endpoints/' + state.webhook_id, { method: 'DELETE' }); done.webhook_endpoint = 'deleted'; delete state.webhook_id; delete state.webhook_secret; save(); fs.rmSync(path.join(dir, 'webhook-secret.txt'), { force: true }); }
+  const cleanup = await cleanupCustomers();
+  if (cleanup.length) stop('customer_cleanup_failed: retry teardown with retained private state');
+  if (state.portal_id && !state.portal_deactivated && !state.portal_neutralized) {
+    const route='/billing_portal/configurations/' + state.portal_id, portal=await stripe(route);
+    if (portal.is_default) {
+      // Stripe cannot deactivate a sandbox's default configuration. Do not
+      // replace account defaults; disable every feature on this run-owned one.
+      const neutral=await stripe(route,{method:'POST',params:{'features[customer_update][enabled]':'false','features[invoice_history][enabled]':'false','features[payment_method_update][enabled]':'false','features[subscription_cancel][enabled]':'false','features[subscription_update][enabled]':'false','login_page[enabled]':'false'}});
+      if(neutral.login_page?.enabled!==false||Object.values(neutral.features??{}).some(feature=>feature.enabled!==false))stop('default_portal_neutralization_unconfirmed');
+      state.portal_neutralized=true;done.portal='default_retained_all_features_disabled';
+    } else {await stripe(route,{method:'POST',params:{active:'false'}});state.portal_deactivated=true;done.portal='deactivated';}
+    save();
+  }
+  if (state.price_id && !state.price_archived) { await stripe('/prices/' + state.price_id, { method: 'POST', params: { active: 'false' } }); state.price_archived = true; done.price = 'archived'; save(); }
+  if (state.product_id && !state.product_archived) { await stripe('/products/' + state.product_id, { method: 'POST', params: { active: 'false' } }); state.product_archived = true; done.product = 'archived'; save(); }
   save(); console.log(JSON.stringify(done)); process.exit(0);
 }
 
 // --run
-if (!state.price_id) stop('run --setup first');
+if (!state.price_id || !state.portal_id || !state.webhook_id || !state.webhook_secret) stop('run a complete --setup first (price, portal and webhook required)');
 const checks = [], report = { site, started_at: new Date().toISOString(), test_mode_only: true, checks, notes: [] };
 const check = (name, condition, detail) => { checks.push({ name, pass: Boolean(condition), ...(detail !== undefined ? { detail } : {}) }); console.log((condition ? 'PASS ' : 'FAIL ') + name); if (!condition) throw new Error('check_failed_' + name); };
 function client() {
@@ -166,9 +180,12 @@ try {
   const sub = await stripe('/subscriptions', { method: 'POST', idempotency: 'fp-staging-sub-' + owner.id, params: { customer: owner.id, 'items[0][price]': state.price_id, default_payment_method: card.id, 'metadata[findpitches_v3_customer_id]': owner.metadata.findpitches_v3_customer_id, trial_period_days: '7' } });
   account.subscription_id = sub.id; save();
   check('stripe_subscription_is_trialing', sub.status === 'trialing' && sub.livemode === false);
+  check('stripe_trial_is_exactly_seven_days', sub.trial_end - sub.trial_start === 7 * 86400);
 
   const trial = await tierBecomes(paying, owner.id, 'trial');
   check('trial_recognised_by_site', trial.access?.tier === 'trial', { status: trial.access?.status });
+  const duplicateCheckout = await paying('/api/v3/billing/checkout', { method: 'POST', body: { market: 'GB', plan_id: 'pro_monthly' }, raw: true });
+  check('subscribed_account_cannot_start_second_trial', duplicateCheckout.status === 409 && duplicateCheckout.data?.error === 'subscription_exists');
   const open = (await paying('/api/v3/opportunities/' + id)).data.opportunity;
   check('trial_unlocks_application_details', open.access?.locked === false && /^https:\/\//.test(open.access.application_url ?? ''));
   const listOpen = (await paying('/api/v3/opportunities?market=GB&page_size=5')).data;
@@ -176,6 +193,7 @@ try {
   // The other account, at the same moment, still sees nothing: access is per customer, decided by the server.
   check('free_account_still_redacted', locked((await free('/api/v3/opportunities/' + id)).data.opportunity));
   const us = (await paying('/api/v3/opportunities?market=US&page_size=1')).data;
+  check('test_subscription_does_not_unlock_us', us.results.length > 0 && us.results.every(locked));
   report.notes.push('Test-mode subscriptions are UK-scoped by the site (live subscriptions are global). US result for the test subscriber locked: ' + (us.results.length ? us.results[0].access?.locked : 'no US results'));
 
   // Trial ends: Stripe charges the test card and the subscription becomes active.
@@ -193,6 +211,7 @@ try {
   // Billing portal (manage or cancel), if a portal configuration was created.
   if (state.portal_id) {
     const portal = await paying('/api/v3/billing/portal', { method: 'POST', body: {}, raw: true });
+    check('billing_portal_session_created', portal.status === 200 && String(portal.data?.url).startsWith('https://billing.stripe.com/'));
     report.notes.push('Billing portal request: HTTP ' + portal.status + (portal.data?.portal_url || portal.data?.url ? ' with a Stripe test-mode portal link' : ''));
   }
 
@@ -202,7 +221,8 @@ try {
     check('forged_webhook_refused', forged.first.status === 403);
     const genuine = await signedEvent(owner.id);
     check('signed_webhook_accepted', genuine.first.status === 200 && genuine.first.data?.received === true);
-    check('webhook_replay_recognised', (await genuine.send()).data?.duplicate === true);
+    const replay = await genuine.send();
+    check('webhook_replay_recognised', replay.status === 200 && replay.data?.duplicate === true);
     report.notes.push('Stripe also sends its own test events to the registered endpoint; see the endpoint in the Stripe test dashboard for their delivery results.');
   } else report.notes.push('No webhook secret in the state file: signed-event checks skipped, changes were picked up by the site\'s own one-minute refresh.');
 
@@ -219,9 +239,27 @@ try {
   report.result = 'failed'; report.error = /^[a-z0-9_]+$/.test(error.message) ? error.message : 'unexpected_error'; report.error_route = error.route ?? null;
   process.exitCode = 1;
 } finally {
-  if (!flag('--keep')) for (const account of Object.values(state.accounts ?? {})) if (account.stripe_customer_id) { await stripe('/customers/' + account.stripe_customer_id, { method: 'DELETE' }).catch(() => null); account.stripe_customer_deleted = true; delete account.stripe_customer_id; }
+  if (!flag('--keep')) {
+    report.cleanup_failures = await cleanupCustomers();
+    if (report.cleanup_failures.length) { report.result = 'failed'; report.error ??= 'customer_cleanup_failed'; process.exitCode = 1; }
+  }
   save();
   report.finished_at = new Date().toISOString(); report.passed = checks.filter(c => c.pass).length; report.failed = checks.filter(c => !c.pass).length;
   if (outFile) fs.writeFileSync(outFile, JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify({ result: report.result, passed: report.passed, failed: report.failed, error: report.error ?? null, notes: report.notes }, null, 2));
+}
+
+async function cleanupCustomers() {
+  const failures = [];
+  for (const [kind, account] of Object.entries(state.accounts ?? {})) if (account.stripe_customer_id) {
+    try {
+      const deleted = await stripe('/customers/' + account.stripe_customer_id, { method: 'DELETE' });
+      if (deleted.deleted !== true) throw new Error('customer_delete_not_confirmed');
+      account.stripe_customer_deleted = true;
+      delete account.stripe_customer_id;
+      delete account.cleanup_error;
+    } catch { account.cleanup_error = 'customer_delete_failed'; failures.push(kind); }
+    save();
+  }
+  return failures;
 }
