@@ -75,7 +75,9 @@ export async function checkSource(listing, { fetcher = fetch, timeoutMs = 12000,
 // Check a bounded batch of due listings. At most `perHost` requests per site
 // per run, so no source sees a burst from us.
 export async function runChecks(db, { now = new Date().toISOString(), limit = 20, perHost = 2, concurrency = 4, fetcher = fetch, userAgent } = {}) {
-  const due = await dueListings(db, now, limit * 3), perHostCount = new Map(), batch = [];
+  // A wide window: one organiser with a hundred listings on one site must not
+  // fill it and leave the run with two checks.
+  const due = await dueListings(db, now, limit * 10), perHostCount = new Map(), batch = [];
   for (const listing of due) {
     const host = listing.source_host ?? '';
     const used = perHostCount.get(host) ?? 0;

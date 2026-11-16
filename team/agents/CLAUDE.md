@@ -324,3 +324,16 @@ Branch `findpitches-recovery/pipeline-integration`, still uncommitted on top of 
 - **Not run:** Stripe test-mode journey (no test key yet), Linux validation (WSL not installed).
 - **Committed locally, not pushed.** Private exports, review files and secrets are outside the repository.
 - **Production changes, pushes, paid queries, customer or Stripe changes:** none.
+
+## Update: 2026-11-16. Final Fable session: review fixes and handover; nothing deployed
+
+Handover for the next agent: [docs/FINDPITCHES-RECOVERY-HANDOVER.md](../../docs/FINDPITCHES-RECOVERY-HANDOVER.md). Claude (Fable) access ends today.
+
+- **Reviewed:** the four recovery commits and the cutover checklist, against the code and the live customer Worker's settings (read on 15 November). No Cloudflare write, no staging deploy, no production read today.
+- **Fixed:** source checks now take published listings with the oldest sighting first (`store.mjs`, `freshness.mjs`); `linux-validation.sh` named test directories, which Node 22 rejects; `compare-versions.mjs` prints runtime differences; Pi scripts forced to LF in `.gitattributes`.
+- **Checklist corrected:** the cutover version also ships the 13 November SEO code (never yet in production); the site's 5-minute timer does write inventory bookkeeping rows to the customer database after the switch.
+- **Tests on Windows:** catalogue 42 of 42; Pi runner 8 of 8; customer-site files of the V3 suite 55 of 55; full V3 suite 587 of 596 (nine failures in V3 tooling tests the recovery did not touch; not yet run on Linux).
+- **Still owed before cutover:** Linux run (WSL, needs a restart), staging Stripe test-mode run (needs a test key), Chris's decisions on the 52-listing review.
+- **Staging:** unchanged since 15 November (`findpitches-catalogue-staging` version `b9afaef6`); it does not carry today's check-order change, which only acts when checks are on.
+- **Committed locally, not pushed.** Production cutover remains unapproved.
+- **Production changes, pushes, paid queries, customer or Stripe changes:** none.

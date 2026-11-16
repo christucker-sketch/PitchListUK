@@ -227,10 +227,14 @@ export async function upsertMany(db, candidates, now) {
 
 // Listings whose source should be looked at now. Ended events and operator
 // rejections are never rechecked.
+// Order: published listings first, the one whose last sighting is oldest at
+// the head, because that is the one closest to being withdrawn as stale. After
+// a historical load thousands of listings are due at once, and the order then
+// decides which listings survive; withheld listings follow once those are done.
 export async function dueListings(db, now, limit = 20) {
   const result = await q(db, `SELECT * FROM listings WHERE next_check_at<=? AND review<>'rejected'
       AND (status='published' OR status_reason IN ('source_gone','stale_unchecked','source_says_closed','never_checked'))
-    ORDER BY next_check_at LIMIT ?`, now, limit).all();
+    ORDER BY (status='published') DESC, COALESCE(source_checked_at,''), next_check_at, id LIMIT ?`, now, limit).all();
   return result.results.map(unrow);
 }
 

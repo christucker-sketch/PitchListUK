@@ -169,6 +169,24 @@ test('scheduled checks are bounded per run and per host, and are spread by kind'
   assert.equal(nextCheck({ kind: 'dated', event_start: '2026-11-20' }, 'ok', NOW), addDays(NOW, 2), 'events within a fortnight are watched closely');
 });
 
+test('after a historical load, the published listing closest to going stale is checked first, and one large site cannot starve the rest', async t => {
+  const db = setup(t), seen = [];
+  // Everything is due at once. 70 listings of one organiser were seen most
+  // recently; one published listing elsewhere is days from the 120-day limit;
+  // one listing is withheld because it was never checked.
+  for (let i = 0; i < 70; i++) await upsertListing(db, council({ title: 'Big market pitch ' + i, origin_ref: 'big' + i, source_url: 'https://www.bigorganiser.co.uk/pitch-' + i, source_checked_at: '2026-09-20T00:00:00.000Z' }), NOW);
+  const { id: oldest } = await upsertListing(db, council({ title: 'Nearly stale consent', origin_ref: 'old', source_url: 'https://smallcouncil.gov.uk/consent', source_checked_at: '2026-07-20T00:00:00.000Z' }), NOW);
+  const { id: unchecked } = await upsertListing(db, council({ title: 'Never checked consent', origin_ref: 'never', source_url: 'https://othercouncil.gov.uk/consent', source_checked_at: null }), NOW);
+  assert.equal(get(db, oldest).status, 'published'); assert.equal(get(db, unchecked).status_reason, 'never_checked');
+  const due = await dueListings(db, NOW, 200);
+  assert.equal(due[0].id, oldest, 'oldest sighting among published listings comes first');
+  assert.equal(due.at(-1).id, unchecked, 'withheld listings follow the published ones');
+  const summary = await runChecks(db, { now: NOW, limit: 20, perHost: 2, fetcher: async url => { seen.push(new URL(url).hostname); return page(200)(url); } });
+  assert.equal(summary.checked, 4, 'two from the large site, and both other sites are still reached');
+  assert.ok(seen.includes('smallcouncil.gov.uk') && seen.includes('othercouncil.gov.uk'));
+  assert.equal(get(db, unchecked).status, 'published', 'a withheld listing is published once its source has been seen working');
+});
+
 test('long-finished events and old log rows are pruned so the database stays bounded', async t => {
   const db = setup(t);
   // Stored while it was recent (a record that is already this old on arrival is not stored at all).

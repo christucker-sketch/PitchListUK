@@ -49,16 +49,17 @@ run() { # name, repetitions, command...
 }
 PY="$HOME/fp-validate-venv/bin/python"
 
+# Test files are named by pattern: Node 22 does not accept a directory here.
 # The catalogue suite runs ten times: the one intermittent failure seen on
 # Windows ("a day of three-hourly re-deliveries") showed up in about 2 runs of 15.
-run "catalogue (store, worker, site, pipeline)" 10 node --test tests/findpitches-catalogue/
+run "catalogue (store, worker, site, pipeline)" 10 node --test tests/findpitches-catalogue/*.test.mjs
 run "Pi delivery runner" 3 node --test producer/fp-discovery-lab/deploy/pi/delivery/producer-delivery.test.mjs
 run "Pi script: prune" 1 bash producer/fp-discovery-lab/deploy/pi-tests/prune.test.sh
 run "Pi script: source key (file modes)" 1 bash producer/fp-discovery-lab/deploy/pi-tests/source-key.test.sh
 run "Pi script: alert check" 1 bash producer/fp-discovery-lab/deploy/pi-tests/alert-check.test.sh
 run "discovery producer" 1 "$PY" -m pytest -q producer/fp-discovery-lab/tests
 run "Mycelium" 1 "$PY" -m pytest -q pipelines/mycelium/tests
-run "V3 customer and pipeline suite" 1 node --test tests/findpitches-v3/
+run "V3 customer and pipeline suite" 1 node --test tests/findpitches-v3/*.test.mjs
 
 { echo; echo "suite runs failed: $failures"; } | tee -a "$REPORT"
 echo "report: $REPORT (Windows path: \\\\wsl\$\\$(. /etc/os-release && echo "${WSL_DISTRO_NAME:-$NAME}")$REPORT)"

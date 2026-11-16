@@ -1,6 +1,6 @@
 # FindPitches production cutover: checklist, commands and rollback
 
-Prepared 15 November 2026. **Nothing here has been run and nothing here is approved.** Every numbered step that writes to Cloudflare, the Pi or Stripe needs your explicit go-ahead at the time.
+Prepared 15 November 2026, reviewed and corrected 16 November (see "Corrections of 16 November" at the end). The full handover is `docs/FINDPITCHES-RECOVERY-HANDOVER.md`. **Nothing here has been run and nothing here is approved.** Every numbered step that writes to Cloudflare, the Pi or Stripe needs your explicit go-ahead at the time.
 
 Target: step 4 (the cutover) on **Thursday 19 November**, V3 writers stopped by **Sunday 22 November**, one day inside the 23 November capacity deadline.
 
@@ -36,7 +36,7 @@ If step 4 has not happened by **Saturday 21 November**, decide that day between 
 | 4 | No paid URL or host in any anonymous response | Met on staging |
 | 5 | Trial and paid subscribers get the application route; free accounts do not | Code-level check met. Staging Stripe test-mode run prepared, pending approval and a test key |
 | 6 | Hand review signed off by you | Review file ready. Your decisions pending |
-| 7 | Suites pass on Linux | Procedure ready. Needs WSL and a restart |
+| 7 | Suites pass on Linux | Procedure ready. Needs WSL and a restart. The script was corrected on 16 November (it named test directories, which Node 22 refuses) |
 | 8 | Customer database backup and the live version id recorded | Step 0 |
 | 9 | You are available for the hour after step 4 | To arrange |
 
@@ -56,7 +56,8 @@ Invoke-RestMethod https://findpitches.com/api/v3/billing/plans | ConvertTo-Json 
 
 - **Effect:** none on what customers see. The export reads the 10.5 MB customer database; D1 can hold other queries for the few seconds it takes, so run it at a quiet time.
 - **Check:** the deployment shows one version at 100% and it equals `$LIVE`. If it does not, stop: someone has deployed since 15 November, and `$LIVE` and `production/wrangler.site.jsonc` must be re-derived from the new version first.
-- The cutover does not write to the customer database. The export and bookmark are insurance only.
+- `d1 export` blocks other queries on the customer database while it runs (a few seconds at this size: sign-in and account pages wait). The Time Travel bookmark on the line before it does not block and is enough on its own; skip the export if the hour is busy.
+- The cutover does not touch accounts, sessions, subscriptions, saved opportunities or alerts. It does write to two bookkeeping tables of the customer database (`preview_inventory_state`, `preview_inventory_changes`): see step 4.
 
 ## Step 1. Create the production catalogue's storage
 
@@ -130,10 +131,19 @@ Steps 1 to 3 can run a day ahead. If more than a day passes before step 4, repea
 
 ## Step 4. The cutover
 
-This is the only customer-facing step. It uploads a new version of the live customer Worker that differs from today's by one binding and one variable, proves that before any traffic moves, then moves traffic in two stages.
+This is the only customer-facing step. It uploads a new version of the live customer Worker, proves its settings before any traffic moves, then moves traffic in two stages.
+
+**What the new version changes. Read this before approving.**
+
+1. **Settings:** one binding (`CATALOGUE_KV`) and one variable (`CATALOGUE_SOURCE=snapshot`). `compare-versions.mjs` proves this in 4b.
+2. **Code:** the version is built from this branch, so it also carries every change to the customer site made since the live version was deployed on 16 October. That is the SEO launch work of 13 November (commit `eba33da9`), which has never run in production: server-rendered page content, Open Graph tags, a sitemap limited to live markets, `robots.txt` allowing the public read endpoints, and permanent redirects from `/opportunity.html?id=` and `/seo.html?path=` to the canonical addresses. List the files with `git diff --stat dae1b6f0 HEAD -- platform/findpitches-v3/customer-*.mjs web/findpitches-v3-web` (11 files, 181 lines added). `compare-versions.mjs` compares settings, not code. The evidence for the code is the test suites (`tests/findpitches-catalogue/customer-site.test.mjs` runs the site in production mode on the snapshot) and the staging site, which runs this same code in preview mode. The production-only branches (redirects, `robots.txt`, `index,follow`) are covered by tests only.
+3. **Customer database:** once the new version has most of the traffic, the site's existing 5-minute timer records the changed inventory in `preview_inventory_state` and `preview_inventory_changes`: about 2,800 rows changed, at most 100 listings per run, so it settles in two to three hours. Signed-in customers see these in the changes feed (`/api/v3/opportunities/changes`). No email is sent from it. A rollback writes the reverse changes in the same way.
+
+Shipping the settings change without item 2 would need a branch holding only the catalogue read path on top of the exact code of 16 October. That has not been built, because the exact commit behind the live version is not recorded.
 
 ```powershell
 # 4a. Upload. No traffic moves. Routes, the 5-minute timer, secrets and every existing variable are kept.
+# The KV id in production/wrangler.site.jsonc must be the real one from step 1, not the placeholder.
 npx wrangler@4 versions upload --keep-vars --config operations/findpitches-catalogue/production/wrangler.site.jsonc --message "Read the catalogue snapshot" | Tee-Object "$P\upload.log"
 $NEW = (Select-String -Path "$P\upload.log" -Pattern 'Worker Version ID:\s*([a-f0-9-]{36})').Matches[0].Groups[1].Value
 
@@ -149,6 +159,11 @@ npx wrangler@4 versions deploy "$NEW@100%" --name $SITE --message "Catalogue sna
 ```
 
 **During 4c**, watch `npx wrangler@4 tail $SITE --status error` for 15 minutes. Go to 4d only if no 5xx appears that was not there before.
+
+- If 4b fails only with "runtime settings differ", it prints both values. The live version was uploaded by the V3 release tool and this one by wrangler, so the same assets handling can be described differently. Compare the two printed values by eye: `compatibility_date` 2026-10-01, `cpu_ms` 30000, `html_handling` none, `not_found_handling` none and worker-first routing must all match. Anything else: do not deploy.
+- During the split a visitor can get a page from one version and its scripts from the other. The script changes since 16 October are small, but keep 4c to 15 minutes and do not leave the split in place.
+- The 5-minute timer is expected to run on the version with the larger share, so the customer database bookkeeping in item 3 above starts at 4d, not at 4c. This is my reading of Cloudflare's gradual deployment rules, not something tested here.
+- These commands are run from the repository root, which holds `wrangler.toml` for a different project (`pitchlistuk`). `--name $SITE` overrides it; never drop `--name` from a `versions` or `tail` command.
 
 **Checks straight after 4d** (all read-only):
 
@@ -170,6 +185,9 @@ Compare-Object (Get-Content "$P\plans-before.json") (Invoke-RestMethod https://f
 | Sign in with your own account; open a listing | Works; application link shown to a subscriber |
 | One listing address that Google already has | 200, or a redirect to the same listing |
 | `/sitemap.xml` | Lists listing pages; no staging address |
+| `/robots.txt` | Still disallows `/api/`, now with `Allow:` lines for the public read endpoints, and names the sitemap |
+| `https://findpitches.com/opportunity.html?id=<a listed id>` | 301 to the listing's canonical address |
+| View source of `/uk/` | Listing titles are present in the HTML; `index,follow` |
 
 ### Rollback for step 4
 
@@ -181,7 +199,8 @@ npx wrangler@4 versions deploy "$LIVE@100%" --name $SITE --message "Rollback to 
 
 - Takes effect in seconds. It restores the exact code, bindings and variables of 16 October.
 - V3 is still running and still holds current proofs, so the old read path serves as it did before.
-- Nothing needs undoing in the customer database: the cutover did not write to it. Accounts, sessions, subscriptions and saved opportunities are untouched in either direction.
+- Nothing needs undoing by hand in the customer database. Accounts, sessions, subscriptions and saved opportunities are untouched in either direction. The inventory bookkeeping rows written after 4d are rewritten by the old version's timer over the following hours.
+- The rollback also takes back the SEO code of item 2, because a version carries its code, assets and settings together.
 - The catalogue Worker and its data can stay in place while the cause is found.
 - This rollback stays available until step 7. After step 7 V3's proofs expire within a day, and going back also means restoring V3's timers first.
 
@@ -194,7 +213,7 @@ npx wrangler@4 deploy --config operations/findpitches-catalogue/wrangler.jsonc
 ```
 
 - **Why the same day:** 50 UK listings pass their 120-day check limit by 23 November and 166 by 15 December. They were last checked in July and August by the old catalogue. Without checks they drop out by rule.
-- **Effect:** every 30 minutes the Worker fetches up to 20 due source pages (about 150 a day in practice), public pages only, one request each. One failure never withdraws a listing.
+- **Effect:** every 30 minutes the Worker fetches up to 20 due source pages, at most two per site, public pages only, one request each: up to 960 a day while the backlog from the load clears (most listings are due at once after a load), about 150 a day afterwards. Published listings whose last sighting is oldest are checked first. One failure never withdraws a listing.
 - **Check after a day:** `/status` shows checks recorded; no listing withdrawn as `source_gone` after a single failure.
 - **Rollback:** set it back to `false` and deploy.
 
@@ -241,3 +260,15 @@ Submit `https://findpitches.com/sitemap.xml`. Check it is fetched without errors
 ## What is not changed by any step
 
 DNS records, Worker routes, the Pages project, Stripe products, prices, subscriptions and webhooks, the customer database's contents, email settings, session secrets, and the V3 database (until you decide to delete it, at least four weeks after step 7).
+
+## Corrections of 16 November
+
+Found by reading the procedure against the code and the live version's settings. No step was run.
+
+| What the checklist said | What is true | Changed |
+|---|---|---|
+| The new customer-site version differs from the live one by one binding and one variable | True of settings only. It also ships the customer-site code changes since 16 October (the SEO launch work) | Step 4 now says so, and adds three checks for that code |
+| The cutover does not write to the customer database | The site's 5-minute timer rewrites the inventory bookkeeping tables after the switch. Accounts and billing are untouched | Steps 0 and 4 and the rollback notes |
+| Source checks: "about 150 a day" | Up to 960 a day until the load's backlog clears. The order was arbitrary; it is now oldest sighting first among published listings (`store.mjs`, `dueListings`) | Step 5 |
+| `linux-validation.sh` runs the suites | It passed directories to `node --test`, which Node 22 rejects, so the catalogue and V3 lines would have reported FAIL | Script fixed |
+| A failed runtime comparison in 4b | Printed no detail | `compare-versions.mjs` now prints both values, with a note in step 4 on how to judge them |

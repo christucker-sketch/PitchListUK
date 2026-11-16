@@ -32,7 +32,8 @@ for (const name of ['V3_CUSTOMER_DB', 'V3_READY_API', 'ASSETS', 'STRIPE_SECRET_K
 for (const [name, want] of [['V3_CUSTOMER_MODE', 'production_public'], ['V3_STRIPE_MODE', 'live'], ['V3_PUBLIC_ORIGIN', 'https://findpitches.com']])
   if (b.get(name)?.text !== want) problems.push(name + ' is not ' + want);
 const runtime = v => JSON.stringify([v.resources?.script_runtime?.compatibility_date, v.resources?.script_runtime?.compatibility_flags ?? [], v.resources?.script_runtime?.limits ?? null, v.resources?.script_runtime?.assets ?? null]);
-if (runtime(live) !== runtime(next)) problems.push('runtime settings differ (compatibility date or flags, limits, assets handling)');
+// Both values are printed: wrangler may describe the same assets handling with different field names from the tool that made the live version, and a person then has to judge.
+if (runtime(live) !== runtime(next)) problems.push('runtime settings differ (compatibility date or flags, limits, assets handling): live ' + runtime(live) + ' / new ' + runtime(next));
 
 console.log(JSON.stringify({ live_version: live.id, new_version: next.id, bindings_live: a.size, bindings_new: b.size, added, problems }, null, 2));
 if (problems.length) { console.error('DO NOT DEPLOY: the new version is not the live configuration plus the two catalogue additions.'); process.exit(1); }
