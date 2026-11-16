@@ -1,0 +1,271 @@
+# FindPitches: post-launch handover
+
+Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access ends today. It is for the next agent and for Chris, and assumes no memory of earlier sessions. It supersedes `FINDPITCHES-RECOVERY-HANDOVER.md` and the cutover checklist wherever they describe work still to do; both remain accurate as history.
+
+**State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
+
+## 1. What is live
+
+| Part | Name | Version or id |
+|---|---|---|
+| Customer site | Worker `findpitches-v3-customer-production` | `27bb0ef9-c6e5-4515-9fe5-e8b168caa67b` at 100% |
+| Rollback version | same Worker | `a3803f31-fe3b-4482-816d-72bd05bd9987` (16 October build, reads V3) |
+| Catalogue | Worker `findpitches-catalogue`, `https://findpitches-catalogue.ctucker.workers.dev` | `dcfbf316-9960-4cbf-8532-65b80ce68234`; timer `*/30 * * * *`; `CATALOGUE_CHECKS_ENABLED=true` |
+| Monitor | Worker `findpitches-catalogue-monitor`, `https://findpitches-catalogue-monitor.ctucker.workers.dev` | `fb0b14e7-b4a1-447d-aaeb-444bce2aba58`; timer `*/5 * * * *` |
+| Catalogue database | D1 `findpitches-catalogue` | `8bb3828c-6793-4acd-8de6-1ca5b5ae15b8` (9 MB) |
+| Snapshot store | KV `findpitches-catalogue`, key `catalogue:current` | `2f3e2a3406f8410c881743c5265de28f` |
+| Customer database | D1 `findpitches-v3-customer-production` | `b2738da7-7b00-4e0e-9347-4153c8c2aa53`; Time Travel bookmark before cutover in `findpitches-private\cutover\customer-db-bookmark.txt` |
+| Old pipeline | Workers `findpitches-v3-{acquisition,watch,enrichment,eligibility,readiness,reconcile}-shadow` with timers; `-ingest-` and `-api-` without | D1 `findpitches-v3-shadow`, 8.49 GB at 20:45 UTC |
+| Staging | `findpitches-catalogue-staging`, `-staging-site`, `-staging-monitor` | Same code as production; gated and `noindex` |
+
+- **Code:** branch `findpitches-recovery/pipeline-integration`, local only. The cutover commits run from `26b410e3` to the head. Confirm with `git log -8 --oneline`.
+- **Configs:** `operations/findpitches-catalogue/wrangler.jsonc` (catalogue), `production/wrangler.site.jsonc` (site), `production/wrangler.monitor.jsonc` (monitor). They now hold the real ids.
+- **Private files:** `C:\Users\ChrisT\findpitches-private\`. The cutover evidence and the production tokens are in `cutover\` (`catalogue-secrets.env`, `monitor-secrets.env`). Never commit or print them.
+
+## 2. Catalogue
+
+| Measure | At cutover |
+|---|---|
+| Opportunities on the site | 1,287 |
+| UK | 282 published records, about 150 to 160 distinct application routes |
+| US | 984 opportunities (1,156 published records), about 845 distinct events |
+| Other markets | AU 12, CA 4, NZ 4, FR 1 (all `noindex`) |
+| Audited decisions applied | 246 of 251; the other 5 listings are not in the production catalogue |
+| Temporary holds | 109, each recorded in `catalogue_meta` under `review-policy:<listing id>` with its release condition |
+
+- The decisions and their evidence are in `findpitches-private\launch-audit-2026-11-16\`. Start with `findpitches-launch-readiness-uk-us-2026-11-16.md`.
+- Record counts are not opportunity counts. Two UK organisers hold 148 records behind 13 routes. Advertise "over 800 US events" and "about 160 UK routes", not the record totals.
+- 31 UK and 35 US listings are marked `KEEP-FIX` in the audit CSVs (wrong place, scraped title, stale date). None is fixed yet.
+- The catalogue shrinks by date rule until the Pi delivers: the US loses about 76 opportunities in 7 days and 323 in 30; the UK 34 in 30.
+
+## 3. Billing
+
+**Confirmed read-only on the live site, 16 November:**
+
+| Item | Result | How |
+|---|---|---|
+| UK | £4.99 a month | `GET /api/v3/billing/plans` |
+| US | $6.99 a month | `GET /api/v3/billing/plans?market=US` |
+| EUR | €5.99 a month | `GET /api/v3/billing/plans?currency=EUR` |
+| Trial | 7 days, card required | Same responses |
+| Checkout | Enabled (`V3_CHECKOUT_ENABLED=live`, `V3_STRIPE_MODE=live`) | Live version's bindings |
+| Price ids | Set for GBP, USD and EUR | `V3_LIVE_PRICE_IDS` binding |
+| Billing portal | A configuration id is set | `STRIPE_PORTAL_CONFIGURATION_ID` binding |
+| Settings preserved by the cutover | All 19 earlier bindings unchanged; the plans response is byte-identical to before | `compare-versions.mjs`, `cutover\plans-before.json` |
+
+**Not confirmed, and why:**
+
+- The amounts held in Stripe itself, and the portal's cancellation setting. The Stripe key exists only as a Worker secret and cannot be read. The code refuses to sell unless the Stripe price matches its own table (`platform/findpitches-v3/customer-live-billing.mjs`, `LIVE_PRICES`), which is the safeguard.
+- Any signed-in journey on production: sign-in email, trial start, payment, cancellation. Staging proved these in Stripe test mode for GB only (`docs/findpitches-recovery-stripe-audit-2026-11-16.md`).
+
+**Remaining real-user validation, for Chris:** sign in on `findpitches.com`; open a listing as a subscriber and confirm the application link shows; open "Manage billing" and confirm the portal offers cancellation. On 13 November there were 2 customers and no active subscription.
+
+## 4. Monitoring
+
+**What exists**
+
+- `findpitches-catalogue-monitor` samples every 5 minutes and answers on `/health`: 200 when healthy, 503 when not or when its own sample is over 15 minutes old.
+- It is unhealthy when any of these holds:
+
+| Condition | Reason code |
+|---|---|
+| Catalogue `/health` unreachable or not ok | `catalogue_unreachable_or_invalid`, `catalogue_not_ok` |
+| Snapshot over 2 hours old | `snapshot_missing_or_over_two_hours` |
+| No source check for 3 hours | `source_checks_missing_or_over_three_hours` |
+| `https://findpitches.com/api/v3/stats` fails | `site_stats_unreachable`, `site_stats_not_ok` |
+| The site's snapshot is over 3 hours old | `site_snapshot_missing_or_over_three_hours` |
+| UK below 180 or US below 600 | `site_count_below_floor_GB`, `_US` |
+| Total over 15% below the last daily baseline | `site_count_dropped_over_15_percent` |
+
+- Alert rules: two bad samples in a row alert; the alert repeats every 6 hours; recovery is announced; one "healthy" message a day after 08:00 UTC, so silence means the monitor itself has stopped.
+- `/health` on the catalogue reports a snapshot only after it is stored in KV, and the Worker refuses to publish an empty snapshot over a populated one.
+
+**What is missing: a destination. No alert reaches anyone today.**
+
+- Tested: the detection works in production (the 20:50 UTC sample reported counts, snapshot age and check age correctly).
+- Tested and failed: push through `ntfy.sh`. Cloudflare's shared addresses are rate-limited there (HTTP 429 and timeouts). Do not rely on it.
+- Not tested: the webhook path, because no webhook address was available.
+
+**To finish it, one of these (the first is better):**
+
+1. **An uptime service.** Create one HTTP check on `https://findpitches-catalogue-monitor.ctucker.workers.dev/health`, expecting status 200, every 5 minutes, alerting by email. This also catches the monitor itself dying. Needs: an account at any uptime service and the address to notify.
+2. **A webhook.** Give the monitor an incoming-webhook address (Slack, Discord, Teams):
+   ```powershell
+   "<webhook address>" | npx wrangler@4 secret put ALERT_WEBHOOK_URL --config operations/findpitches-catalogue/production/wrangler.monitor.jsonc
+   $t = ([regex]::Match((Get-Content C:\Users\ChrisT\findpitches-private\cutover\monitor-secrets.env -Raw), 'MONITOR_TEST_TOKEN=(\S+)')).Groups[1].Value
+   Invoke-RestMethod -Method Post https://findpitches-catalogue-monitor.ctucker.workers.dev/notify-test -Headers @{ authorization = "Bearer $t" }
+   ```
+   The reply must contain `webhook:sent`, and the test message must arrive.
+
+Until then: open the monitor's `/health` address morning and evening. The site tolerates a snapshot up to 48 hours old, so twice a day is enough to act in time.
+
+When the Pi delivers, set `REQUIRE_PRODUCER` to `"true"` in `production/wrangler.monitor.jsonc` and deploy the monitor.
+
+## 5. Rollback and recovery
+
+| Situation | Action |
+|---|---|
+| Site faulty after the cutover | `npx wrangler@4 versions deploy "a3803f31-fe3b-4482-816d-72bd05bd9987@100%" --name findpitches-v3-customer-production --yes`. Seconds. **Valid only while V3's writers run.** It also removes the SEO changes |
+| Return to the new build | `npx wrangler@4 versions deploy "27bb0ef9-c6e5-4515-9fe5-e8b168caa67b@100%" --name findpitches-v3-customer-production --yes` |
+| Snapshot stale, timer healthy | Force a rebuild: section 9. If it returns 500 with `empty_snapshot_refused`, the database has lost its listings: do not override; investigate |
+| Catalogue database damaged | D1 Time Travel: `npx wrangler@4 d1 time-travel info findpitches-catalogue`, then `restore --timestamp=<before the damage>`. Or reload: empty the four tables, post `findpitches-private\launch-2026-11-16\audited-release-load` with `post-batches.mjs`, then run `apply-launch-policy.mjs` (section 9) |
+| Customer database damaged | `npx wrangler@4 d1 time-travel restore findpitches-v3-customer-production --bookmark=<value in customer-db-bookmark.txt>`. This is destructive: Chris decides |
+| Source checks misbehave | Set `CATALOGUE_CHECKS_ENABLED` to `"false"` in `operations/findpitches-catalogue/wrangler.jsonc` and deploy that config |
+| This PC is lost | Backup at `D:\FindPitches-Backup-2026-11-16\`: a git bundle of every branch, a copy of the repository and a copy of the private folder. Cloudflare keeps the Worker secrets; the tokens in the backup can be replaced with `wrangler secret put` |
+
+Never run a bare `wrangler deploy` from the repository root: `wrangler.toml` there belongs to a different project. Always pass `--config` or `--name`.
+
+## 6. Source checks: what to look at tomorrow
+
+First run, 20:30 UTC on 16 November: 20 pages checked, 17 fine, 3 temporary failures (one timeout, one 520, one 403). One Eventeny page was checked from Cloudflare and answered normally.
+
+```powershell
+$P = "C:\Users\ChrisT\findpitches-private\cutover"
+$env:CATALOGUE_URL = "https://findpitches-catalogue.ctucker.workers.dev"
+$env:CATALOGUE_OPERATOR_TOKEN = ([regex]::Match((Get-Content "$P\catalogue-secrets.env" -Raw), 'CATALOGUE_OPERATOR_TOKEN=(\S+)')).Groups[1].Value
+$auth = @{ authorization = "Bearer $env:CATALOGUE_OPERATOR_TOKEN" }
+
+# Results by site and outcome
+npx wrangler@4 d1 execute findpitches-catalogue --remote --config operations/findpitches-catalogue/wrangler.jsonc --command "SELECT CASE WHEN source_host='eventeny.com' THEN 'eventeny' ELSE 'other' END AS site, COALESCE(last_check_result,'(none)') AS result, COUNT(*) AS n FROM listings WHERE last_check_at IS NOT NULL GROUP BY 1,2 ORDER BY 1,3 DESC"
+
+# What was withdrawn since the cutover, and why
+npx wrangler@4 d1 execute findpitches-catalogue --remote --config operations/findpitches-catalogue/wrangler.jsonc --command "SELECT detail, COUNT(*) AS n FROM listing_events WHERE kind='suppressed' AND at>'2026-11-16T20:10:00Z' GROUP BY 1 ORDER BY 2 DESC"
+
+# Counts and backlog
+(Invoke-RestMethod "$env:CATALOGUE_URL/status" -Headers $auth) | Select-Object checks_due
+```
+
+| What you see | Meaning | Action |
+|---|---|---|
+| About 480 or more checks after 12 hours, mostly `ok` | Normal. The first 389 due listings clear in about 10 hours | None |
+| Eventeny rows mostly `transient:http_403` or `http_429` | Cloudflare's addresses are blocked there | No listing is withdrawn by this, but US listings then depend on the Pi. Bring the Pi rehearsal forward |
+| `source_gone` withdrawals | Two 404s in a row on the same page | Expected in small numbers. Spot-check three |
+| `stale_unchecked` withdrawals of UK council pages | Checks did not reach them in time | Should not happen: they are first in the queue. Investigate `dueListings` in `store.mjs` |
+| `source_says_closed` | Closure wording found on a dated event's page | Expected |
+
+Known limits of the checker, none fixed:
+
+- It checks 2 pages per site per run, so Eventeny (about 990 opportunities) gets 96 a day and a full pass takes about 12 days.
+- Listings already withdrawn are queued behind the 200 oldest due published rows and in practice are not re-examined (`store.mjs` `dueListings`, `freshness.mjs` `runChecks`).
+- It does not recognise Eventeny's "draft mode", "sold out" or "deadline has passed" wording (`freshness.mjs`, `CLOSED`).
+
+## 7. The Pi: not connected, and how to connect it safely
+
+**Do not run `fpd-catalogue-go-live` against production until the rehearsal below is done.**
+
+Why: the catalogue takes the producer's judgement at face value. V3's readiness gates, which were holding back about 930 of 1,057 UK pipeline entities on 13 November, do not exist here. On staging, 26 sample producer records produced 16 published opportunities, including an engineering expo. The first real delivery sends every record.
+
+Rehearsal, in order:
+
+1. Save the staging snapshot: read `catalogue:current` from KV `38c425b4e661440c9f2b86f17a1d178f`.
+2. On the Pi, install the kit from a Linux checkout of this branch (`producer/fp-discovery-lab/deploy/pi/build-kit.sh`, then `sudo bash ./install.sh`). It does not alter the V3 delivery.
+3. `sudo fpd-set-catalogue-token` with the **staging** `CATALOGUE_INGEST_TOKEN` (`findpitches-private\staging-2026-11-15\staging-secrets.env`), then `sudo fpd-catalogue-go-live https://findpitches-catalogue-staging.ctucker.workers.dev`.
+4. Force a staging snapshot and compare it with the saved one: which opportunities are new, by country and source site.
+5. Review the new ones the way the launch audit did (one look at each source page). Decide which producer lanes are fit to publish.
+6. Only then repeat steps 3 and 4 with the production token and address, and re-apply the launch policy afterwards (section 9) to confirm no excluded listing returned.
+
+A rejection is held on a listing, not on a page. The producer can list the same page again under a different title or, for a dated event, a different date. After the Pi is connected, read `/status` arrivals daily for a week.
+
+Target: within 7 to 10 days of launch.
+
+## 8. Retiring V3
+
+- `findpitches-v3-shadow` was 8.49 GB at 20:45 UTC on 16 November and grows 173 to 193 MB a day. It reaches the 10 GB limit around **24 November**. When writes fail, V3's proofs expire and the rollback path stops working anyway.
+- Stop the writers **after two stable days on the snapshot, by 21 to 22 November, with Chris's explicit approval**. It ends the quick rollback.
+
+Procedure:
+
+1. Record the current timers (they were, on 16 November: acquisition `*/15 * * * *`; watch `0 * * * *`; enrichment, eligibility, readiness and reconcile `* * * * *`; ingest and api none). Save them to `findpitches-private\cutover\v3-timers.txt`.
+2. Remove those timers in the Cloudflare dashboard (each Worker, Settings, Trigger Events). These Workers were deployed by the V3 tooling, not from wrangler files; do not redeploy them.
+3. On the Pi: `sudo systemctl disable --now fpd-v3-delivery`. If the Pi is not yet delivering to the new catalogue, this leaves it delivering nowhere, which is acceptable for a few days.
+4. Check the database size is flat for 48 hours.
+5. Leave `findpitches-v3-api-shadow` deployed (the site still has a binding to it) and keep the V3 database for at least four weeks.
+
+To undo: re-create the recorded timers and `sudo systemctl enable --now fpd-v3-delivery`.
+
+## 9. Routine commands
+
+Set once, from the repository root:
+
+```powershell
+$P = "C:\Users\ChrisT\findpitches-private\cutover"
+$env:CATALOGUE_URL = "https://findpitches-catalogue.ctucker.workers.dev"
+$env:CATALOGUE_OPERATOR_TOKEN = ([regex]::Match((Get-Content "$P\catalogue-secrets.env" -Raw), 'CATALOGUE_OPERATOR_TOKEN=(\S+)')).Groups[1].Value
+$auth = @{ authorization = "Bearer $env:CATALOGUE_OPERATOR_TOKEN" }
+```
+
+| Purpose | Command |
+|---|---|
+| Site counts and snapshot time | `Invoke-RestMethod https://findpitches.com/api/v3/stats` |
+| Catalogue health | `Invoke-RestMethod $env:CATALOGUE_URL/health` |
+| Monitor state | `Invoke-WebRequest https://findpitches-catalogue-monitor.ctucker.workers.dev/health -SkipHttpErrorCheck` |
+| Counts, arrivals, refusals, hold records | `Invoke-RestMethod "$env:CATALOGUE_URL/status" -Headers $auth` |
+| Force a snapshot | `Invoke-RestMethod -Method Post "$env:CATALOGUE_URL/snapshot" -Headers $auth` |
+| Reject one listing | `Invoke-RestMethod -Method Post "$env:CATALOGUE_URL/review" -Headers $auth -ContentType application/json -Body '{"id":"ent_…","review":"rejected","policy":{"action":"EXCLUDE-PERMANENT","evidence_ref":"<why>"}}'` |
+| Release a temporary hold | Same route with `"review":"auto"` and no `policy`. Only on fresh evidence that the right application is open |
+| Re-apply the whole audited policy | `node operations/findpitches-catalogue/apply-launch-policy.mjs --policy C:\Users\ChrisT\findpitches-private\launch-2026-11-16\audited-launch-policy.json --out "$P\policy-reapplied.json"` (changes nothing if already applied; fails if an excluded listing is published) |
+| What is serving | `npx wrangler@4 deployments status --name findpitches-v3-customer-production` |
+| Site errors, live | `npx wrangler@4 tail findpitches-v3-customer-production --status error` |
+| No paid field for a visitor (must print nothing) | `(Invoke-WebRequest "https://findpitches.com/api/v3/opportunities?market=US&page_size=50").Content \| Select-String -Pattern '"(source_url\|application_url)":"http'` |
+| Deploy the catalogue Worker | `npx wrangler@4 deploy --config operations/findpitches-catalogue/wrangler.jsonc` |
+| Deploy the monitor | `npx wrangler@4 deploy --config operations/findpitches-catalogue/production/wrangler.monitor.jsonc` |
+| Deploy a site change | `versions upload --keep-vars --config operations/findpitches-catalogue/production/wrangler.site.jsonc`, then `versions deploy "<old>@90%" "<new>@10%"`, then 100%. Never `wrangler deploy` for the site |
+| Tests | `node --test tests/findpitches-catalogue/*.test.mjs` (59 pass) |
+
+## 10. Google Search Console
+
+Nothing has been submitted. The sitemap address is public in `robots.txt`.
+
+1. Confirm `https://findpitches.com/robots.txt` and `/sitemap.xml` load (1,369 addresses on 16 November).
+2. Submit `https://findpitches.com/sitemap.xml`; confirm it is read without errors.
+3. URL inspection, live test, on `/`, `/uk/`, `/us/` and one listing in each market: rendered HTML holds the listings; `index,follow`; the canonical is the page's own address.
+4. Watch "Not found" for two weeks: V3 listings that are not in the new catalogue stopped resolving at the cutover.
+5. Watch "Duplicate without user-selected canonical" and "Crawled, currently not indexed" on listing pages. 120 UK listing pages differ only by date (one organiser); if Google flags them, group them under 12 venue pages.
+
+Every listing in a live market is `index,follow`; there is no per-listing switch. What Google sees is decided by what the catalogue publishes.
+
+## 11. Unresolved risks
+
+| Risk | Effect | Mitigation |
+|---|---|---|
+| No alert destination | A failure is found by customers | Section 4. Do it first |
+| Live billing journeys untested since the cutover | A fault would show as failed sign-ups | Chris's checks in section 3 |
+| Pi not connected | Catalogue shrinks by date rule; nothing new arrives | Section 7 within 7 to 10 days |
+| First Pi delivery unaudited | Hundreds of unreviewed listings could publish | The staging rehearsal. Not optional |
+| V3 database near its limit | Rollback path fails around 24 November | Section 8 by 21 to 22 November |
+| Eventeny supplies 95% of US stock | One blocked source drains the US catalogue | Read tomorrow's check results; add a second US source later |
+| Dead Eventeny forms undetected | A subscriber clicks through to a closed form | Re-run the launch audit's page check weekly until `CLOSED` is extended |
+| Withdrawn listings not re-examined | Legitimate lapsed listings stay out | Known defect in the check queue; fix in `dueListings` |
+| Temporary holds never release themselves | 109 listings stay hidden after they reopen | Review the `review-policy:` records monthly |
+| SEO code first ran in production at cutover | Unknown indexing behaviour | Section 10 |
+| 212 US listings have no state; 156 UK records have no region | Missing from state and region browsing | Data fix, first fortnight |
+| Branch is local only and holds paid source links in a fixture | Pushing it publishes them | Do not push to the public repository. Use a private one or rewrite the fixture out first |
+| Backup holds tokens in plain files | Anyone with the D: drive has them | Keep the drive under your control; the tokens can be replaced |
+
+## 12. Next seven days
+
+**Day 0 to 1 (17 November)**
+
+1. Give the monitor a destination and see a test alert arrive (section 4).
+2. Chris: sign in on the live site, view a listing as a subscriber, open the billing portal (section 3).
+3. Read the source-check results (section 6).
+4. Confirm the monitor's daily "healthy" message arrives once a destination exists.
+
+**Day 2 to 3 (18 to 19 November)**
+
+5. Check stats: total should fall only slowly (about 10 a day in the US). Investigate any drop over 10% in a day.
+6. Submit the sitemap in Search Console (section 10).
+7. Build the Pi kit and run the staging rehearsal (section 7).
+
+**Day 4 to 6 (20 to 22 November)**
+
+8. With Chris's approval, stop V3's writers (section 8). Not later than 22 November.
+9. If the rehearsal's new listings are acceptable, connect the Pi to production and set `REQUIRE_PRODUCER` on the monitor.
+10. Re-run the audited policy to confirm no excluded listing returned.
+
+**Day 7 (23 November)**
+
+11. Confirm the V3 database size is flat.
+12. Start the `KEEP-FIX` corrections and the missing states and regions.
+
+Rules that still hold: show exact resource names before any Cloudflare write; no production, DNS, Stripe, customer-data or Pi change without Chris's explicit approval; never publish or reject a listing on Chris's behalf without an audit record; never print or commit a secret; do not push this branch to the public repository; no new architecture and no Mycelium work.

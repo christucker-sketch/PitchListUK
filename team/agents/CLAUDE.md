@@ -345,3 +345,9 @@ Handover for the next agent: [docs/FINDPITCHES-RECOVERY-HANDOVER.md](../../docs/
 - Catalogue: 1,287 opportunities (GB 282, US 984) after the 251 audited decisions; 109 temporary holds recorded under `review-policy:<id>` in `catalogue_meta`.
 - Not done, by decision: the Pi is NOT connected to production; V3 writers still run. Private evidence: `findpitches-private\cutover\`.
 - Next: rehearse the real Pi feed on staging and review what it publishes before production step 6; stop V3 writers after two stable days (separate approval; V3 database reaches 10 GB about 24 November); put an emailing uptime check on the monitor's `/health`.
+
+## 16 November 2026, 21:05 UTC: post-launch hardening and handover (Claude, final entry)
+
+- Monitor now detects site failure, stale snapshot, count floor or sudden drop, and a stopped source-check scheduler. **No alert destination is set**: ntfy is rate-limited from Cloudflare; a webhook or an uptime check is needed. See `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md`, section 4.
+- Billing confirmed read-only: GBP 4.99, USD 6.99, EUR 5.99, 7-day trial, checkout live. Signed-in journeys on production not exercised.
+- Handover for the next agent: `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md`. Backup: `D:\FindPitches-Backup-2026-11-16\`.
