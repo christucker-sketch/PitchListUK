@@ -12,14 +12,14 @@
   "preview_urls": false,
   "triggers": { "crons": ["*/30 * * * *"] },
   "d1_databases": [
-    { "binding": "CATALOGUE_DB", "database_name": "findpitches-catalogue", "database_id": "REPLACE_WITH_NEW_DATABASE_ID", "migrations_dir": "migrations" }
+    { "binding": "CATALOGUE_DB", "database_name": "findpitches-catalogue", "database_id": "8bb3828c-6793-4acd-8de6-1ca5b5ae15b8", "migrations_dir": "migrations" }
   ],
   "kv_namespaces": [
-    { "binding": "CATALOGUE_KV", "id": "REPLACE_WITH_NEW_KV_NAMESPACE_ID" }
+    { "binding": "CATALOGUE_KV", "id": "2f3e2a3406f8410c881743c5265de28f" }
   ],
   "vars": {
-    // Source checks stay off until the first import has been reviewed.
-    "CATALOGUE_CHECKS_ENABLED": "false",
+    // Source checks on since the cutover of 16 November 2026.
+    "CATALOGUE_CHECKS_ENABLED": "true",
     "CATALOGUE_CHECK_BATCH": "20"
   }
 }

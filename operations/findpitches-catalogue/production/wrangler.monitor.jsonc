@@ -7,7 +7,7 @@
   "preview_urls": false,
   "routes": [],
   "triggers": { "crons": ["*/5 * * * *"] },
-  "kv_namespaces": [{ "binding": "MONITOR_KV", "id": "REPLACE_WITH_PRODUCTION_KV_NAMESPACE_ID" }],
+  "kv_namespaces": [{ "binding": "MONITOR_KV", "id": "2f3e2a3406f8410c881743c5265de28f" }],
   "services": [{ "binding": "CATALOGUE_HEALTH", "service": "findpitches-catalogue" }],
   "vars": { "REQUIRE_PRODUCER": "false", "MONITOR_TARGET": "https://findpitches-catalogue.ctucker.workers.dev/health" },
   "observability": { "enabled": true }

@@ -37,7 +37,7 @@
   // Kept: with CATALOGUE_SOURCE removed the site reads V3 again, which is the fallback.
   "services": [{ "binding": "V3_READY_API", "service": "findpitches-v3-api-shadow" }],
   "kv_namespaces": [
-    { "binding": "CATALOGUE_KV", "id": "REPLACE_WITH_PRODUCTION_KV_NAMESPACE_ID" }
+    { "binding": "CATALOGUE_KV", "id": "2f3e2a3406f8410c881743c5265de28f" }
   ],
   "vars": {
     "CATALOGUE_SOURCE": "snapshot"
