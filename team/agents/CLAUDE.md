@@ -351,3 +351,10 @@ Handover for the next agent: [docs/FINDPITCHES-RECOVERY-HANDOVER.md](../../docs/
 - Monitor now detects site failure, stale snapshot, count floor or sudden drop, and a stopped source-check scheduler. **No alert destination is set**: ntfy is rate-limited from Cloudflare; a webhook or an uptime check is needed. See `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md`, section 4.
 - Billing confirmed read-only: GBP 4.99, USD 6.99, EUR 5.99, 7-day trial, checkout live. Signed-in journeys on production not exercised.
 - Handover for the next agent: `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md`. Backup: `D:\FindPitches-Backup-2026-11-16\`.
+
+## 17 November 2026, 19:00 UTC: Pi connected to production with automatic qualification (Claude)
+
+- Approved by Chris. Containment (12:00) replaced by automatic qualification: `assess()` inside `decide()`, no manual approval step. Commit `b14fc30c` (local only).
+- Production: catalogue `3a7c3847` (checks on), monitor `e27205c4` (`REQUIRE_PRODUCER=true`), Pi catalogue delivery live; V3 delivery and writers untouched.
+- Site 1,286 → 2,533 (UK 558, US 1,677). 0 audited rejections published; no paid field to visitors; monitor healthy.
+- Handover: `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md`, top section. Evidence and audit list: `findpitches-private\activation-2026-11-17\`.

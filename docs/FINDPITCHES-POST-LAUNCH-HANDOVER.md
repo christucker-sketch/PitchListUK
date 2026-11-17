@@ -4,6 +4,18 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 17 November 2026, 19:00 UTC: Pi connected, automatic qualification live
+
+This supersedes sections 6, 7 and the Pi rows of sections 11 and 12 below. Approved by Chris (Parts A and B).
+
+- **What changed.** Catalogue code `b14fc30c` adds `assess()` (`platform/findpitches-catalogue/assess.mjs`), run inside `decide()` for every listing not approved by an operator: it rejects demonstrably invalid routes (discussion/search pages, directories and guides, named B2B fairs, non-application pages, old dated articles), holds ambiguous ones (organiser social posts, trade shows, a page domain in another country, past seasons; re-judged whenever the listing changes), and publishes the rest. No human approval step. Audited rejections and holds stand. The checker now withdraws Eventeny draft, sold-out and deadline-passed forms, refuses to publish a page carrying only another country's marks (`wrong_country`, reversible), and checks newly published never-checked listings first.
+- **Live versions.** Catalogue `3a7c3847-7270-49b5-8d27-f7f320e6e3ac` (checks on). Monitor `e27205c4-37ed-41db-bd90-62b2cf7226fb` with `REQUIRE_PRODUCER=true`. Pi: `fpd-catalogue-delivery.service` enabled, every 15 minutes, to `https://findpitches-catalogue.ctucker.workers.dev`; V3 delivery unchanged and still running.
+- **Counts.** 1,286 (containment) → 1,526 after the 326 containment holds were released through the rules (240 published, 86 refused or held) → **2,533 after the first Pi delivery (UK 558, US 1,677)**. First delivery 2,950 accepted, 0 rejected, 381 s; the repeat sent nothing. 0 of 244 audited rejections published; no paid field to anonymous visitors.
+- **Audit list.** `findpitches-private\activation-2026-11-17\newly-published-and-qualification-2026-11-17.json`: every listing published since activation, every refusal or hold with its reason, and the 5 withdrawals. Re-run from the repository root: `node C:\Users\ChrisT\findpitches-private\activation-2026-11-17\audit-export.mjs <since ISO time> <out.json>`. Sample it weekly.
+- **Backlog.** 1,181 never-checked V3 listings and about 905 due published listings; 20 checks per 30 minutes, 2 per site, so Eventeny gets about 96 a day.
+- **Rollback, in order.** On the Pi `sudo fpd-catalogue-go-live stop` (scripts it replaced are in `/root/fpd-rollback-20261117`); `npx wrangler@4 versions deploy "f7cb34a7-f855-4461-ac73-525b729d9149@100%" --name findpitches-catalogue --yes` (old code, checks off); re-hold listings published that are not in `cutover\production-snapshot-private.json`; force a snapshot. Evidence before activation: `activation-2026-11-17\before-*`.
+- **Expected error rate.** Measured on labelled real data: about 91 to 97% of what is published is genuine; no genuine labelled listing was refused.
+
 ## 1. What is live
 
 | Part | Name | Version or id |

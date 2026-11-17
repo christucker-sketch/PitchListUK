@@ -11,7 +11,7 @@
   "services": [{ "binding": "CATALOGUE_HEALTH", "service": "findpitches-catalogue" }],
   // NTFY_TOPIC is a secret (wrangler secret put): the private push topic alerts go to.
   // MIN_GB / MIN_US are floors, set well below the launch counts (282 / 984) because the catalogue
-  // shrinks by date rule until the Pi delivers. Set REQUIRE_PRODUCER to "true" once it does.
-  "vars": { "REQUIRE_PRODUCER": "false", "REQUIRE_CHECKS": "true", "MONITOR_SITE": "true", "MIN_GB": "180", "MIN_US": "600", "MONITOR_TARGET": "https://findpitches-catalogue.ctucker.workers.dev/health" },
+  // shrinks by date rule if the Pi stops. REQUIRE_PRODUCER "true" since the Pi went live on 17 November 2026.
+  "vars": { "REQUIRE_PRODUCER": "true", "REQUIRE_CHECKS": "true", "MONITOR_SITE": "true", "MIN_GB": "180", "MIN_US": "600", "MONITOR_TARGET": "https://findpitches-catalogue.ctucker.workers.dev/health" },
   "observability": { "enabled": true }
 }
