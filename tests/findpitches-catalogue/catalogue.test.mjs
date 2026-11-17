@@ -300,7 +300,8 @@ test('finding 10: a listing the operator approved is shown as "enquire" when its
 });
 
 test('finding 12: a North American deadline or event day does not lapse at midnight UTC', () => {
-  const us = extra => ({ ...normalise(festival({ country: 'US', ...extra })).listing, review: 'auto', source_checked_at: NOW });
+  // (A US event on a US page: a .co.uk page listed in the US is held as a country mismatch, see assess.mjs.)
+  const us = extra => ({ ...normalise(festival({ country: 'US', source_url: 'https://harbourfood.example.com/traders', application_url: 'https://harbourfood.example.com/traders/apply', ...extra })).listing, review: 'auto', source_checked_at: NOW });
   // 15 November 00:30 UTC is 16:30 on 14 November in Los Angeles.
   const early = '2026-11-15T00:30:00.000Z', nextDay = '2026-11-16T00:30:00.000Z';
   assert.equal(decide(us({ application_deadline: '2026-11-14' }), early).publish, true);

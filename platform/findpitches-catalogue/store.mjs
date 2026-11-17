@@ -227,22 +227,25 @@ export async function upsertMany(db, candidates, now) {
 
 // Listings whose source should be looked at now. Ended events and operator
 // rejections are never rechecked.
-// Order: published listings first, the one whose last sighting is oldest at
-// the head, because that is the one closest to being withdrawn as stale. After
+// Order: published listings first; among them, listings published in the last
+// two weeks that we have never looked at ourselves (a newly discovered form
+// may already be closed or in draft), then the one whose last sighting is oldest,
+// because that is the one closest to being withdrawn as stale. After
 // a historical load thousands of listings are due at once, and the order then
 // decides which listings survive; withheld listings follow once those are done.
 export async function dueListings(db, now, limit = 20) {
   const result = await q(db, `SELECT * FROM listings WHERE next_check_at<=? AND review<>'rejected'
-      AND (status='published' OR status_reason IN ('source_gone','stale_unchecked','source_says_closed','never_checked'))
-    ORDER BY (status='published') DESC, COALESCE(source_checked_at,''), next_check_at, id LIMIT ?`, now, limit).all();
+      AND (status='published' OR status_reason IN ('source_gone','stale_unchecked','source_says_closed','wrong_country','never_checked'))
+    ORDER BY (status='published') DESC, (status='published' AND last_check_at IS NULL AND first_seen_at>?) DESC, COALESCE(source_checked_at,''), next_check_at, id LIMIT ?`, now, addDays(now, -14), limit).all();
   return result.results.map(unrow);
 }
 
 // Record the outcome of looking at a listing's source. One UPDATE, no new rows
 // unless publication status flips.
-// outcome: {result: 'ok'|'closed_signal'|'gone'|'transient', page_hash?, detail?}
+// outcome: {result: 'ok'|'closed_signal'|'wrong_country'|'gone'|'transient', page_hash?, detail?}
 export async function applyCheck(db, listing, outcome, now) {
-  const good = outcome.result === 'ok' || outcome.result === 'closed_signal';
+  // The page answered: a closure notice or a page in another country is still a working page.
+  const good = ['ok', 'closed_signal', 'wrong_country'].includes(outcome.result);
   const next = {
     ...listing,
     // Earlier timeouts or 5xx answers do not count towards "confirmed gone":

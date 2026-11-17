@@ -7,6 +7,7 @@
 // seen working recently; it is suppressed by plain, explainable rules.
 //
 // Pure functions only. No I/O.
+import { assess } from './assess.mjs';
 
 export const COUNTRIES = ['GB', 'US', 'CA', 'AU', 'NZ', 'IE', 'FR', 'SG', 'HK'];
 export const KINDS = ['evergreen', 'recurring', 'dated'];
@@ -171,16 +172,23 @@ export function decide(listing, now) {
   if (listing.application_deadline && listing.application_deadline < today && listing.application_state !== 'ROLLING') return no('deadline_passed');
   if (!USABLE_STATES.includes(listing.application_state) && listing.review !== 'approved') return no('not_open_to_traders');
   if (listing.last_check_result === 'closed_signal') return no('source_says_closed');
+  if (listing.last_check_result === 'wrong_country') return no('wrong_country');
   if (listing.last_check_result === 'gone' && (listing.check_failures ?? 0) >= GONE_CONFIRMATIONS) return no('source_gone');
   const seen = Date.parse(listing.source_checked_at ?? '');
   if (!Number.isFinite(seen)) return no('never_checked');
   if (Date.parse(now) - seen > STALE_AFTER_DAYS[listing.kind] * DAY) return no('stale_unchecked');
+  // Is it a genuine trader opportunity at all? Judged on the listing's own content, here, so that no
+  // source check or pipeline delivery can publish a listing this says no to. An operator approval stands.
+  if (listing.review !== 'approved') {
+    const judged = assess(listing, now);
+    if (judged.verdict !== 'publish') return no((judged.verdict === 'reject' ? 'not_trader_route:' : 'ambiguous:') + judged.reason);
+  }
   return { publish: true, reason: null };
 }
 
 // When to look at the source again after a check outcome.
 export function nextCheck(listing, outcome, now) {
-  if (outcome === 'ok' || outcome === 'closed_signal') {
+  if (outcome === 'ok' || outcome === 'closed_signal' || outcome === 'wrong_country') {
     const soon = [listing.event_start, listing.application_deadline].filter(Boolean).some(d => {
       const gap = (Date.parse(d + 'T12:00:00Z') - Date.parse(now)) / DAY;
       return gap >= -1 && gap <= NEAR_EVENT_DAYS;
