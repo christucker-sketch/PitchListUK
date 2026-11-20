@@ -1,5 +1,18 @@
 # Claude status
 
+**20 Nov 2026, crawler page and contact address (Claude Code session with Chris). DONE 21:40 UTC; Chris approved each production step.** This is the public crawler identity needed before the Mycelium UK/US pilot. Same local branch, not pushed.
+- **Site:** `https://findpitches.com/crawler` is live. Customer Worker version `d940ed14` is at 100%, built from `746b3aa9`: the live `27bb0ef9` source (`9addc29d`) plus `public/crawler.html` and four edits in `customer-worker.mjs` (static page, no catalogue read, indexable, `/crawler/` redirects).
+  - Tests: 3 new; the 13 files touching the worker or assets pass 111/111.
+  - Gates before the switch: one new asset only, and identical settings.
+  - Checks after the switch: every baseline page has its earlier status.
+  - Rollback: `27bb0ef9`.
+- **Email:** Cloudflare Email Routing is on `findpitches.com`.
+  - Records: 3 MX, root SPF and the DKIM `cf2024-1` record. No other DNS change.
+  - `crawler@` forwards to Chris's private mailbox; an external test message was received.
+  - Catch-all is off. SMTP2GO is unaffected.
+- **Overlap for Codex:** the customer worker's static page map. Details: post-launch handover, 20 Nov update.
+
+
 **15 Nov 2026, FindPitches recovery phase 3 (Claude Code session with Chris).** Validation, UK discovery and the first Mycelium experiment. Same local branch `findpitches-recovery/pipeline-integration`; **not pushed, not deployed, no production or Pi change.** [Report](../../docs/findpitches-recovery-phase3-2026-11-15.md).
 - **Independent review** (separate reviewer, read-only) of `44592b2a` and `0016a5f2`: no paid-field leak or auth hole; 15 findings, 10 fixed with regression tests (including one that could stall the feed on an id collision), 5 minor ones open and listed in the report. Catalogue suite 35 pass on Windows.
 - **Linux tests not run:** no WSL or Docker on this PC. The CI workflow now has Linux jobs for the Node, Python and Pi-kit shell suites; it needs the branch pushed, which waits for Chris (the GitHub repository is public).
