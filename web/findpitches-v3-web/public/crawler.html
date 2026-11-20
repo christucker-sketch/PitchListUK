@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>About the FindPitches Crawler | FindPitches</title>
+<meta name="description" content="FindPitchesMycelium is the FindPitches web crawler. How it identifies itself, how it crawls responsibly, and how to contact us or opt out.">
+<meta name="robots" content="noindex,follow">
+<link rel="stylesheet" href="/assets/css/fonts.css">
+<link rel="stylesheet" href="/assets/css/fp.css">
+<style>
+.chero{background:var(--turf-deep);color:#fff}
+.chero .wrap{padding-block:clamp(36px,5vw,64px)}
+.chero h1{font-family:var(--display);font-weight:700;font-size:clamp(2rem,4.4vw,3.2rem);letter-spacing:-.04em;line-height:1.04}
+.chero p{color:#BFD8C8;font-size:1.1rem;max-width:38em}
+.cdoc{display:grid;gap:18px;max-width:52rem}
+.cdoc h2{font-size:1.25rem;margin-bottom:8px}
+.cdoc p{margin:0 0 10px}
+.cdoc ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
+.cdoc code,.cdoc pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92rem}
+.cdoc pre{background:var(--chalk);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cdoc .mail{font-size:1.15rem;font-weight:600;overflow-wrap:anywhere}
+</style>
+</head>
+<body data-page="crawler">
+<div id="fp-top"></div>
+<main id="main">
+<section class="chero"><div class="wrap">
+  <p class="over" style="color:#FFB59E">FindPitchesMycelium</p>
+  <h1>About the FindPitches Crawler</h1>
+  <p>FindPitches operates an automated web crawler called FindPitchesMycelium. It discovers publicly available information about markets, festivals, food-trading events and other opportunities for independent traders.</p>
+</div></section>
+<div class="wrap section"><div class="cdoc">
+  <div class="card">
+    <h2 class="display">What it does</h2>
+    <p>The crawler follows links between market operators, event organisers, directories and trader application pages to find relevant opportunities. It reads publicly available pages only.</p>
+  </div>
+  <div class="card">
+    <h2 class="display">How to recognise it</h2>
+    <p>Every request from the crawler carries a User-Agent that names it and links to this page, for example:</p>
+    <pre>FindPitchesMycelium/0.2 (+https://findpitches.com/crawler)</pre>
+    <p class="muted">The version number changes over time. The name FindPitchesMycelium and the link to this page do not.</p>
+  </div>
+  <div class="card">
+    <h2 class="display">Responsible crawling</h2>
+    <p>The crawler is designed to:</p>
+    <ul>
+      <li>Identify itself through its User-Agent.</li>
+      <li>Respect robots.txt restrictions.</li>
+      <li>Limit how often it requests pages and how many requests it makes at once.</li>
+      <li>Avoid content behind logins and other restricted content. It does not try to get past logins, paywalls or CAPTCHAs.</li>
+      <li>Avoid unnecessary load on websites.</li>
+      <li>Stop accessing a website once an opt-out request for it has been received and processed.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2 class="display">Controlling access with robots.txt</h2>
+    <p>The crawler follows rules written for FindPitchesMycelium, or the rules for all crawlers (<code>*</code>) if there are none for it by name. To stop it crawling your whole site, add:</p>
+    <pre>User-agent: FindPitchesMycelium
+Disallow: /</pre>
+    <p class="muted">Changes to robots.txt are picked up within 24 hours.</p>
+  </div>
+  <div class="card" id="contact">
+    <h2 class="display">Contact and opt-out</h2>
+    <p class="mail"><a href="mailto:crawler@findpitches.com">crawler@findpitches.com</a></p>
+    <p>Website operators can use this address to ask questions, report a problem or ask us to stop the crawler accessing their site. Please include the affected domain (for example, example.com) in your message.</p>
+  </div>
+  <div class="card">
+    <h2 class="display">Website</h2>
+    <p><a href="https://findpitches.com">https://findpitches.com</a></p>
+  </div>
+</div></div>
+</main>
+<div id="fp-foot"></div>
+<script src="/assets/js/config.js"></script>
+<script src="/assets/js/locales.js"></script>
+<script src="/assets/js/i18n.js"></script>
+<script src="/assets/js/routes.js"></script>
+<script src="/assets/js/v3-api.js"></script>
+<script src="/assets/js/api.js"></script>
+
+<script src="/assets/js/shell.js"></script>
+</body>
+</html>
