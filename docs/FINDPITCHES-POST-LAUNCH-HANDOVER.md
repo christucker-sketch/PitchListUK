@@ -4,6 +4,23 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 20 November 2026, 21:40 UTC: crawler page and crawler@ address live
+
+This supersedes the customer-site version in section 1 and its rollback rows. Approved by Chris.
+
+- **Customer site:** Worker `findpitches-v3-customer-production` now runs version **`d940ed14-419f-4000-90f5-6fb70a0a0bca`** at 100%, built from `746b3aa9` on this branch. It is `27bb0ef9` plus `https://findpitches.com/crawler`, the public identification page for the FindPitchesMycelium crawler.
+- **Gates before the switch:** exactly one new asset (`/crawler.html`) and identical settings (every binding, variable value, secret name and runtime setting).
+- **Checks after the switch:** `/crawler` 200 and indexable, `/crawler/` redirects, and every baseline page has its earlier status.
+- **Rollback:** `npx wrangler@4 versions deploy "27bb0ef9-c6e5-4515-9fe5-e8b168caa67b@100%" --name findpitches-v3-customer-production --yes`. This removes only the crawler page. Rolling back to `a3803f31` would also undo the catalogue cutover.
+- **Email:** Cloudflare Email Routing is enabled on `findpitches.com`.
+  - It added 3 MX records (`route1-3.mx.cloudflare.net`), the root SPF `v=spf1 include:_spf.mx.cloudflare.net ~all` and DKIM `cf2024-1._domainkey`. No other record changed.
+  - One rule: `crawler@findpitches.com` forwards to Chris's private mailbox. The address is kept in Cloudflare, not here.
+  - Catch-all is disabled (drop), so other addresses, including `hello@`, are refused.
+  - External delivery was tested on 20 Nov.
+  - SMTP2GO sending is unaffected: it uses its own subdomain records.
+  - Undo: `npx wrangler@4 email routing disable findpitches.com`.
+- **Evidence:** `findpitches-private/crawler-identity-2026-11-20/` holds the DNS before and after, the HTTP baseline, the upload and deploy logs, and the version settings.
+
 ## Update, 17 November 2026, 19:00 UTC: Pi connected, automatic qualification live
 
 This supersedes sections 6, 7 and the Pi rows of sections 11 and 12 below. Approved by Chris (Parts A and B).
