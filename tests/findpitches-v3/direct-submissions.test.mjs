@@ -402,3 +402,24 @@ test('email stays inside the shared SMTP2GO allowance, and a held-back confirmat
   await core.runLifecycle(s.env, day.toISOString());
   assert.equal(subRow(s, id).confirmation_sent_at, null);
 });
+
+test('in production an allowlisted free account reaches the administration pages through the normal sign-in, with no subscription and no Stripe call or record', async t => {
+  const s = stack(t, { mode: 'production_public', extra: { V3_ADMIN_EMAILS: 'Owner.Admin@example.org' } });
+  // Signed out: told to use the normal sign-in, which returns here.
+  const out = await s.call('/ops/submissions');
+  assert.equal(out.status, 401);
+  assert.match(await out.text(), /Use <b>Sign in<\/b> at the top of this page/);
+  // The normal magic-link flow: the first sign-in creates a free account (no password, no payment).
+  // In production the token arrives by email (POST /api/v3/session/link); here it is issued directly.
+  const token = await issueChallenge(s.db, { email: 'owner.admin@example.org', next: '/ops/submissions', now: new Date().toISOString() });
+  const verified = await s.call('/api/v3/session/verify?token=' + token);
+  assert.equal(verified.status, 303);
+  assert.equal(verified.headers.get('location'), '/ops/submissions', 'the link brings the administrator back to the admin page');
+  const admin = await s.call('/ops/submissions');
+  assert.equal(admin.status, 200, 'allowlisted (case-insensitive), no subscription needed');
+  assert.equal(s.db.sqlite.prepare('SELECT COUNT(*) AS n FROM customers').get().n, 1);
+  for (const table of ['stripe_customers', 'stripe_subscriptions', 'checkout_attempts']) assert.equal(s.db.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0, table);
+  // The network stub throws on anything but Turnstile and SMTP2GO, so no Stripe request was made.
+  const session = await (await s.call('/api/v3/session')).json();
+  assert.equal(session.signed_in, true); assert.equal(session.access.tier, 'free');
+});

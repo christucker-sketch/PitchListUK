@@ -91,7 +91,9 @@ export async function directRoute(request, env, now, { html, json, fetcher = fet
   // ---- administration
   if (p === '/ops/submissions' || p.startsWith('/ops/submissions/')) {
     const who = await core.adminOf(request, env, now);
-    if (!who.signed_in) return html(doc('Sign in', `<h1>Sign in to review submissions</h1><p><a class="btn btn-turf" href="/account.html">Sign in with your email</a> then come back to this page.</p>`, { shell: true }), 401);
+    // The normal FindPitches sign-in (an emailed one-time link, no password). Signing in from this page brings
+    // the administrator straight back here. No subscription is needed or created: access is the allowlist only.
+    if (!who.signed_in) return html(doc('Sign in', `<h1>Sign in to review submissions</h1><p>Use <b>Sign in</b> at the top of this page and enter your email address. We will email you a one-time link that brings you back here.</p><p class="muted">This page is for FindPitches administrators. It does not need a subscription.</p>`, { shell: true }), 401);
     if (!who.admin) return html(doc('Not available', '<h1>This page is for FindPitches administrators</h1>', { shell: false }), 403);
     const actor = 'admin:' + who.email;
     const existing = cookies(request).fp_csrf, csrf = existing && existing.length === 129 ? existing : await csrfValue(env);
