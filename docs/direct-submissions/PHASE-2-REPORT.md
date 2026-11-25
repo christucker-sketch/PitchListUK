@@ -126,8 +126,13 @@ Each content page has 549 to 838 words, distinct guidance and 4 to 7 visible FAQ
    - Add the `CATALOGUE` service binding and vars: `V3_DIRECT_SUBMISSIONS=live`, `V3_DIRECT_MAIL=send`, `V3_DIRECT_REPLY_TO`, `TURNSTILE_SITE_KEY`, `V3_ADMIN_EMAILS`.
    - Add secrets `TURNSTILE_SECRET` and `CATALOGUE_DIRECT_TOKEN`.
    - `versions upload --keep-vars` from an LF export, then `compare-versions`, then 10% → 100%.
-6. **Search engines:** Google Search Console and Bing already have `sitemap.xml` (Chris, 25 November; nothing indexed yet). After release, request indexing of the hub and audience pages in both.
-7. **Verify:**
+6. **IndexNow (Bing, Yandex, Seznam, Naver; not Google):** ships with the same release (`49dff85c`).
+   - Key `910bdcd49f2ab62fa3c99a8277f7254b` is public and already in the production config. Migration `0004_indexnow.sql` adds one table.
+   - After release, check that `https://findpitches.com/910bdcd49f2ab62fa3c99a8277f7254b.txt` returns the key.
+   - The first scheduled run announces about 2,900 pages once; after that, only new listings and new static pages.
+   - Outcomes appear in `customer_operation_events` (kind `indexnow`).
+7. **Search engines:** Google Search Console and Bing already have `sitemap.xml` (Chris, 25 November; nothing indexed yet). After release, request indexing of the hub and audience pages in both.
+8. **Verify:**
    - Pages, sitemap and canonicals.
    - Existing listings and billing unchanged.
    - One real end-to-end submission by you.
