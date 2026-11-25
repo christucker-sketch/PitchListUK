@@ -118,7 +118,7 @@ Each content page has 549 to 838 words, distinct guidance and 4 to 7 visible FAQ
    - Turnstile widget created: **done.** Site key `0x4AAAAAAGSosCiw90LqsJ2N` is in `production/wrangler.site.jsonc` (`5fe0a4af`). The secret is held back until deployment and then set with `versions secret put` on the uploaded version, never `secret put`, which would deploy at once.
    - `listings@findpitches.com` routing rule: **done** on 25 November, rule `17854a5c…`, forwarding to Chris's mailbox.
    - SMTP2GO limit checked: **1,000 emails a month** (Chris, 25 November), shared with subscribers' sign-in links. The direct workflow stops at `V3_DIRECT_MAIL_MONTHLY_CAP` (default 700) so sign-in always has room. Capped lifecycle emails are retried, never counted as sent (`8aa3205d`, `12e5754a`). Expected use: about 4 emails per submission, plus about 6 a year per live listing.
-   - Administrator email confirmed.
+   - Administrator email confirmed: **done** (Chris, 25 November). It is kept out of Git and set as the secret `V3_ADMIN_EMAILS` on the uploaded version at deployment; the value is in `findpitches-private\direct-submissions-phase2-staging-2026-11-25\production-config-notes.md`. Access uses the normal magic-link sign-in; no subscription or Stripe record is needed (tested, `b682a032`).
 2. **Backups:** D1 restore points for the customer DB and the catalogue; repository bundle.
 3. **Catalogue:** `wrangler secret put CATALOGUE_DIRECT_TOKEN` (new random value). This opens the direct pipeline to that token only.
 4. **Customer DB:** apply `0003_direct_submissions.sql` with a config whose `migrations_dir` is `operations/findpitches-v3/customer-production-migrations` (0001 and 0002 were applied this way).
