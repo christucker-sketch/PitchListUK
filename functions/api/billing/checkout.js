@@ -8,6 +8,16 @@ import {
   subscriptionHasHadAccess
 } from '../../_lib/stripe.mjs';
 import { assertProfileInput, normaliseProfileInput, saveVendorProfile } from '../../_lib/vendor-profiles.mjs';
+import { PRIVACY_VERSION, TERMS_VERSION } from '../../_lib/legal-versions.mjs';
+
+// What the buyer confirmed before Stripe: business or consumer, the terms and, for
+// consumers only, the request to start now (Consumer Contracts Regulations 2013, reg. 36).
+export function checkoutAgreement(input) {
+  const type = input?.customer_type;
+  if (input?.accept_terms !== true || !['business', 'consumer'].includes(type)) return null;
+  if (type === 'consumer' && input?.start_now !== true) return null;
+  return { customer_type: type, start_now: type === 'consumer' ? 'yes' : 'no', terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, accepted_at: new Date().toISOString() };
+}
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -23,6 +33,14 @@ export async function onRequestPost(context) {
     input = await request.json();
   } catch {
     input = {};
+  }
+
+  const agreement = checkoutAgreement(input);
+  if (!agreement) {
+    return json({
+      error: 'terms_required',
+      message: 'Please choose business or personal use and tick the boxes to continue.'
+    }, 400);
   }
 
   const baseUrl = baseUrlFrom(request, env);
@@ -70,6 +88,11 @@ export async function onRequestPost(context) {
     client_reference_id: profile?.vendor_id || '',
     allow_promotion_codes: 'true'
   };
+  // The agreement is kept with the subscription at Stripe (no separate store).
+  for (const [key, value] of Object.entries(agreement)) {
+    params[`subscription_data[metadata][${key}]`] = value;
+    params[`metadata[${key}]`] = value;
+  }
 
   if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(email)) params.customer_email = email;
 

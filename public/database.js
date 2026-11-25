@@ -538,6 +538,22 @@ function renderAccount(data) {
   renderSubscriberControls(account, status);
 }
 
+// Before Stripe: business or consumer, the terms and, for consumers only, the request
+// to start now (Consumer Contracts Regulations 2013, reg. 36). Checked again by the server.
+function checkoutAgreement() {
+  const formData = new FormData(vendorSignup);
+  const customerType = String(formData.get('customer_type') || '');
+  const consumer = customerType === 'consumer';
+  if (!['business', 'consumer'].includes(customerType) || formData.get('accept_terms') !== 'on') return null;
+  if (consumer && formData.get('start_now') !== 'on') return null;
+  return { customer_type: customerType, accept_terms: true, start_now: consumer };
+}
+
+vendorSignup.querySelectorAll('[name="customer_type"]').forEach(input => input.addEventListener('change', () => {
+  const row = document.getElementById('startNowRow');
+  if (row) row.hidden = new FormData(vendorSignup).get('customer_type') !== 'consumer';
+}));
+
 function vendorProfileFromForm() {
   const formData = new FormData(vendorSignup);
   const regions = String(formData.get('regions') || '')
@@ -758,6 +774,10 @@ vendorSignup.addEventListener('submit', async event => {
     if (!vendorProfile.email) {
       throw new Error('Email is required.');
     }
+    const agreement = checkoutAgreement();
+    if (!agreement) {
+      throw new Error('Please choose business or personal use and tick the boxes to continue.');
+    }
     trackEvent('checkout_start', {
       postcode: String(vendorProfile.base_postcode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4),
       email_domain: vendorProfile.email.includes('@') ? vendorProfile.email.split('@').pop().toLowerCase() : ''
@@ -767,7 +787,8 @@ vendorSignup.addEventListener('submit', async event => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         email: vendorProfile.email,
-        vendor_profile: vendorProfile
+        vendor_profile: vendorProfile,
+        ...agreement
       })
     });
     const data = await response.json();

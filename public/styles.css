@@ -273,3 +273,10 @@ h3{line-height:1.3}
 .activity-table td{color:#17212f}
 @media(max-width:980px){.activity-controls,.activity-grid{grid-template-columns:1fr}.activity-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.activity-totals{grid-template-columns:1fr}}
+.vendor-signup-form .checkout-summary{margin:0;color:#dbe6f5;font-size:13px;line-height:1.45}
+.vendor-signup-form .checkout-choice{border:0;padding:0;margin:0;display:grid;gap:6px}
+.vendor-signup-form .checkout-choice legend{color:#ffe2a1;font-size:12px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;padding:0;margin-bottom:4px}
+.vendor-signup-form label.checkout-check{display:flex;gap:8px;align-items:flex-start;color:#e5edf7;font-size:14px;line-height:1.4}
+.vendor-signup-form label.checkout-check[hidden]{display:none}
+.vendor-signup-form .checkout-check input{width:auto;min-height:0;margin:3px 0 0;flex:none}
+.vendor-signup-form .checkout-check a{color:#ffe2a1}
