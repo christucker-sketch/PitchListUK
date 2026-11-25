@@ -2,8 +2,17 @@
 // submission terms) from the Markdown documents in docs/legal/, in the same
 // design as the supply pages, and writes the version identifiers that the
 // organiser form records (platform/findpitches-v3/legal-versions.mjs).
-//   node operations/findpitches-v3/build-legal-pages.mjs          build
-//   node operations/findpitches-v3/build-legal-pages.mjs --check  report what still blocks publication
+//   node operations/findpitches-v3/build-legal-pages.mjs            build (drafts allowed, clearly marked)
+//   node operations/findpitches-v3/build-legal-pages.mjs --check    report what still blocks publication
+//   node operations/findpitches-v3/build-legal-pages.mjs --release  build only if nothing blocks publication
+//   … --pitchlist <dir>   also write PitchList's privacy.html and terms.html into <dir> (its public/ folder)
+// Business details come from platform/findpitches-v3/business.mjs ({{legal_name}},
+// {{address}}, {{email.hello}}, …), so a change of address is one edit and a rebuild.
+// Two site states: "off" (today's site) and "on" (direct submissions live). Text
+// between <!-- if:direct --> and <!-- end:direct --> appears only when on; between
+// <!-- if:!direct --> and <!-- end:!direct --> only when off; <!-- if:ico --> only
+// once an ICO registration number is set. Each state has its own version
+// (front matter `version` and `version_live`), so a version always names one text.
 // The Markdown is the source: edit it, run this, commit both.
 //
 // Anything not yet publishable stays visible on the page and is reported here:
@@ -13,9 +22,21 @@
 // Publication needs explicit approval: these pages ship only with an approved release.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { BUSINESS, ADDRESS_LINE } from '../../platform/findpitches-v3/business.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
 export const DOCS = ['PRIVACY-NOTICE', 'TERMS', 'ORGANISER-PRIVACY-NOTICE', 'SUBMISSION-TERMS'];
+// Documents that exist only once direct submissions are live.
+const LIVE_ONLY = new Set(['organiser-privacy', 'submission-terms']);
+const TOKENS = { legal_name: BUSINESS.legal_name, address: ADDRESS_LINE, 'email.hello': BUSINESS.email.hello, 'email.listings': BUSINESS.email.listings,
+  'email.pitchlist': BUSINESS.email.pitchlist, governing_law: BUSINESS.governing_law, ico: BUSINESS.ico_registration ?? '' };
+// Applies the site state and the business details; unknown tokens are left visible and reported.
+export function resolve(body, { direct }) {
+  const on = { direct, '!direct': !direct, ico: Boolean(BUSINESS.ico_registration) };
+  let out = body;
+  for (const flag of Object.keys(on)) out = out.replace(new RegExp(String.raw`<!-- if:${flag} -->\n?([\s\S]*?)<!-- end:${flag} -->\n?`, 'g'), (_, inner) => (on[flag] ? inner : ''));
+  return out.replace(/\{\{([a-z_.]+)\}\}/g, (m, k) => (k in TOKENS ? TOKENS[k] : m));
+}
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SCRIPTS = ['config', 'locales', 'i18n', 'routes', 'v3-api', 'api', 'shell'].map(s => `<script src="/assets/js/${s}.js"></script>`).join('\n');
 const CSS = `.ahero{background:var(--turf-deep);color:#fff}.ahero .wrap{padding-block:clamp(28px,4vw,48px)}.ahero .crumbs,.ahero .crumbs a{color:#BFD8C8}
@@ -78,19 +99,16 @@ export function markdown(body) {
 
 export function blockers(source) {
   const { meta, body } = parse(source);
-  return { todo: [...body.matchAll(/\[\[TO COMPLETE: ([^\]]+)\]\]/g)].map(m => m[1]), discrepancies: [...body.matchAll(/<!-- (DISCREPANCY[^>]*?)-->/g)].map(m => m[1].trim()), draft: /draft/i.test(meta.status ?? '') };
+  return { todo: [...body.matchAll(/\[\[TO COMPLETE: ([^\]]+)\]\]/g)].map(m => m[1]), discrepancies: [...body.matchAll(/<!-- (DISCREPANCY[^>]*?)-->/g)].map(m => m[1].trim()),
+    tokens: [...new Set([...body.matchAll(/\{\{([a-z_.]+)\}\}/g)].map(m => m[1]).filter(k => !(k in TOKENS)))], draft: /draft/i.test(meta.status ?? ''), effective: meta.effective || null };
 }
 
-export function render() {
-  const docs = DOCS.map(name => { const source = fs.readFileSync(new URL(`docs/legal/${name}.md`, ROOT), 'utf8'); return { name, source, ...parse(source) }; });
-  const files = {}, pages = {}, versions = {};
-  for (const d of docs) {
-    const { meta, body } = d, file = `legal-${meta.id}.html`, b = blockers(d.source);
-    pages[meta.path] = file; versions[meta.id] = meta.version;
-    const title = `${meta.title} | FindPitches`, description = `${meta.title} for FindPitches and PitchList: version ${meta.version}.`;
-    const note = b.draft || b.todo.length ? `<p class="draftnote"><strong>Draft for review – not yet in force.</strong> This text is being prepared and has not been published or agreed.${b.todo.length ? ' Highlighted items still need completing.' : ''}</p>` : '';
-    const others = docs.filter(o => o !== d).map(o => `<a href="${o.meta.path}">${esc(o.meta.title)}</a>`).join('');
-    files[file] = `<!doctype html>
+const effectiveText = meta => (meta.effective ? `effective ${meta.effective}` : 'effective date set on publication');
+function page(d, body, version, docsHere, b) {
+  const { meta } = d, title = `${meta.title} | FindPitches`, description = `${meta.title} for FindPitches and PitchList: version ${version}.`;
+  const note = b.draft || b.todo.length ? `<p class="draftnote"><strong>Draft for review – not yet in force.</strong> This text is being prepared and has not been published or agreed.${b.todo.length ? ' Highlighted items still need completing.' : ''}</p>` : '';
+  const others = docsHere.filter(o => o !== d).map(o => `<a href="${o.meta.path}">${esc(o.meta.title)}</a>`).join('');
+  return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -104,13 +122,13 @@ export function render() {
 ${CSS}
 </style>
 </head>
-<body data-page="legal" data-legal-version="${esc(meta.version)}">
+<body data-page="legal" data-legal-version="${esc(version)}">
 <div id="fp-top"></div>
 <main id="main">
 <section class="ahero"><div class="wrap">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <span>${esc(meta.title)}</span></nav>
   <h1>${esc(meta.title)}</h1>
-  <p class="lead">FindPitches and PitchList · version ${esc(meta.version)}</p>
+  <p class="lead">FindPitches and PitchList · version ${esc(version)} · ${effectiveText(meta)}</p>
 </div></section>
 <div class="wrap"><article class="ldoc">
 ${note}${markdown(body)}
@@ -122,27 +140,68 @@ ${SCRIPTS}
 </body>
 </html>
 `;
+}
+
+// The pages for both site states. Off: privacy and terms only. On: all four, with the
+// direct-submissions text. A document whose text differs between states has a
+// separate file and version for each.
+export function render() {
+  const docs = DOCS.map(name => { const source = fs.readFileSync(new URL(`docs/legal/${name}.md`, ROOT), 'utf8'); return { name, source, ...parse(source) }; });
+  const files = {}, pages = { off: {}, on: {} }, versions = { off: {}, on: {} };
+  for (const state of ['off', 'on']) {
+    const direct = state === 'on', here = docs.filter(d => direct || !LIVE_ONLY.has(d.meta.id));
+    for (const d of here) {
+      const differs = resolve(d.body, { direct: true }) !== resolve(d.body, { direct: false });
+      const version = direct && differs ? d.meta.version_live : d.meta.version;
+      if (!version) throw new Error(`${d.name}: missing ${direct && differs ? 'version_live' : 'version'}`);
+      const file = `legal-${d.meta.id}${direct && differs ? '-live' : ''}.html`;
+      pages[state][d.meta.path] = file; versions[state][d.meta.id] = version;
+      files[file] ??= page(d, resolve(d.body, { direct }), version, here, blockers(d.source));
+    }
   }
   const versionsModule = `// Generated by operations/findpitches-v3/build-legal-pages.mjs from docs/legal/. Do not edit.
-// The organiser form records the submission terms and organiser privacy notice versions it showed.
+// The versions shown in each site state ("off": today's site; "on": direct submissions
+// live). Checkout records the terms and privacy versions; the organiser form records
+// the submission terms and organiser privacy notice versions.
 export const LEGAL_VERSIONS = Object.freeze(${JSON.stringify(versions)});
 export const LEGAL_PAGES = Object.freeze(${JSON.stringify(pages)});
 `;
   return { files, versionsModule, docs };
 }
 
+// PitchList's own copies of the shared privacy notice and terms (today's state), in
+// PitchList's page frame: the pitchlist.uk pages must stand on their own.
+export function renderPitchList(frame) {
+  const docs = DOCS.slice(0, 2).map(name => { const source = fs.readFileSync(new URL(`docs/legal/${name}.md`, ROOT), 'utf8'); return { name, source, ...parse(source) }; });
+  const out = {};
+  for (const d of docs) {
+    const b = blockers(d.source), note = b.draft || b.todo.length ? '<p class="draftnote"><strong>Draft for review – not yet in force.</strong></p>' : '';
+    const body = markdown(resolve(d.body, { direct: false })).replace(/href="\/(privacy|terms)\/"/g, (m, k) => `href="/${k}"`).replace(/href="\/(organiser-privacy|submission-terms|pricing)\/"/g, (m, k) => `href="https://findpitches.com/${k}/"`);
+    out[d.meta.id === 'privacy' ? 'privacy.html' : 'terms.html'] = frame({ title: d.meta.title, version: d.meta.version, effective: effectiveText(d.meta), content: note + body });
+  }
+  return out;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { files, versionsModule, docs } = render();
+  let blocked = 0;
+  for (const d of docs) {
+    const b = blockers(d.source); blocked += b.todo.length + b.discrepancies.length + b.tokens.length + (b.draft ? 1 : 0) + (b.effective ? 0 : 1);
+    console.log(`${d.meta.path}  v${d.meta.version}${d.meta.version_live ? ' / live v' + d.meta.version_live : ''}  ${b.draft ? 'DRAFT' : 'final'}  effective: ${b.effective ?? 'not set'}  to complete: ${b.todo.length}  discrepancies: ${b.discrepancies.length}  unknown tokens: ${b.tokens.length}`);
+    for (const t of new Set(b.todo)) console.log('   - to complete: ' + t);
+    for (const t of b.discrepancies) console.log('   - ' + t);
+    for (const t of b.tokens) console.log('   - unknown token {{' + t + '}}');
+  }
+  if (process.argv.includes('--release') && blocked) { console.log(`Refusing to build for release: ${blocked} items block publication.`); process.exit(1); }
   if (!process.argv.includes('--check')) {
     for (const [file, html] of Object.entries(files)) fs.writeFileSync(new URL('web/findpitches-v3-web/public/' + file, ROOT), html);
     fs.writeFileSync(new URL('platform/findpitches-v3/legal-versions.mjs', ROOT), versionsModule);
-  }
-  let blocked = 0;
-  for (const d of docs) {
-    const b = blockers(d.source); blocked += b.todo.length + b.discrepancies.length + (b.draft ? 1 : 0);
-    console.log(`${d.meta.path}  v${d.meta.version}  ${b.draft ? 'DRAFT' : 'final'}  to complete: ${b.todo.length}  discrepancies: ${b.discrepancies.length}`);
-    for (const t of new Set(b.todo)) console.log('   - to complete: ' + t);
-    for (const t of b.discrepancies) console.log('   - ' + t);
+    const i = process.argv.indexOf('--pitchlist');
+    if (i > 0) {
+      const dir = process.argv[i + 1], { pitchListFrame } = await import(pathToFileURL(dir + '/../operations/pitchlist-legal-frame.mjs').href);
+      for (const [file, html] of Object.entries(renderPitchList(pitchListFrame))) fs.writeFileSync(dir + '/' + file, html);
+      console.log('PitchList pages written to ' + dir);
+    }
   }
   console.log(blocked ? `Not publishable yet (${blocked} items).` : 'No blockers found in the documents.');
 }

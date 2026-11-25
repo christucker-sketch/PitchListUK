@@ -41,9 +41,33 @@
     $$('[data-start]').forEach(b=>b.onclick=async()=>{ const s=await requireSignIn(translateUI('Sign in or create a free account to continue.')); if(!s) return;
       if (st.entitled) return render();
       if (st.session.access?.checkout_allowed===false) return render();
+      const agreed=await agreeBeforeCheckout(plans.find(x=>x.id===b.dataset.start)); if(!agreed) return;
       b.disabled=true; b.textContent=translateUI('Opening secure checkout…');
-      try{ const r=await api.billing.startCheckout({plan_id:b.dataset.start,market:priceMarket,...(globalPro?{currency:priceCurrency}:{})}); track('checkout_started',{plan:b.dataset.start,market:priceMarket}); location.href=r.checkout_url; }catch(e){ b.disabled=false; b.textContent=startLabel(plans.find(p=>p.id===b.dataset.start)||{}); toast(e.message); } });
+      try{ const r=await api.billing.startCheckout({plan_id:b.dataset.start,market:priceMarket,...(globalPro?{currency:priceCurrency}:{}),accept_terms:true,start_now:true}); track('checkout_started',{plan:b.dataset.start,market:priceMarket}); location.href=r.checkout_url; }catch(e){ b.disabled=false; b.textContent=startLabel(plans.find(p=>p.id===b.dataset.start)||{}); toast(e.message); } });
   }
+  // Before checkout: the price, trial, renewal, cancelling, the 14-day right and the
+  // full refund, then two required tick boxes: the terms, and the request to start now
+  // (Consumer Contracts Regulations 2013, regs. 13 and 36). The server records both.
+  function agreeBeforeCheckout(p){ return new Promise(resolve=>{
+    const price=p?esc(FP.i18n.money(p)):'', trial=p&&trialOffered(p), due=new Date(Date.now()+((p&&p.trial_days)||0)*86400000).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+    let done=false; const finish=v=>{ if(!done){ done=true; resolve(v); } };
+    modal(uiHTML`<div class="dh"><h2>Before you subscribe</h2><button class="x" data-close aria-label="Close">×</button></div>
+      <ul class="muted" style="margin:0 0 12px;padding-left:1.1em;display:grid;gap:6px">
+        <li><b>FindPitches Pro: ${price} a month${p&&p.currency?' ('+esc(p.currency)+')':''}.</b></li>
+        ${trial?uiHTML`<li>Your ${esc(p.trial_days)}-day free trial starts today. Your first payment of ${price} is due on ${esc(due)} unless you cancel before then.</li>`:uiHTML`<li>Your first payment of ${price} is taken today.</li>`}
+        <li>It renews automatically every month until you cancel. Cancel any time in your account and keep Pro until the end of the period you have paid for.</li>
+        <li>If you are a consumer, you can cancel within 14 days and we will refund any payment in full.</li>
+      </ul>
+      <form id="agree" novalidate style="display:grid;gap:10px">
+        <label class="checks"><input type="checkbox" id="agTerms" required> I agree to the <a href="/terms/" target="_blank" rel="noopener">terms of use and subscription terms</a>.</label>
+        <label class="checks"><input type="checkbox" id="agStart" required> Please start my subscription now. I understand I can still cancel within 14 days for a full refund.</label>
+        <p class="muted" style="font-size:.88rem;margin:0">Our <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a> explains how we use your information. Payment is handled securely by Stripe.</p>
+        <p id="agErr" class="notice warn" role="alert" hidden>Please tick both boxes to continue.</p>
+        <button class="btn btn-turf" type="submit">Continue to secure checkout</button></form>`,{onOpen(m,close){
+      m.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>finish(false)));
+      m.querySelector('#agree').onsubmit=e=>{ e.preventDefault(); if(!m.querySelector('#agTerms').checked||!m.querySelector('#agStart').checked){ m.querySelector('#agErr').hidden=false; return; } finish(true); close(); };
+    }});
+  }); }
   document.addEventListener('fp:session',render);
   render();
 

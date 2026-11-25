@@ -1,7 +1,7 @@
 import {entityId} from './catalogue-scope.mjs';
 import {i18n,customerLanguage,customerReturnPath,localisedDocument} from './customer-localisation.mjs';
 import {hash} from './contract.mjs';
-import {stmt,cookie,cookies,sessionCookie,operator,csrfValue,requireCsrf,customerError,readBody,rateLimit,noteCustomerEvent,same} from './customer-security.mjs';
+import {stmt,cookie,cookies,sessionCookie,operator,csrfValue,requireCsrf,customerError,readBody,rateLimit, rateLimitSecret,noteCustomerEvent,same} from './customer-security.mjs';
 import {seoResponseData} from './customer-response.mjs';
 import {previewAllowed,grantPreview,signedCustomer,needCustomer,issueChallenge,consumeChallenge,requestLogin,logout,updateProfile} from './customer-auth.mjs';
 import * as previewBilling from './customer-billing.mjs';
@@ -14,7 +14,8 @@ import {budgetDay} from './serper-usage.mjs';
 import {verifyNativeMailSettings,mailCredentialIsProxyReference} from './customer-mail.mjs';
 import {seoPageBody,opportunityBody,opportunityMeta} from './customer-ssr.mjs';
 import {isDirectPath,directRoute,countPageView} from './direct-routes.mjs';
-import {LEGAL_PAGES} from './legal-versions.mjs';
+import {LEGAL_PAGES,LEGAL_VERSIONS} from './legal-versions.mjs';
+import {createInboxItem,recordAcceptance,coolingOff,coolingOffCancel,retentionTick,inboxNotifyTick,billingNoticeTick} from './customer-compliance.mjs';
 import {directTick,directEnabled} from './direct-core.mjs';
 import {indexNowKey,indexNowKeyFile,indexNowTick} from './indexnow.mjs';
 import {MARKETS} from '../../web/findpitches-v3-web/server/catalogue-registry.mjs';
@@ -92,16 +93,19 @@ async function api(request,env,now) {
   if(method==='POST'&&p==='/session/logout')return response({},200,[await logout(request,db,now)]);
   if(method==='PATCH'&&p==='/session/profile')return response(await session(db,env,await updateProfile(db,needCustomer(customer),body),now));
   if(method==='GET'&&p==='/billing/plans'){marketOf(q.market??'GB');return response({plans:plans(q.market??'GB',env,q.currency)});}
-  if(method==='POST'&&p==='/billing/checkout')return response(await checkout(db,env,needCustomer(customer),body,{now,origin:url.origin}));
+  if(method==='POST'&&p==='/billing/checkout'){const {accept_terms,start_now,...rest}=body??{};await recordAcceptance(db,needCustomer(customer),{accept_terms,start_now,currency:rest.currency},now,LEGAL_VERSIONS[directEnabled(env)?'on':'off']);return response(await checkout(db,env,customer,rest,{now,origin:url.origin}));}
   if(method==='POST'&&p==='/billing/confirm'){await confirmCheckout(db,env,needCustomer(customer),body,{now});return response(await session(db,env,customer,now));}
   if(method==='POST'&&p==='/billing/portal')return response(await portal(db,env,needCustomer(customer),{origin:url.origin,locale:customerLanguage(body.locale)}));
-  if(['/billing/summary','/billing/change','/billing/payment','/billing/payment/confirm'].includes(p)){
+  if(['/billing/summary','/billing/change','/billing/payment','/billing/payment/confirm','/billing/cooling-off'].includes(p)){
     needCustomer(customer);if(!production(env))throw customerError('service_unavailable',503);
     const options={now,origin:url.origin};
-    if(method==='GET'&&p==='/billing/summary')return response({billing:await nativeBillingSummary(db,env,customer,options)});
+    if(method==='GET'&&p==='/billing/summary')return response({billing:await nativeBillingSummary(db,env,customer,options),cooling_off:await coolingOff(db,customer,now)});
+    if(method==='GET'&&p==='/billing/cooling-off')return response({cooling_off:await coolingOff(db,customer,now)});
     if(method==='POST'){
-      await rateLimit(db,'billing-management/'+customer.id,{limit:20,now});
+      await rateLimit(db,'billing-management/'+customer.id,{limit:20,now, secret: rateLimitSecret(env)});
       if(p==='/billing/change')return response({billing:await nativeBillingChange(db,env,customer,body,options)});
+      // The 14-day right to cancel: one request stops renewal (existing cancellation) and records the refund for the administrator.
+      if(p==='/billing/cooling-off')return response(await coolingOffCancel(env,customer,body,{now,cancel:()=>nativeBillingChange(db,env,customer,{action:'cancel',revision:body.revision},options)}));
       if(p==='/billing/payment')return response(await nativePaymentStart(db,env,customer,body,options));
       if(p==='/billing/payment/confirm')return response({billing:await nativePaymentConfirm(db,env,customer,body,options)});
     }
@@ -115,8 +119,8 @@ async function api(request,env,now) {
   if(method==='GET'&&p==='/regions'&&q.registry_only==='true'){marketOf(q.market);return response({regions:allRegions(q.market).map(r=>({...r,opportunity_count:null})),inventory_available:false});}
   if(production(env)&&env.V3_PUBLIC_ENABLED!=='true')throw customerError('service_unavailable',503);
   if(method==='POST'&&/^\/inbox\/(organiser_submission|partnership_enquiry|listing_report|waitlist)$/.test(p)) {
-    await rateLimit(db,'inbox/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:10,now});const id='FP-'+crypto.randomUUID();
-    await stmt(db,'INSERT INTO customer_inbox VALUES (?,?,?,?)',id,p.split('/').at(-1),JSON.stringify(body),now).run();return response({reference:id},201);
+    await rateLimit(db,'inbox/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:10,now, secret: rateLimitSecret(env)});
+    return response(await createInboxItem(env,request,p.split('/').at(-1),body,now),201);
   }
   // Scope only routes whose complete result is confined to that market/ID set.
   // Global home/counts/SEO/saved/alerts/scheduled reads remain complete.
@@ -174,7 +178,7 @@ async function html(request,env,now) {
   if(lr.explicit&&(url.pathname==='/lang/'+lang||lang==='en'))return text('',301,{Location:i18n.pathFor(path,lang)+url.search});
   if(path==='/favicon.ico')return text(null,204);
   // IndexNow ownership key file (public by design), production only.
-  const indexNowFile=production(env)?indexNowKeyFile(env,path):null;
+  const indexNowFile=production(env)&&env.V3_DIRECT_SUBMISSIONS==='live'?indexNowKeyFile(env,path):null;
   if(indexNowFile)return text(indexNowFile,200,{'Content-Type':'text/plain; charset=utf-8'});
   if(path==='/robots.txt')return text(production(env)&&env.V3_PUBLIC_ENABLED==='true'?ROBOTS_ALLOW+'Disallow: /api/\nDisallow: /ops/\nDisallow: /preview/\nDisallow: /account.html\nDisallow: /billing.html\nDisallow: /saved.html\nDisallow: /alerts.html\nSitemap: https://findpitches.com/sitemap.xml\n':'User-agent: *\nDisallow: /\n',200,{'Content-Type':'text/plain'});
   if(path.startsWith('/assets/')){const asset=await env.ASSETS.fetch(request);return new Response(asset.body,{status:asset.status,headers:{...Object.fromEntries(asset.headers),...headers}});}
@@ -183,21 +187,26 @@ async function html(request,env,now) {
   if(path==='/crawler/')return text('',301,{Location:i18n.pathFor('/crawler',lang)+url.search});
   if(production(env)&&path==='/seo.html'&&url.searchParams.has('path')){const target=url.searchParams.get('path');if(/^\/[a-z]{2}\/(?:[a-z0-9-]+\/){0,2}$/.test(target))return text('',301,{Location:i18n.pathFor(target,lang)});}
   // The organisers page became the free advertising hub (approved by Chris, 25 November 2026).
-  if(path==='/organisers.html'||path==='/organisers/')return text('',301,{Location:i18n.pathFor('/advertise-a-pitch/',lang)+url.search});
+  // Direct submissions switch (V3_DIRECT_SUBMISSIONS): until Phase 2 is live the site keeps its original organisers page
+  // and none of the supply pages, the form, the organiser documents or the CTAs (hidden by data-supply="off").
+  const supply=directEnabled(env),supplyPages=supply?{...SUPPLY_PAGES,[SUBMIT_PAGE]:'advertise-submit.html'}:{'/organisers.html':'organisers.html','/organisers/':'organisers.html'},legalPages=LEGAL_PAGES[supply?'on':'off'];
+  if(!supply&&(Object.hasOwn(SUPPLY_PAGES,path)||path===SUBMIT_PAGE||Object.hasOwn(LEGAL_PAGES.on,path)&&!Object.hasOwn(legalPages,path)))return text('Page not found',404);
+  if(supply&&(path==='/organisers.html'||path==='/organisers/'))return text('',301,{Location:i18n.pathFor('/advertise-a-pitch/',lang)+url.search});
   const recovery=['/account.html','/billing.html','/pricing.html','/pricing/','/saved.html','/alerts.html'].includes(path);
   // These documents contain no inventory facts. Their browser API requests
   // still read fresh proof; SEO/detail pages and sitemaps remain proof-bound.
-  const shellDocument=['/','/index.html','/finder.html','/crawler',SUBMIT_PAGE].includes(path)||Object.hasOwn(SUPPLY_PAGES,path)||Object.hasOwn(LEGAL_PAGES,path)||/^\/(?:uk|us|ca|au|ie|nz|sg|hk|fr)\/find-pitches\/$/.test(path);
+  const shellDocument=['/','/index.html','/finder.html','/crawler'].includes(path)||Object.hasOwn(supplyPages,path)||Object.hasOwn(legalPages,path)||/^\/(?:uk|us|ca|au|ie|nz|sg|hk|fr)\/find-pitches\/$/.test(path);
   // Detail HTML metadata needs only this entity. The browser's detail API
   // still reads its country for related listings. The URL country is no proof.
   // Country/category SEO and sitemaps still require complete global counts.
   const listingId=path==='/opportunity.html'?url.searchParams.get('id'):path.match(/^\/[^/]+\/opportunity\/(ent_[a-f0-9]{32})\/$/)?.[1];
   const snapshot=recovery||shellDocument?null:await readCatalogue(env,now,entityId(listingId)?{ids:[listingId]}:{}),rows=snapshot?.rows??[],ms=markets(rows),rs=Object.fromEntries(ms.map(m=>[m.code,regions(m.code,rows)]));
-  if(sitemap){const live=ms.filter(m=>m.launch_status==='live'),entries=[{path:'/'},...Object.keys(SUPPLY_PAGES).map(path=>({path})),...live.flatMap(m=>seo.pages(m,inventory(rows,m.code,seoConfig.intentsFor(m.code),now),rs[m.code]).filter(p=>p.indexable))];entries.push(...rows.filter(row=>live.some(m=>m.code===row.market)).map(row=>({path:row.canonical_path,lastmod:/^\d{4}-\d{2}-\d{2}/.test(row.checked?.last_checked??'')?row.checked.last_checked.slice(0,10):undefined})));if(env.V3_LOCALISATION_ENABLED!=='false'&&env.V3_LOCALISATION_INDEXABLE==='true')entries.push(...entries.flatMap(entry=>['de','fr'].map(lang=>({...entry,path:i18n.pathFor(entry.path,lang)}))));return text(seo.sitemapXml(entries,budgetDay(now)),200,{'Content-Type':'application/xml'});}
+  if(sitemap){const live=ms.filter(m=>m.launch_status==='live'),entries=[{path:'/'},...(supply?Object.keys(SUPPLY_PAGES):['/organisers.html']).map(path=>({path})),...live.flatMap(m=>seo.pages(m,inventory(rows,m.code,seoConfig.intentsFor(m.code),now),rs[m.code]).filter(p=>p.indexable))];entries.push(...rows.filter(row=>live.some(m=>m.code===row.market)).map(row=>({path:row.canonical_path,lastmod:/^\d{4}-\d{2}-\d{2}/.test(row.checked?.last_checked??'')?row.checked.last_checked.slice(0,10):undefined})));if(env.V3_LOCALISATION_ENABLED!=='false'&&env.V3_LOCALISATION_INDEXABLE==='true')entries.push(...entries.flatMap(entry=>['de','fr'].map(lang=>({...entry,path:i18n.pathFor(entry.path,lang)}))));return text(seo.sitemapXml(entries,budgetDay(now)),200,{'Content-Type':'application/xml'});}
   let d,template,routeQuery='';
-  const staticPages={'/':'index.html','/index.html':'index.html','/finder.html':'finder.html','/opportunity.html':'opportunity.html','/seo.html':'seo.html','/pricing.html':'pricing.html','/pricing/':'pricing.html','/account.html':'account.html','/billing.html':'billing.html','/saved.html':'saved.html','/alerts.html':'alerts.html','/crawler':'crawler.html',...SUPPLY_PAGES,...LEGAL_PAGES,[SUBMIT_PAGE]:'advertise-submit.html'};
+  const staticPages={'/':'index.html','/index.html':'index.html','/finder.html':'finder.html','/opportunity.html':'opportunity.html','/seo.html':'seo.html','/pricing.html':'pricing.html','/pricing/':'pricing.html','/account.html':'account.html','/billing.html':'billing.html','/saved.html':'saved.html','/alerts.html':'alerts.html','/crawler':'crawler.html',...supplyPages,...legalPages};
   if(staticPages[path])template=staticPages[path];else {d=seo.resolve(path,{markets:ms,regions:rs});if(d.kind==='redirect')return text('',301,{Location:i18n.pathFor(d.to,lang)});if(d.kind==='not_found')return text('Page not found',404);if(d.kind==='app'){const u=new URL(d.to,url);template=u.pathname.split('/').at(-1);routeQuery=u.searchParams.toString();}else{template='seo.html';routeQuery=new URLSearchParams({path:d.path}).toString();}}
-  const asset=await env.ASSETS.fetch(new URL('/'+template,url).href);if(!asset.ok)return text('Page unavailable',503);let markup=localisedDocument(await asset.text(),lang),meta='',body=null,title=null,robots=production(env)&&['index.html','crawler.html',...Object.values(SUPPLY_PAGES),...Object.values(LEGAL_PAGES)].includes(template)?'index,follow':'noindex,follow';
+  const asset=await env.ASSETS.fetch(new URL('/'+template,url).href);if(!asset.ok)return text('Page unavailable',503);let markup=localisedDocument(await asset.text(),lang),meta='',body=null,title=null,robots=production(env)&&['index.html','crawler.html',...(supply?Object.values(SUPPLY_PAGES):['organisers.html']),...Object.values(legalPages)].includes(template)?'index,follow':'noindex,follow';
+  if(!supply)markup=markup.replace(/<html(\s[^>]*)?>/,(m,a='')=>'<html'+a+' data-supply="off">');
   if(d&&d.kind==='page') {
     const inv=inventory(rows,d.market,seoConfig.intentsFor(d.market),now),s=search(rows,{...seo.filters(d),page_size:12},null,now),m=ms.find(m=>m.code===d.market),originalMeta=seo.meta(d,{market:m,markets:ms,regions:rs[d.market],inventory:inv,inventories:{[d.market]:inv},search:s,visible:s.results,regionPath:ancestors(d.market,d.region?.id),today:budgetDay(now)}),M=i18n.meta(originalMeta,d,m,lang,env.V3_LOCALISATION_INDEXABLE==='true');
     title=M.title;robots=M.robots;meta=`<meta name="description" content="${esc(M.description)}"><link rel="canonical" href="${esc(M.canonical)}">`+(M.indexable?og(M.title,M.description,M.canonical):'')+M.hreflang.map(h=>`<link rel="alternate" hreflang="${esc(h.lang)}" href="${esc(h.href)}">`).join('')+M.jsonld.map(j=>`<script type="application/ld+json">${jsonld(j)}</script>`).join('');
@@ -231,7 +240,7 @@ async function html(request,env,now) {
   if(lang!=='en'&&env.V3_LOCALISATION_INDEXABLE!=='true')robots='noindex,follow';
   if(!production(env))robots='noindex,nofollow';
   markup=markup.replace(/<meta\s+name="robots"[^>]*>/gi,'').replace('<head>',`<head><base href="${lr.prefix}/"><meta name="fp-language" content="${lang}"><meta name="fp-localisation-enabled" content="${env.V3_LOCALISATION_ENABLED!=='false'}"><meta name="fp-localisation-indexable" content="${env.V3_LOCALISATION_INDEXABLE==='true'}"><meta name="fp-environment" content="${env.V3_CUSTOMER_MODE}"><meta name="fp-route-query" content="${esc(routeQuery)}">`+meta+`<meta name="robots" content="${robots}">`);
-  if(Object.hasOwn(SUPPLY_PAGES,path)||path===SUBMIT_PAGE)await countPageView(env,request,path,now);
+  if(supply&&(Object.hasOwn(SUPPLY_PAGES,path)||path===SUBMIT_PAGE))await countPageView(env,request,path,now);
   return text(markup,200,{'Content-Type':'text/html; charset=utf-8','X-Robots-Tag':robots,'Content-Language':lang,...(template==='advertise-submit.html'?{'Content-Security-Policy':CSP_TURNSTILE}:{})});
 }
 
@@ -262,11 +271,11 @@ export default {
         if(u.origin==='https://www.findpitches.com'&&['GET','HEAD'].includes(request.method))return text('',301,{Location:'https://findpitches.com'+u.pathname+u.search});
         if(u.origin!==env.V3_PUBLIC_ORIGIN||u.origin!=='https://findpitches.com')throw customerError('forbidden',403);
         if(env.V3_PUBLIC_ENABLED!=='true'&&!(env.V3_ACCOUNT_RECOVERY_ENABLED==='true'&&recoveryPath(i18n.route(p).path)))throw customerError('service_unavailable',503);
-        if(!p.startsWith('/assets/'))await rateLimit(db,'public/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:120,seconds:60,now});
-        if(p==='/api/v3/billing/checkout')await rateLimit(db,'checkout/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:10,now});
+        if(!p.startsWith('/assets/'))await rateLimit(db,'public/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:120,seconds:60,now, secret: rateLimitSecret(env)});
+        if(p==='/api/v3/billing/checkout')await rateLimit(db,'checkout/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:10,now, secret: rateLimitSecret(env)});
       }
       if(p==='/api/v3/session/verify'&&request.method==='GET'){
-        await rateLimit(db,'verify/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:30,seconds:60,now});
+        await rateLimit(db,'verify/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:30,seconds:60,now, secret: rateLimitSecret(env)});
         return await api(request,env,now);
       }
       if(p.startsWith('/preview/')) {
@@ -297,13 +306,16 @@ export default {
     }catch(e){try{await recordLiveStripeFailure(db,e,now);await noteCustomerEvent(db,'request',e.code??'internal_error',now);}catch{}return error(e);}
   },
   async scheduled(_event,env,ctx) {
+    // Compliance jobs (customer-compliance.mjs): stored work, so a missed run is caught up by the next.
+    if(env.V3_CUSTOMER_DB&&(production(env)||env.V3_CUSTOMER_MODE==='restricted_shadow_preview')){const t=new Date().toISOString();
+      ctx.waitUntil((async()=>{if(new Date(t).getUTCMinutes()<5)await retentionTick(env,t);await inboxNotifyTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inbox_notify','failed'));await billingNoticeTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'billing_notice','failed'));})());}
     // Direct submissions: deliveries, verification on the site, the availability lifecycle and retention.
     // Everything it does is stored, so a failed or skipped run is caught up by the next one.
     if(directEnabled(env)&&env.V3_CUSTOMER_DB)ctx.waitUntil(directTick(env,new Date().toISOString()).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'direct_tick','failed')));
     if(env.V3_CUSTOMER_MODE==='restricted_shadow_preview'||production(env)&&env.V3_PUBLIC_ENABLED==='true')ctx.waitUntil(readCatalogue(env,new Date().toISOString()).then(async s=>{
       await recordInventoryChanges(env.V3_CUSTOMER_DB,s.rows,new Date().toISOString());
       // IndexNow (production with INDEXNOW_KEY only): announce newly appeared pages. Its failure never affects the inventory log.
-      if(production(env)&&indexNowKey(env)){const live=MARKETS.filter(m=>m.launch_status==='live').map(m=>m.code);
+      if(production(env)&&indexNowKey(env)&&env.V3_DIRECT_SUBMISSIONS==='live'){const live=MARKETS.filter(m=>m.launch_status==='live').map(m=>m.code);
         await indexNowTick(env,{rows:s.rows,liveMarkets:live,staticPaths:['/',...live.map(c=>routes.marketPath(c)),...Object.keys(SUPPLY_PAGES)]}).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'indexnow','failed'));}
     }).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inventory_sync','failed')));}
 };

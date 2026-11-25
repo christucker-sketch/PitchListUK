@@ -141,7 +141,10 @@
     },
     billing: {
       async plans({ market, currency } = {}) { return (await call('GET', '/billing/plans' + qs({ market: market || 'GB',currency }))).plans; },
-      async startCheckout({ plan_id, market, currency }) { const r = await send('POST', '/billing/checkout', { plan_id, market, locale: FP.i18n.current,...(currency?{currency}:{}) }); return { checkout_url: r.checkout_url }; },
+      async startCheckout({ plan_id, market, currency, accept_terms, start_now }) { const r = await send('POST', '/billing/checkout', { plan_id, market, locale: FP.i18n.current,...(currency?{currency}:{}), accept_terms: accept_terms === true, start_now: start_now === true }); return { checkout_url: r.checkout_url }; },
+      // The 14-day right to cancel (consumers): its status, and the one request that uses it.
+      async coolingOff() { return (await call('GET', '/billing/cooling-off')).cooling_off; },
+      async coolingOffCancel(revision) { return await send('POST', '/billing/cooling-off', { revision }); },
       async confirmCheckout({ session_id }) { return send('POST', '/billing/confirm', { session_id }); },
       async portal() { return (await send('POST', '/billing/portal', {locale:FP.i18n.current})).url; },
       async summary() { return (await call('GET', '/billing/summary')).billing; },

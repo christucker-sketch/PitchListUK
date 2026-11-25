@@ -40,14 +40,14 @@ async function baseSnapshot() {
 const variant = (snap, edit) => { const s = structuredClone(snap); s.built_at = new Date().toISOString(); s.items = edit(s.items); s.count = s.items.length; return s; };
 const byTitle = (items, title) => items.find(i => i.title === title);
 
-function site(t, { mode = 'production_public', key = KEY } = {}) {
+function site(t, { mode = 'production_public', key = KEY, direct = true } = {}) {
   const db = openLocalD1(':memory:', { migrationsDirectory: new URL('../../operations/findpitches-v3/' + (mode === 'production_public' ? 'customer-production-migrations' : 'customer-migrations') + '/', import.meta.url) });
   t.after(() => db.close());
   let snapshot = null;
   const env = { V3_CUSTOMER_DB: db, V3_CUSTOMER_MODE: mode, V3_STRIPE_MODE: 'live', V3_CHECKOUT_ENABLED: 'live', V3_PUBLIC_ENABLED: 'true', V3_PUBLIC_ORIGIN: 'https://findpitches.com',
     V3_SESSION_SECRET: 'fixture'.repeat(10), V3_READY_API: { fetch: async () => new Response('', { status: 500 }) }, CATALOGUE_SOURCE: 'snapshot', CATALOGUE_MAX_AGE_HOURS: '100000',
     CATALOGUE_KV: { get: async () => snapshot }, ASSETS: { fetch: async u => { try { return new Response(fs.readFileSync(new URL('../../web/findpitches-v3-web/public/' + new URL(u).pathname.slice(1), import.meta.url))); } catch { return new Response('', { status: 404 }); } } },
-    ...(key ? { INDEXNOW_KEY: key } : {}) };
+    ...(key ? { INDEXNOW_KEY: key } : {}), ...(direct ? { V3_DIRECT_SUBMISSIONS: 'live' } : {}) };
   const run = async () => { const jobs = []; await worker.scheduled({}, env, { waitUntil: p => jobs.push(p) }); await Promise.all(jobs); };
   // The site caches the snapshot per KV binding for a minute: a new binding object reads the new snapshot.
   const use = s => { snapshot = s; env.CATALOGUE_KV = { get: async () => snapshot }; };
@@ -157,4 +157,13 @@ test('never outside production (staging), and never without a key', async t => {
   const nokey = site(t, { key: null }); nokey.use(await baseSnapshot()); await nokey.run();
   assert.equal(posts.length, 0);
   assert.equal((await worker.fetch(new Request('https://findpitches.com/' + KEY + '.txt'), staging.env)).status === 200, false);
+});
+
+test('IndexNow is part of the direct submissions release: with the switch off nothing is announced and no key file is served', async t => {
+  posts.length = 0; reply = 200;
+  const off = site(t, { direct: false }); off.use(await baseSnapshot()); await off.run();
+  off.use(variant(await baseSnapshot(), items => items.slice(1))); await off.run();
+  assert.equal(posts.length, 0);
+  assert.equal((await worker.fetch(new Request('https://findpitches.com/' + KEY + '.txt'), off.env)).status, 404);
+  assert.equal(off.db.sqlite.prepare('SELECT COUNT(*) AS n FROM indexnow_state').get().n, 0, 'no state either');
 });

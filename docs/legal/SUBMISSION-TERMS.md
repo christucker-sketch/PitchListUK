@@ -2,19 +2,18 @@
 id: submission-terms
 path: /submission-terms/
 title: Terms for advertising an opportunity
-version: 1.0-draft.1
+version: 1.0-draft.2
 status: draft for review – not published
+effective:
 ---
 # Terms for advertising an opportunity
 
-**Version 1.0 (draft 1). Effective date: set on publication.**
-
 These terms apply when you send us a trading opportunity to list on FindPitches: a pitch, stall, vendor space or anything similar (your "listing"). When you submit, you accept them as the organiser, or on behalf of the organisation you represent. The [organiser privacy notice](/organiser-privacy/) explains how we use your personal information.
 
-FindPitches is a trading name of [[TO COMPLETE: your full legal name]], a sole trader based in England ("we", "us").
+FindPitches is a trading name of {{legal_name}}, a sole trader based in England ("we", "us").
 
-- **Address:** [[TO COMPLETE: geographic business address]]
-- **Email:** listings@findpitches.com
+- **Address:** {{address}}
+- **Email:** {{email.listings}}
 
 ## 1. Free to advertise
 
@@ -87,7 +86,7 @@ Normal application fees, pitch rent, deposits and other genuine charges are fine
   - **No reply 14 days after the reminder:** we take the listing off the site (paused).
   - **Still no reply:** a paused listing can be brought back from the link in our email for 30 days. After that it is closed.
 - **Dated listings:** they close automatically after their last trading date.
-- **Changes at any time:** you can confirm, mark the opportunity as filled, or withdraw it using the link in our emails, or by emailing listings@findpitches.com. Please tell us promptly when it is filled or no longer available.
+- **Changes at any time:** you can confirm, mark the opportunity as filled, or withdraw it using the link in our emails, or by emailing {{email.listings}}. Please tell us promptly when it is filled or no longer available.
 
 ## 9. Your dealings with traders
 
@@ -102,8 +101,9 @@ Normal application fees, pitch rent, deposits and other genuine charges are fine
   - a listing you think is fraudulent;
   - a decision we made about your listing that you disagree with;
   - any complaint about us.
-- **How:** email listings@findpitches.com, or use "Report a problem" on the listing.
-- **What we do:** we look at every report and complaint and reply. Where needed, we correct, suspend or remove a listing. We act quickly on anything that may be fraudulent or unlawful.
+- **How:** email {{email.listings}}, or use "Report a problem" on the listing.
+- **What we do:** we look at every report and complaint, acknowledge complaints within 5 working days, and aim to resolve them within 14 days. Where needed, we correct, suspend or remove a listing. We act quickly on anything that may be fraudulent or unlawful.
+- **Complaints about us** that are not about a listing can also go to {{email.hello}}.
 - **Disputes with a trader:** these are for you and the trader to resolve. We may suspend a listing while we look into a serious concern.
 
 ## 11. Our responsibility

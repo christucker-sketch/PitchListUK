@@ -2,6 +2,7 @@
 // durable delivery to the catalogue, the availability lifecycle, rollback
 // reconciliation, retention, measurement, the supply-side pages and the
 // guarantee that private and subscriber-only details never reach the public.
+import * as compliance from '../../platform/findpitches-v3/customer-compliance.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -285,6 +286,8 @@ test('the availability lifecycle: confirmation, reminder, pause off the site, re
   // Withdrawn from the catalogue and the site.
   await core.processDeliveries(s.env, at(84, 11)); await rebuild(s.catEnv, at(84, 11)); await core.verifyDeliveries(s.env, at(84, 12));
   assert.equal(s.catDb.sqlite.prepare("SELECT status_reason FROM listings WHERE origin='direct'").get().status_reason, 'direct_unconfirmed');
+  const catRow = () => JSON.stringify(s.catDb.sqlite.prepare("SELECT * FROM listings WHERE origin='direct'").get());
+  for (const v of ENQUIRY) assert.ok(!catRow().includes(v), 'a paused listing leaves no enquiry contact in the catalogue (D5)');
   assert.equal(subRow(s, sub.id).delivery_state, 'live');
   // The organiser brings it back from the link in the pause email.
   const manage = tokenFrom(s, 'paused');
@@ -295,12 +298,15 @@ test('the availability lifecycle: confirmation, reminder, pause off the site, re
   await core.processDeliveries(s.env, at(90, 11)); await rebuild(s.catEnv, at(90, 11)); await core.verifyDeliveries(s.env, at(90, 12));
   assert.equal(subRow(s, sub.id).status, 'published');
   assert.equal(s.catDb.sqlite.prepare("SELECT status FROM listings WHERE origin='direct'").get().status, 'published');
+  assert.ok(catRow().includes(ENQUIRY[0]), 'reactivation restores the enquiry contact for subscribers');
   // Filled: withdrawn, the administrator is told.
   await core.organiserAction(s.env, manage, 'filled', at(95));
   assert.equal(subRow(s, sub.id).status, 'filled');
   assert.ok(outbox(s, 'admin_filled'));
   await core.processDeliveries(s.env, at(95, 11));
   assert.equal(s.catDb.sqlite.prepare("SELECT status_reason FROM listings WHERE origin='direct'").get().status_reason, 'direct_filled');
+  for (const v of ENQUIRY) assert.ok(!catRow().includes(v), 'a filled listing leaves no enquiry contact in the catalogue (D5)');
+  assert.equal(s.catDb.sqlite.prepare("SELECT COUNT(*) AS n FROM listings WHERE origin='direct'").get().n, 1, 'same listing id throughout');
   // A year after closing, the submission keeps no contact details anywhere, including its stored delivery copy.
   await core.runLifecycle(s.env, at(95 + 366));
   const kept = JSON.stringify(subRow(s, sub.id));
@@ -428,4 +434,40 @@ test('in production an allowlisted free account reaches the administration pages
   // The network stub throws on anything but Turnstile and SMTP2GO, so no Stripe request was made.
   const session = await (await s.call('/api/v3/session')).json();
   assert.equal(session.signed_in, true); assert.equal(session.access.tier, 'free');
+});
+
+test('listing reports and complaints: stored durably, urgent ones flagged, repeats ignored, the administrator told and able to resolve them, with the switch on or off (D15)', async t => {
+  for (const direct of ['staging', 'off']) {
+    const s = stack(t, { extra: { V3_DIRECT_SUBMISSIONS: direct } }); await preview(s);
+    const listing = 'ent_' + 'a'.repeat(32), report = { opportunity_id: listing, reason: 'fraud', note: 'Asked for a deposit to a personal account', reply_email: 'Trader@Example.org', extra_field: 'dropped' };
+    const r1 = await s.call('/api/v3/inbox/listing_report', { method: 'POST', json: report });
+    assert.equal(r1.status, 201); const ref = (await r1.json()).reference;
+    const r2 = await s.call('/api/v3/inbox/listing_report', { method: 'POST', json: report });
+    assert.equal((await r2.json()).reference, ref, 'the same report again is not a new case');
+    const row = s.db.sqlite.prepare('SELECT * FROM customer_inbox WHERE id=?').get(ref);
+    assert.equal(row.priority, 'urgent'); assert.equal(row.subject_id, listing); assert.equal(row.status, 'open');
+    assert.deepEqual(JSON.parse(row.payload_json), { reason: 'fraud', note: report.note, reply_email: 'trader@example.org' }, 'only the form fields are kept');
+    assert.ok(row.reporter_hash && !row.reporter_hash.includes('.'), 'a code, not an address');
+    // The administrator is told by a digest to listings@ (held in the outbox outside production).
+    await compliance.inboxNotifyTick(s.env, new Date().toISOString());
+    assert.equal(outbox(s, 'admin_inbox').recipient, 'listings@findpitches.com');
+    assert.ok(s.db.sqlite.prepare('SELECT notified_at FROM customer_inbox WHERE id=?').get(ref).notified_at);
+    // Only an allowlisted administrator sees it.
+    assert.ok(!(await (await s.call('/ops/inbox')).text()).includes(ref));
+    await s.signIn(ADMIN);
+    const list = await (await s.call('/ops/inbox')).text();
+    assert.ok(list.includes(ref) && list.includes('URGENT'));
+    assert.ok((await (await s.call('/ops/inbox/' + ref)).text()).includes('discovered listing'), 'shows how to take a discovered listing down at once');
+    assert.equal((await adminPost(s, '/ops/inbox/' + ref, { action: 'resolve', note: '' })).status, 400, 'resolving needs a note');
+    assert.equal((await adminPost(s, '/ops/inbox/' + ref, { action: 'investigate', note: 'Asked the organiser' })).status, 303);
+    assert.equal((await adminPost(s, '/ops/inbox/' + ref, { action: 'resolve', note: 'Listing withdrawn' })).status, 303);
+    assert.equal(s.db.sqlite.prepare('SELECT status FROM customer_inbox WHERE id=?').get(ref).status, 'resolved');
+    assert.deepEqual(s.db.sqlite.prepare('SELECT actor,action FROM direct_events WHERE submission_id=? ORDER BY id').all(ref).map(e => e.actor.split(':')[0] + ' ' + e.action), ['public received', 'admin investigate', 'admin resolve']);
+    // A complaint received by email is recorded the same way.
+    const rec = await adminPost(s, '/ops/inbox', { action: 'record', kind: 'complaint', summary: 'Organiser disputes a rejection', contact: 'org@example.org' });
+    assert.equal(rec.status, 303); assert.equal(s.db.sqlite.prepare("SELECT COUNT(*) AS n FROM customer_inbox WHERE kind='complaint'").get().n, 1);
+    if (direct === 'off') assert.equal((await s.call('/api/v3/direct/form')).status, 404, 'organiser routes stay off');
+  }
+  const opp = fs.readFileSync(new URL('../../web/findpitches-v3-web/public/assets/js/pages/opportunity.js', import.meta.url), 'utf8');
+  assert.ok(opp.includes('value="fraud"') && opp.includes('value="unlawful"') && opp.includes('id="rpE"'));
 });

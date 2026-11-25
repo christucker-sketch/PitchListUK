@@ -29,3 +29,7 @@ Intermittent: "a day of three-hourly re-deliveries … writes nothing but one fr
 ## Also noted
 
 A fresh Windows checkout (`core.autocrlf=true`) gives CRLF copies of assets such as `crawler.html`. `customer-crawler-page.test.mjs` then fails, and the files' bytes differ from what production serves. Deploy only from an LF `git -c core.autocrlf=false archive` export, and run that test against an LF copy.
+
+## Intermittent (seen 25 November 2026)
+
+- `producer-runner.test.mjs` › "continuous delivery picks up changed exports, retries fresh acknowledgments, and never redelivers a completed unchanged file" failed once in a full parallel run (`expected 1, actual 0`). It then passed 3 times out of 3 on its own and in other full runs. It is timing-sensitive under load and does not involve the customer site or compliance code. Not fixed: unrelated to this work.

@@ -186,7 +186,9 @@ export function normalise(candidate) {
   // A directly submitted opportunity may have no web page at all: traders then
   // enquire through the organiser's contact details (a subscriber-only field).
   const direct = clean(candidate.origin) === DIRECT_ORIGIN, details = cleanDetails(candidate.details);
-  if (!source_url && !application_url && !(direct && directContact(details))) return { rejected: 'missing_route' };
+  // A closed one (filled, withdrawn, paused) needs no route: it is not shown, and its
+  // enquiry contact is removed when it closes (data protection: D5, 25 November 2026).
+  if (!source_url && !application_url && !(direct && (directContact(details) || directAvailability(details) !== 'available'))) return { rejected: 'missing_route' };
   const origin_revision = Number.isSafeInteger(candidate.origin_revision) && candidate.origin_revision > 0 ? candidate.origin_revision : null;
   if (direct && (!clean(candidate.origin_ref) || !origin_revision)) return { rejected: 'missing_submission_reference' };
   // A discussion thread or video is where an opportunity was mentioned, not a route to apply.
@@ -251,8 +253,8 @@ export function decide(listing, now) {
   const direct = listing.origin === DIRECT_ORIGIN, details = direct ? detailsOf(listing) : null;
   if (listing.review === 'rejected') return no('operator_rejected');
   if (!listing.title) return no('missing_title');
-  if (!publicUrl(listing.application_url) && !publicUrl(listing.source_url) && !(direct && directContact(details))) return no('missing_route');
   if (direct && directAvailability(details) !== 'available') return no('direct_' + (directAvailability(details) ?? 'unknown'));
+  if (!publicUrl(listing.application_url) && !publicUrl(listing.source_url) && !(direct && directContact(details))) return no('missing_route');
   const end = listing.event_end ?? listing.event_start;
   if (listing.kind === 'dated' && end && end < today) return no('event_ended');
   if (listing.application_deadline && listing.application_deadline < today && listing.application_state !== 'ROLLING') return no('deadline_passed');

@@ -42,7 +42,7 @@ test('brand and Finder shells do not read inventory; homepage data still fails c
  const db=setup(t),e=env(db);let reads=0,failed=false;
  e.V3_READY_API.fetch=async()=>{reads++;if(failed)throw Error('source_unavailable');return Response.json({schema:'findpitches-v3-customer-proof-snapshot-v1',as_of:now(),publication_enabled:false,production_cutover_enabled:false,items:[proof('GB'),{...proof('US'),id:'ent_'+'2'.repeat(32),proof_expires_at:'2020-01-01T00:00:00Z'}]});};
  const call=p=>worker.fetch(new Request('https://findpitches.com'+p),e);
- for(const p of ['/','/index.html','/finder.html','/us/find-pitches/','/advertise-a-pitch/'])assert.equal((await call(p)).status,200);
+ for(const p of ['/','/index.html','/finder.html','/us/find-pitches/','/organisers.html'])assert.equal((await call(p)).status,200);
  assert.equal(reads,0);const home=await (await call('/api/v3/home')).json();assert.equal(reads,1);assert.equal(home.stats.total,1);assert.equal(home.upcoming.GB.length,1);assert.ok(!JSON.stringify(home).includes('organiser.example.org'));
  failed=true;assert.equal((await call('/')).status,200);assert.ok((await call('/api/v3/home')).status>=500);assert.ok((await call('/api/v3/opportunities?market=GB')).status>=500);assert.ok((await call('/uk/')).status>=500);
  const prior=reads,registry=await (await call('/api/v3/markets?registry_only=true')).json(),states=await (await call('/api/v3/regions?market=US&registry_only=true')).json();assert.equal(reads,prior);assert.ok(registry.markets.every(m=>m.opportunity_count===null));assert.ok(states.regions.every(r=>r.opportunity_count===null));assert.ok(states.regions.some(r=>r.code==='US-TX'));assert.equal((await call('/api/v3/regions?market=INVALID&registry_only=true')).status,404);
@@ -211,7 +211,7 @@ test('missing Stripe Customer permission fails before reservation, records safe 
  });
  const session=await worker.fetch(new Request(e.V3_PUBLIC_ORIGIN+'/api/v3/session',{headers:{Cookie:login.cookie.split(';')[0]}}),e),csrf=session.headers.get('set-cookie').split(';')[0],csrfValue=csrf.slice('fp_csrf='.length);
  for(let i=0;i<2;i++){
-  const r=await worker.fetch(new Request(e.V3_PUBLIC_ORIGIN+'/api/v3/billing/checkout',{method:'POST',headers:{Origin:e.V3_PUBLIC_ORIGIN,Cookie:login.cookie.split(';')[0]+'; '+csrf,'x-csrf-token':csrfValue,'Content-Type':'application/json'},body:JSON.stringify({plan_id:'pro_monthly',currency:'GBP'})}),e);
+  const r=await worker.fetch(new Request(e.V3_PUBLIC_ORIGIN+'/api/v3/billing/checkout',{method:'POST',headers:{Origin:e.V3_PUBLIC_ORIGIN,Cookie:login.cookie.split(';')[0]+'; '+csrf,'x-csrf-token':csrfValue,'Content-Type':'application/json'},body:JSON.stringify({plan_id:'pro_monthly',currency:'GBP',accept_terms:true,start_now:true})}),e);
   assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false,error:'service_unavailable',message:'This service is temporarily unavailable.'});
  }
  assert.equal(new Set(keys).size,1);assert.equal(keys.length,2);

@@ -70,7 +70,7 @@ test('German/French enquiry and registration wording never claims an open applic
 });
 test('all localised static routes render translated SSR, honest noindex and locale bases; prefixed APIs cannot bypass guards',async t=>{
   const {db,env,now}=localisationFixture();t.after(()=>db.close());const gate=(await grantPreview(db,now)).split(';')[0];
-  for(const lang of ['de','fr'])for(const path of ['/','/finder.html','/account.html','/saved.html','/alerts.html','/pricing/','/advertise-a-pitch/']){
+  for(const lang of ['de','fr'])for(const path of ['/','/finder.html','/account.html','/saved.html','/alerts.html','/pricing/','/organisers/']){
     const r=await worker.fetch(new Request('https://preview.example.org/lang/'+lang+path,{headers:{Cookie:gate}}),env);assert.equal(r.status,200,path);
     const html=await r.text();assert.ok(html.includes('<html lang="'+lang+'"'));assert.ok(html.includes('<base href="/lang/'+lang+'/">'));assert.equal(r.headers.get('Content-Language'),lang);assert.equal(r.headers.get('X-Robots-Tag'),'noindex,nofollow');assert.ok(html.includes('/assets/js/i18n.js'));
   }

@@ -9,8 +9,15 @@
 import { stmt } from './customer-security.mjs';
 import { hash } from './contract.mjs';
 
+import { BUSINESS, ADDRESS_LINE, IDENTITY_LINE } from './business.mjs';
 const production = env => env.V3_CUSTOMER_MODE === 'production_public';
 const site = env => (env.V3_PUBLIC_ORIGIN || 'https://findpitches.com').replace(/\/$/, '');
+// Emails about a subscription carry the business identity (Consumer Contracts Regulations 2013, sch. 2).
+const BUSINESS_FOOTER = `
+
+—
+${IDENTITY_LINE}
+${BUSINESS.email.hello} · https://findpitches.com`;
 const FOOTER = '\n\n—\nFindPitches · https://findpitches.com\nFindPitches does not collect pitch fees, deposits or other payments on behalf of organisers.';
 
 // Every template returns {subject, text}. Values are inserted as plain text.
@@ -75,6 +82,35 @@ ${v.manage}` }),
 `"${v.title}" (${v.market}) was reported ${v.what} by its organiser.
 
 Details: ${v.link}` }),
+  // To the administrator (listings@ or hello@): new cases on the administration page.
+  admin_inbox: v => ({ subject: `${v.urgent ? 'URGENT: ' : ''}FindPitches: ${v.count} new ${v.count === 1 ? 'item' : 'items'} to review`, text:
+`${v.lines}
+
+Review and resolve them at ${v.site}/ops/inbox` }),
+  // Durable confirmation of a subscription (Consumer Contracts Regulations 2013, reg. 16).
+  contract_confirmation: v => ({ subject: 'Your FindPitches Pro subscription: confirmation and cancellation rights', text:
+`Thank you for subscribing to FindPitches Pro. This email confirms your contract. Please keep it.
+
+Plan: FindPitches Pro, ${v.price ?? v.currency} a month (${v.currency}).
+${v.trial_end ? `Free trial: until ${v.trial_end}. Your first payment of ${v.price ?? 'the monthly price'} is due on ${v.trial_end} unless you cancel before then.` : `Your first payment was taken when you subscribed.`}
+Renewal: your subscription renews automatically every month, and Stripe charges your card, until you cancel.
+Cancelling renewal: at any time in your account (Account, then Billing, then "Cancel renewal"). You keep Pro until the end of the period you have paid for and are not charged again.
+
+Your 14-day right to cancel
+You asked for Pro to start straight away. You can still cancel within 14 days, until ${v.cooling_off_until}, without giving a reason, and we will refund any payment you have made in full. Use "Cancel within 14 days" in your account, or tell us by email at ${BUSINESS.email.hello} or by post. You can use this wording, but you do not have to:
+
+  To ${BUSINESS.legal_name} (FindPitches), ${ADDRESS_LINE}, ${BUSINESS.email.hello}:
+  I hereby give notice that I cancel my contract for FindPitches Pro, subscribed on ${v.start}.
+  Name: …  Email address on the account: …  Date: …
+
+Terms you accepted (version ${v.terms_version}): ${v.site}/terms/
+Privacy notice (version ${v.privacy_version}): ${v.site}/privacy/` }),
+  cooling_off_ack: v => ({ subject: 'We have received your cancellation', text:
+`We have received your request to cancel FindPitches Pro within the 14-day cancellation period.
+
+Your subscription will not renew. We will refund any payment you have made in full by ${v.refund_by}, to the card you used. If you were still in your free trial, you have not been charged.
+
+If you have any questions, reply to this email.` }),
 };
 
 function allowed(env, to) {
@@ -84,10 +120,10 @@ function allowed(env, to) {
 }
 
 // Never throws: a failed email is recorded, the workflow carries on.
-export async function sendDirectMail(env, { to, template, vars, submissionId = null, now = new Date().toISOString(), fetcher = fetch }) {
+export async function sendDirectMail(env, { to, template, vars, submissionId = null, now = new Date().toISOString(), fetcher = fetch, replyTo = null, footer = 'organiser' }) {
   const db = env.V3_CUSTOMER_DB, recipient = String(to ?? '').trim().toLowerCase();
   const { subject, text } = TEMPLATES[template]({ ...vars, site: site(env) });
-  const body = text + FOOTER, mode = env.V3_DIRECT_MAIL === 'send' ? 'send' : 'outbox';
+  const body = text + (footer === 'business' ? BUSINESS_FOOTER : FOOTER), mode = env.V3_DIRECT_MAIL === 'send' ? 'send' : 'outbox';
   const record = async (status, detail = null) => {
     const keep = !production(env);
     await stmt(db, 'INSERT INTO direct_outbox(submission_id,template,recipient_hash,recipient,subject,body_text,status,detail,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -107,7 +143,7 @@ export async function sendDirectMail(env, { to, template, vars, submissionId = n
     if (!(used < cap)) return await record('blocked', 'monthly_cap');
     const response = await fetcher('https://api.smtp2go.com/v3/email/send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ api_key: env.V3_EMAIL_API_KEY, sender: env.V3_EMAIL_FROM, to: [recipient], subject, text_body: body,
-        ...(env.V3_DIRECT_REPLY_TO ? { custom_headers: [{ header: 'Reply-To', value: env.V3_DIRECT_REPLY_TO }] } : {}) }), signal: AbortSignal.timeout(20000) });
+        ...(replyTo || env.V3_DIRECT_REPLY_TO ? { custom_headers: [{ header: 'Reply-To', value: replyTo || env.V3_DIRECT_REPLY_TO }] } : {}) }), signal: AbortSignal.timeout(20000) });
     const result = await response.json().catch(() => ({}));
     return await record(response.ok && result.data?.succeeded === 1 ? 'sent' : 'failed', response.ok ? null : 'http_' + response.status);
   } catch (error) {

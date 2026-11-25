@@ -13,7 +13,7 @@
 // Delivery state (whether the catalogue and the site reflect the status):
 //   pending -> awaiting_verification -> live | needs_review | failed
 import { LEGAL_VERSIONS } from './legal-versions.mjs';
-import { stmt, opaqueToken, hmac, same, rateLimit, cookies } from './customer-security.mjs';
+import { stmt, opaqueToken, hmac, same, rateLimit, rateLimitSecret, cookies } from './customer-security.mjs';
 import { signedCustomer } from './customer-auth.mjs';
 import { hash } from './contract.mjs';
 import { MARKETS, REGIONS } from '../../web/findpitches-v3-web/server/catalogue-registry.mjs';
@@ -26,7 +26,7 @@ import { sendDirectMail } from './direct-mail.mjs';
 
 // The versions of the submission terms (accepted) and the organiser privacy notice
 // (shown, not consented to) recorded with each submission; generated from docs/legal/.
-export const TERMS_VERSION = LEGAL_VERSIONS['submission-terms'], PRIVACY_VERSION = LEGAL_VERSIONS['organiser-privacy'];
+export const TERMS_VERSION = LEGAL_VERSIONS.on['submission-terms'], PRIVACY_VERSION = LEGAL_VERSIONS.on['organiser-privacy'];
 const DAY = 86400000;
 const iso = ms => new Date(ms).toISOString();
 const plus = (now, days) => iso(Date.parse(now) + days * DAY);
@@ -165,7 +165,7 @@ export const listingUrl = (env, sub) => (sub.listing_id ? linkOrigin(env) + rout
 // Intake.
 export async function createSubmission(env, request, body, now, { fetcher = fetch } = {}) {
   const db = env.V3_CUSTOMER_DB, ip = request.headers.get('CF-Connecting-IP') ?? 'local';
-  await rateLimit(db, 'direct/submit/ip/' + ip, { limit: 5, now });
+  await rateLimit(db, 'direct/submit/ip/' + ip, { limit: 5, now , secret: rateLimitSecret(env)});
   // A filled honeypot looks like success to the robot that filled it; nothing is stored.
   if (typeof body.company_website === 'string' && body.company_website.trim()) return { status: 201, body: { reference: crypto.randomUUID().slice(0, 8).toUpperCase(), verification: 'sent', warnings: [] } };
   const problem = await formTokenProblem(env, body.form_token, now);
@@ -174,7 +174,7 @@ export async function createSubmission(env, request, body, now, { fetcher = fetc
   const { errors, fields, contact, enquiry } = validateSubmission(body);
   if (Object.keys(errors).length) return { status: 422, body: { ok: false, error: 'validation', fields: errors } };
   const emailHash = await hash(contact.email);
-  await rateLimit(db, 'direct/submit/email/' + emailHash, { limit: 3, seconds: 86400, now });
+  await rateLimit(db, 'direct/submit/email/' + emailHash, { limit: 3, seconds: 86400, now , secret: rateLimitSecret(env)});
   const id = 'ds_' + crypto.randomUUID().replace(/-/g, ''), flags = contactExposure(fields);
   await stmt(db, `INSERT INTO direct_submissions(id,status,market,contact_json,email_hash,submitted_json,consent_json,flags_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
     id, 'unverified', fields.country, JSON.stringify(contact), emailHash, JSON.stringify({ ...fields, enquiry }),
@@ -219,10 +219,10 @@ export function buildRecord(sub, expect, revision, now) {
     website: p.website || null, application_url: enquiry.application_url || null,
     details: { description: p.description, rent_text: p.rent_text || (p.free_pitch ? 'Free' : null), free_pitch: p.free_pitch === true, trading: p.trading, busiest_times: p.busiest_times,
       facilities: { electricity: p.electricity, water: p.water, toilets: p.toilets, other: p.facilities_other }, requirements: p.requirements, trader_types: p.trader_types },
-    // Closed records still carry the contact: the catalogue needs a route on every
-    // direct record (model.mjs). Clearing it there needs a catalogue change (proposed
-    // in docs/legal/COMPLIANCE-REPORT.md), not made here.
-    contact: { name: enquiry.name ?? null, email: enquiry.email ?? null, phone: enquiry.phone ?? null },
+    // A closed listing is not shown, so its enquiry contact is not sent on: the
+    // catalogue's copy is cleared when it is filled, withdrawn or paused (D5).
+    // Reactivation sends a new published record with the contact again.
+    contact: expect === 'published' ? { name: enquiry.name ?? null, email: enquiry.email ?? null, phone: enquiry.phone ?? null } : { name: null, email: null, phone: null },
   };
 }
 async function queueDelivery(db, sub, expect, now) {

@@ -2,158 +2,219 @@
 id: privacy
 path: /privacy/
 title: Privacy notice
-version: 1.0-draft.1
+version: 1.0-draft.2
+version_live: 1.1-draft.2
 status: draft for review – not published
+effective:
 ---
 # Privacy notice
 
-**Version 1.0 (draft 1). Effective date: set on publication.**
-
-This notice explains how FindPitches (findpitches.com) and PitchList (pitchlist.uk) use personal information. If you advertise an opportunity on FindPitches, the [organiser privacy notice](/organiser-privacy/) also applies to you.
+This notice explains how FindPitches (findpitches.com) and PitchList (pitchlist.uk) use personal information.
+<!-- if:direct -->
+If you advertise an opportunity on FindPitches, the [organiser privacy notice](/organiser-privacy/) also applies to you.
+<!-- end:direct -->
 
 ## Who we are
 
-FindPitches and PitchList are trading names of [[TO COMPLETE: your full legal name]], a sole trader based in England ("we", "us"). We decide how your information is used, so we are the "controller" under UK data protection law.
+FindPitches and PitchList are trading names of {{legal_name}}, a sole trader based in England ("we", "us"). We decide how your information is used, so we are the "controller" under UK data protection law.
 
-- Address: [[TO COMPLETE: geographic business address]]
-- FindPitches: listings@findpitches.com
-- PitchList: hello@pitchlist.uk
-- ICO registration: [[TO COMPLETE: ICO registration number, once registered]]
+- **Address:** {{address}}
+- **FindPitches:** {{email.hello}} (general enquiries, support, complaints, subscriptions and data protection requests) and {{email.listings}} (listings and organisers)
+- **PitchList:** {{email.pitchlist}}
+<!-- if:ico -->
+- **ICO registration number:** {{ico}}
+<!-- end:ico -->
 
-We have not appointed a data protection officer; we are not required to. Contact us at either address about anything in this notice.
+We are not required to appoint a data protection officer and have not done so.
 
 ## The short version
 
-- We collect what we need to run your account and subscription, keep the sites secure and publish trading opportunities.
-- Stripe takes your card details. We never see or store your full card number.
-- We do not sell your information, show advertising or use advertising or tracking cookies.
-- Some of our providers store or process data outside the UK. We explain the safeguards below.
+- **What we collect:** what we need to run your account and subscription, keep the sites secure and list trading opportunities.
+- **Card details:** Stripe takes them. We never see or store your full card number.
+- **What we don't do:** sell your information, show advertising, or use advertising or tracking cookies.
+- **Outside the UK:** some of our providers store information outside the UK. We explain where, and the safeguards, below.
 
 ## What we collect, why, and our lawful basis
 
-### Your account (FindPitches)
+### Your FindPitches account
 
-- **What:** your email address, the date you joined, sign-in links and sessions, the opportunities you save and any profile details you choose to add (such as business name, contact name, phone, base postcode, speciality and regions).
-- **Why:** to sign you in with a link sent to your email (there are no passwords) and to provide the features you use.
-- **Lawful basis:** contract. We need this information to provide the service you asked for.
-- A sign-in link works once and expires after 15 minutes. A signed-in session lasts 7 days on that device.
+- **What:**
+  - your email address and the date you joined;
+  - sign-in links and signed-in sessions;
+  - the opportunities you save;
+  - any profile details you choose to add.
+- **Why:** to sign you in with a link emailed to you (there are no passwords) and to provide the features you use.
+- **Lawful basis:** contract.
+- **How sign-in works:** a sign-in link works once and expires after 15 minutes. A session lasts 7 days on that device.
 
-### Your subscription and payments
+### Your PitchList account
 
-- **What we hold:** your Stripe customer and subscription references, your plan, price and currency, the subscription status, trial and renewal dates and whether you have cancelled.
-- **What Stripe holds:** your card details and billing information, entered on Stripe's own checkout page. Stripe uses them to take payments, prevent fraud and meet its own legal duties. For some of this Stripe is a separate controller; see the [Stripe privacy policy](https://stripe.com/privacy).
-- **Lawful bases:** contract, to provide and bill your subscription. Legal obligation, to keep financial records.
+- **What:**
+  - the details you give when you start a trial or edit your profile: name, business name, email address, phone number, base postcode, trading radius, regions, speciality and profile choices;
+  - your access records.
+- **Why:** to provide the pitch finder, handle support and keep account records.
+- **Lawful bases:** contract. If you choose to make a vendor profile visible to organisers, we rely on your consent, which you can withdraw at any time.
+
+### Subscriptions and payments
+
+- **What we hold:**
+  - your Stripe customer and subscription references;
+  - your plan, price and currency;
+  - the subscription status, trial and renewal dates, and whether you have cancelled.
+- **What we record at FindPitches checkout:** that you agreed to the terms and asked for your subscription to start straight away, the versions of the terms and this notice you were shown, and when.
+- **What Stripe holds:** your card and billing details, entered on Stripe's own pages. Stripe uses them to take payments, prevent fraud and meet its own legal duties. For some of that, Stripe is a separate controller: see the [Stripe privacy policy](https://stripe.com/privacy).
+- **Lawful bases:** contract; legal obligation (financial records).
+
+### Emails we send you
+
+- **What we send:**
+  - sign-in links;
+  - your subscription confirmation and cancellation rights;
+  - confirmation of a cancellation;
+  - replies to you.
+- **Launch announcements:** we send one only if you asked to hear when FindPitches opens in your country.
+- **What we keep:** a record that an email was sent (which email, when, and whether it was delivered). We do not keep the message or your address in that record.
+- **Lawful bases:** contract; consent (launch announcements).
 
 ### Messages you send us
 
-- **What:** emails to our addresses, and anything you send through the sites' forms, for example a report about a listing or a request to hear when FindPitches opens in your country.
-- **Why:** to answer you and put things right. We only email you about a launch if you asked to hear about it, and you can tell us to stop at any time.
+- **What:** emails to our addresses, and what you send through the sites' forms:
+  - a report about a listing (the reason, any note, and your email address if you want a reply);
+  - an enquiry;
+  - a request to hear when FindPitches opens in your country (your email address and the country).
+- **Why:** to look into reports, answer you and put things right.
 - **Lawful bases:**
-  - legitimate interests, in running the service and responding to people;
-  - contract, where your message is about your account;
-  - consent, for launch announcements you asked for.
+  - legitimate interests, in running a trustworthy service and responding to people;
+  - contract, for messages about your account;
+  - consent, for launch requests, which you can withdraw at any time.
 
 ### Security and preventing abuse
 
-- **What:** to stop spam, abuse and repeated attempts, we keep short counters linked to a one-way code (a "hash") made from your IP address or email address. A hash cannot be turned back directly, but it could be matched to an address someone already knows, so we treat it as personal information.
-- **Why:** to keep the sites and our users safe.
-- **Lawful basis:** legitimate interests.
-- **Who else:** Cloudflare, our hosting provider, also processes technical data (including IP addresses) to deliver and protect the sites.
-<!-- DISCREPANCY D2 in COMPLIANCE-REPORT.md: the 30-day deletion below needs the proposed clean-up job. Until it is in place, publish "kept until we delete them" instead. -->
-- **How long:** these counters are deleted after 30 days.
+- **What:** to stop spam, abuse and repeated attempts, we count requests against a code made from your IP address or email address using a secret key (a keyed hash). The code cannot be turned back into the address without the key, but we still treat it as personal information. The same kind of code lets us ignore the same report sent many times.
+- **Who else:** Cloudflare, our hosting provider, processes technical data, including IP addresses, to deliver and protect the sites.
+<!-- if:direct -->
+- **Turnstile:** on the page where organisers submit an opportunity, Cloudflare Turnstile checks that a person is using the form.
+<!-- end:direct -->
+- **Lawful basis:** legitimate interests, in keeping the sites and their users safe.
 
 ### How the sites are used (statistics)
 
-- **FindPitches:** counts, per day, how often its organiser pages are viewed (automated robots excluded) and how often two buttons are pressed. It does not store who you are, and sets no cookie or browser storage for this.
-- **PitchList:** records first-party activity, such as page views, searches, checkout clicks, campaign tags and the referring site. It uses a random identifier kept in your browser and stores the events for 45 days. It does not keep raw IP addresses.
-- **Why:** to understand what works and improve the sites.
-- **Lawful basis:** legitimate interests.
+<!-- if:!direct -->
+- **FindPitches:** we do not run analytics. We see only overall request totals from Cloudflare, which do not identify anyone.
+<!-- end:!direct -->
+<!-- if:direct -->
+- **FindPitches:** we count, per day, how often the pages for organisers are viewed (automated robots excluded) and how often two buttons are pressed. These are totals only: no cookie, browser storage or identifier is used. Beyond that, we see only overall request totals from Cloudflare, which do not identify anyone.
+<!-- end:direct -->
+- **PitchList:** we record activity such as page views, searches, checkout clicks, campaign tags and the referring website. We do not record who you are: no identifier is stored in your browser, and no IP address is kept. The records are deleted after 45 days.
+- **Lawful basis:** legitimate interests, in understanding what works so we can improve the sites.
 
-### Opportunity listings
+### Opportunity listings compiled from public information
 
-- **What:** FindPitches and PitchList list markets, events and other trading opportunities. Most are compiled from information organisers have already published, such as their own websites, council pages and event listings. A listing can include an organiser's name. Where the organiser is an individual or a sole trader, that name is personal information.
-- **What we don't use:** we do not publish private contact details taken from those sources.
-- **Why:** to help traders find places to trade, which we believe organisers also benefit from.
-- **Lawful basis:** legitimate interests.
-- **Your options:** you can ask us to correct or remove a listing, or object to it, at listings@findpitches.com.
+- **What:** most listings are compiled from information organisers have already published, such as their websites, council pages and event listings. A listing can include an organiser's name. Where the organiser is an individual or a sole trader, that name is personal information.
+- **What we leave out:** private contact details found in those sources.
+- **Why:** to help traders find places to trade, which also helps organisers fill their pitches.
+- **Lawful basis:** legitimate interests. We have assessed that this use is necessary and expected for publicly advertised trading opportunities.
+- **Not told individually:** we do not contact each organiser, because there are thousands of listings and the information is already public, but you can ask us to correct or remove a listing, or object to it, at {{email.listings}}.
+<!-- if:direct -->
 
-## Who we share information with
+### Opportunities organisers send us
 
-We use these providers to run the sites. They act on our instructions, under data processing terms:
+When you submit an opportunity on FindPitches, the [organiser privacy notice](/organiser-privacy/) explains what we collect and why.
+<!-- end:direct -->
 
-- **Cloudflare** hosts the sites and our databases, protects the form organisers use (Turnstile), and forwards email sent to our addresses.
-- **SMTP2GO** sends our emails, such as sign-in links.
-- **Stripe** processes payments. It is a processor for some activities and a separate controller for others.
-- **Our mailbox provider:** forwarded email is delivered to [[TO COMPLETE: mailbox provider, e.g. Google or Microsoft]].
+## Who can see your information
 
-We may also share information with professional advisers, or where the law requires it, for example with HMRC or the police. We do not sell personal information or share it with advertisers.
+- **Public:** opportunity listings.
+<!-- if:direct -->
+- **FindPitches subscribers:** the enquiry details organisers choose to share.
+<!-- end:direct -->
+- **Private:** everything else in this notice, such as your account, subscription, messages and security records.
+- **Access:** private information is seen only by us, as the administrator, and by our providers where they need it to provide their service. For example, Stripe processes payments and our email provider delivers messages.
 
-## International transfers
+## Our providers
 
-Some of these providers store or process information outside the UK:
+- **Cloudflare** hosts the sites and databases, protects forms and forwards email sent to our addresses. Cloudflare acts on our instructions under its data processing addendum.
+<!-- if:direct -->
+  - **Turnstile:** Cloudflare also uses some Turnstile signals for its own bot detection, as a controller.
+<!-- end:direct -->
+- **SMTP2GO** sends our emails, on our instructions, under its data processing agreement.
+- **Stripe** processes payments. It is our processor for some activities and a separate controller for others, such as fraud prevention and its legal duties.
+- **Google (Google Workspace)** hosts our business mailbox. Email sent to our addresses is delivered there.
 
-- **FindPitches account and subscription data** is held in a Cloudflare database located in the United States.
-- **The listings catalogue** is held in a Cloudflare database in Western Europe.
-- **Cloudflare's network** handles requests in many countries.
-- **Stripe** processes payments in the United States and elsewhere.
-- **SMTP2GO** operates data centres in the United States and the European Union.
+We may also share information with professional advisers, or where the law requires it (for example HMRC or the police). We do not sell personal information or share it with advertisers.
+
+## Where information is stored, and international transfers
+
+- **United States:** FindPitches account, subscription and message records are held in a Cloudflare database located in the United States.
+- **Western Europe:** the listings catalogue is held in a Cloudflare database located in Western Europe.
+- **Many countries:** PitchList's records are held in Cloudflare's global storage, and Cloudflare's network handles requests in many countries.
+- **Stripe and Google** process information in the United States and elsewhere.
+- **SMTP2GO** has data centres in the United States and the European Union.
 
 These transfers are protected by recognised safeguards:
 
-- the UK Extension to the EU–US Data Privacy Framework, under which Cloudflare and Stripe are certified;
-- the UK International Data Transfer Addendum, which is included in their data processing terms;
-- or the transfer terms in each provider's data processing agreement.
+- **Cloudflare and Stripe:** the UK Extension to the EU–US Data Privacy Framework, under which both are certified, and the UK International Data Transfer Addendum in their data processing terms.
+- **Google:** the UK International Data Transfer Addendum, which is incorporated into Google's Cloud Data Processing Addendum.
+- **SMTP2GO:** the transfer terms of its data processing agreement.
 
-Ask us for more detail.
+Ask us if you would like more detail.
 
 ## How long we keep information
 
-- **Account details:** for as long as you keep your account. We delete them if you ask, unless we must keep something, for example a payment record.
-- **Payment and subscription records:** at least 5 years after the 31 January tax-return deadline for the tax year they relate to (an HMRC requirement for sole traders).
-- **Sign-in links and expired sessions:** deleted after 30 days.
-- **Abuse-prevention counters:** 30 days.
-- **PitchList activity statistics:** 45 days.
-- **Launch requests:** until we have told you about the launch, or 24 months, whichever is sooner.
-- **Messages and support emails:** up to 2 years after we last dealt with you, unless the matter needs longer.
-- **Backups:** our database provider keeps restore points for 30 days, so deleted information can remain in them for up to 30 days.
-<!-- DISCREPANCY D3: sign-in links/sessions, launch requests and messages are not yet deleted automatically; see the report. -->
+- **Your account:** as long as you keep it. We delete it if you ask, except for records we must keep.
+- **Sign-in links:** deleted one day after they expire. Links expire 15 minutes after they are sent.
+- **Signed-in sessions:** deleted 30 days after they expire or you sign out.
+- **Abuse-prevention counters:** deleted 30 days after they were last used.
+- **What you agreed to at checkout:** as long as needed to show what was agreed, up to 6 years after your subscription ends.
+- **Payment and subscription records:** at least 5 years after the 31 January tax-return deadline for the tax year they relate to. This is an HMRC requirement for sole traders.
+- **Records of emails we sent you:** 2 years.
+- **Reports, complaints and enquiries:** while they are open, then 2 years after they are resolved.
+- **Launch requests:** until we have told you about the launch (then 30 days), or 24 months, whichever comes first.
+- **Email correspondence:** up to 2 years after the matter concluded.
+- **PitchList activity records:** 45 days.
+- **Longer, where necessary:** we may keep information longer for an unresolved complaint, a legal claim or a fraud investigation, and only for as long as that lasts.
+- **Backups and providers:**
+  - our database provider keeps restore points for 30 days, so deleted information can remain in those for up to 30 days;
+  - our email provider keeps delivery records (address, subject and status, not the message) for about 35 days;
+  - Stripe and Google keep information under their own policies.
 
 ## Cookies and similar technologies
 
-We use only what the sites need to work, plus one setting PitchList uses for statistics. There are no advertising cookies and no third-party tracking.
+We use only what the sites need to work, plus settings that remember your choices. There are no advertising cookies and no third-party tracking.
 
 ### FindPitches
 
-- **`__Host-fp_v3_session` cookie:** keeps you signed in for 7 days. Essential.
-- **`fp_csrf` cookie:** protects forms from being submitted by other websites; lasts 7 days. Essential.
-- **Browser storage (`fp:pref:…`, `fpdraft:ui:…`):** remembers choices you make, such as your country, language and how your saved list is sorted. It stays on your device. You can stop it by clearing your browser's site data; the sites will simply forget your choices.
-- **Cloudflare Turnstile:** runs only on the page where organisers submit an opportunity. It checks that a person, not a robot, is using the form. Cloudflare processes technical signals from your browser to do this; see the [Turnstile privacy addendum](https://www.cloudflare.com/turnstile-privacy-policy/).
+- **`__Host-fp_v3_session` cookie:** keeps you signed in, for 7 days. Essential.
+- **`fp_csrf` cookie:** stops other websites from submitting forms as you; lasts 7 days. Essential.
+- **Browser storage (`fp:pref:…`, `fpdraft:ui:…`):** remembers choices you make, such as your country, your language and how your saved list is sorted. It stays on your device. To stop it, clear your browser's site data; the site will simply forget your choices.
+<!-- if:direct -->
+- **Cloudflare Turnstile:** runs only on the organiser submission page, to check that a person is using the form. See Cloudflare's [Turnstile privacy addendum](https://www.cloudflare.com/turnstile-privacy-policy/).
+<!-- end:direct -->
 
 ### PitchList
 
-- **Access cookies and browser storage:** keep you signed in to the pitch finder. Essential.
-- **Statistics identifier (browser storage):** a random code that groups your page views for the statistics described above.
-<!-- DISCREPANCY D10: PitchList needs a simple way to object before this paragraph is accurate; see the report. -->
-  - **To opt out:** use the "Don't count my visits" link at the foot of pitchlist.uk.
-  - **Or:** clear your browser's site data.
+- **Access cookies and browser storage** (`pitchlist_session_id`, `pitchlist_access_token` and related browser storage): keep you signed in to the pitch finder. Essential.
+- **Statistics:** none. PitchList's statistics do not store anything in your browser.
 
-Essential cookies and storage do not need your consent. PitchList's statistics identifier relies on the UK exception for analytics that are used only to improve a site and come with a free, simple way to object.
+Essential cookies and storage do not need consent. Settings that only remember your own choices can be refused by clearing your site data.
 
 ## Your rights
 
 You have the right to:
 
-- ask for a copy of your information (access);
-- have inaccurate information corrected (rectification);
-- have your information deleted (erasure);
-- ask us to limit how we use it (restriction);
-- object to uses based on our legitimate interests, including the listing of an organiser's name;
-- receive the information you gave us in a reusable format, where we use it under contract or consent (portability);
-- withdraw consent at any time, where we rely on consent.
+- ask for a copy of your information;
+- have it corrected;
+- have it deleted;
+- ask us to limit how we use it;
+- object to uses based on our legitimate interests (including the listing of an organiser's name);
+- receive the information you gave us in a reusable format, where we use it under contract or consent;
+- withdraw your consent at any time, where we rely on consent.
 
-Some rights depend on the circumstances and the lawful basis. For example, we may need to keep payment records even if you ask us to delete them.
+Some rights depend on the circumstances. For example, we must keep payment records even if you ask us to delete them.
 
-To use a right, email us. We reply within one month. It is free unless a request is clearly unfounded or excessive.
+- **How to ask:** email {{email.hello}} (or {{email.pitchlist}} for PitchList).
+- **Checking it's you:** we may ask you to write from the email address on your account, so we can confirm the request is yours.
+- **Timing and cost:** we reply within one month. It is free unless a request is clearly unfounded or excessive.
 
 If you are unhappy with how we have handled your information, please tell us first. You can also complain to the Information Commissioner's Office: [ico.org.uk/make-a-complaint](https://ico.org.uk/make-a-complaint/), 0303 123 1113.
 
@@ -163,8 +224,8 @@ The sites are for businesses and adults planning to trade. They are not aimed at
 
 ## Automated decisions
 
-We do not make decisions about you using only automated processing. Our systems flag possible spam or duplicates, but a person makes the decision.
+We do not make decisions about you by automated means alone. Our systems flag possible spam or duplicates, and a person decides what to do.
 
 ## Changes to this notice
 
-We update this notice when our practices change. We show the version and date at the top. If a change materially affects you, we will tell you by email or on the site.
+We update this notice when our practices change. The version and date are at the top. If a change materially affects you, we will tell you by email or on the site.

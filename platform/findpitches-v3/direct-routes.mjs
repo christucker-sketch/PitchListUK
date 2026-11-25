@@ -9,7 +9,8 @@
 //
 // Pages are server-rendered and work without JavaScript. Every value from a
 // submission is escaped. GET never changes anything: email scanners open links.
-import { requireCsrf, readBody, readText, rateLimit, cookies, cookie, csrfValue, customerError } from './customer-security.mjs';
+import * as compliance from './customer-compliance.mjs';
+import { requireCsrf, readBody, readText, rateLimit, rateLimitSecret, cookies, cookie, csrfValue, customerError } from './customer-security.mjs';
 import * as core from './direct-core.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,18 +32,19 @@ export async function countPageView(env, request, path, now) {
   try { if (request.method === 'GET' && !BOTS.test(request.headers.get('user-agent') ?? '')) await core.count(env.V3_CUSTOMER_DB, 'supply_page_view', path, now); } catch { /* measurement never breaks a page */ }
 }
 
-export const isDirectPath = p => p === '/api/v3/events' || p.startsWith('/api/v3/direct/') || p === '/advertise-a-pitch/verify/' || p === '/advertise-a-pitch/manage/' || p === '/ops/submissions' || p.startsWith('/ops/submissions/');
+export const isDirectPath = p => p === '/ops/inbox' || p.startsWith('/ops/inbox/') || p === '/api/v3/events' || p.startsWith('/api/v3/direct/') || p === '/advertise-a-pitch/verify/' || p === '/advertise-a-pitch/manage/' || p === '/ops/submissions' || p.startsWith('/ops/submissions/');
 
 export async function directRoute(request, env, now, { html, json, fetcher = fetch }) {
   const url = new URL(request.url), p = url.pathname, db = env.V3_CUSTOMER_DB, method = request.method;
   if (p === '/api/v3/events') {
     if (method !== 'POST' || !sameOrigin(request)) throw customerError('not_found', 404);
-    await rateLimit(db, 'events/ip/' + (request.headers.get('CF-Connecting-IP') ?? 'local'), { limit: 60, seconds: 60, now });
+    await rateLimit(db, 'events/ip/' + (request.headers.get('CF-Connecting-IP') ?? 'local'), { limit: 60, seconds: 60, now , secret: rateLimitSecret(env)});
     const b = await readBody(request), rule = core.CLIENT_EVENTS[b.event], dim = typeof b.dim === 'string' ? b.dim : '';
     if (rule && rule.test(dim)) await core.count(db, b.event, dim, now);
     return json({ ok: true }, 202);
   }
-  if (!core.directEnabled(env)) throw customerError('not_found', 404);
+  // Organiser routes need the switch; the administration pages (/ops/…) work either way (cases, reports).
+  if (!core.directEnabled(env) && !p.startsWith('/ops/')) throw customerError('not_found', 404);
 
   if (p === '/api/v3/direct/form' && method === 'GET')
     return json({ enabled: true, form_token: await core.formToken(env, now), turnstile_site_key: env.TURNSTILE_SITE_KEY ?? null, markets: core.marketsForForm(),
@@ -89,7 +91,7 @@ export async function directRoute(request, env, now, { html, json, fetcher = fet
   }
 
   // ---- administration
-  if (p === '/ops/submissions' || p.startsWith('/ops/submissions/')) {
+  if (p === '/ops/submissions' || p.startsWith('/ops/submissions/') || p === '/ops/inbox' || p.startsWith('/ops/inbox/')) {
     const who = await core.adminOf(request, env, now);
     // The normal FindPitches sign-in (an emailed one-time link, no password). Signing in from this page brings
     // the administrator straight back here. No subscription is needed or created: access is the allowlist only.
@@ -100,6 +102,7 @@ export async function directRoute(request, env, now, { html, json, fetcher = fet
     const extra = existing === csrf ? {} : { 'Set-Cookie': cookie('fp_csrf', csrf, 604800, false) };
     const page = (title, body, status = 200) => html(doc(title, body, { shell: false }), status, extra);
     const hidden = `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
+    if (p === '/ops/inbox' || p.startsWith('/ops/inbox/')) return inboxAdmin({ request, env, now, method, p, actor, page, hidden, extra });
     if (method === 'POST') {
       const f = await form(request);
       if (!await core.formCsrfOk(request, env, f)) throw customerError('csrf_failed', 403);
@@ -126,7 +129,7 @@ export async function directRoute(request, env, now, { html, json, fetcher = fet
     if (!id) {
       const view = url.searchParams.get('view') ?? 'review', rows = await core.listSubmissions(db, view), fun = await core.funnel(db, now, 30);
       const tabs = ['review', 'publishing', 'live', 'paused', 'closed', 'unverified'].map(v => v === view ? `<b>${v}</b>` : `<a href="?view=${v}">${v}</a>`).join(' · ');
-      return page('Submissions', `<h1>Direct submissions</h1><p class="tabs">${tabs}</p>
+      return page('Submissions', `<h1>Direct submissions</h1><p class="tabs">${tabs} · <a href="/ops/inbox">Inbox</a></p>
         <table><tr><th>Submitted</th><th>Title</th><th>Market</th><th>Status</th><th>Catalogue</th><th>Warnings</th></tr>${rows.map(r => { const f = JSON.parse(r.published_json ?? r.submitted_json), w = JSON.parse(r.flags_json);
           return `<tr><td>${esc(r.created_at.slice(0, 16).replace('T', ' '))}</td><td><a href="/ops/submissions/${esc(r.id)}">${esc(f.title)}</a><br><small>${esc(f.organisation)}</small></td><td>${esc(r.market)}</td><td>${esc(STATUS[r.status] ?? r.status)}</td><td>${esc(DELIVERY[r.delivery_state] ?? '–')}${r.delivery_attempts >= 3 ? ' (failing)' : ''}</td><td>${w.length ? '⚠ ' + w.length : ''}</td></tr>`; }).join('') || '<tr><td colspan="6">Nothing here.</td></tr>'}</table>
         <div class="card"><h2>Last 30 days</h2><pre>${esc(JSON.stringify(fun, null, 1))}</pre></div>
@@ -178,4 +181,44 @@ export async function directRoute(request, env, now, { html, json, fetcher = fet
       <div class="card"><h2>Emails</h2>${outbox.length ? outbox.map(m => `<details><summary>${esc(m.created_at.slice(0, 16).replace('T', ' '))} · ${esc(m.template)} · ${esc(m.status)}${m.detail ? ' (' + esc(m.detail) + ')' : ''}${m.recipient ? ' · to ' + esc(m.recipient) : ''}</summary>${m.body_text ? `<pre>${esc(m.subject)}\n\n${esc(m.body_text)}</pre>` : ''}</details>`).join('') : '<p>None.</p>'}</div>`);
   }
   throw customerError('not_found', 404);
+}
+
+// ---- inbox cases (D15): listing reports, complaints, enquiries and 14-day cancellations.
+// Same sign-in, allowlist, CSRF and page frame as the submissions pages.
+const when = iso => (iso ? esc(String(iso).slice(0, 16).replace('T', ' ')) : '–');
+async function inboxAdmin({ request, env, now, method, p, actor, page, hidden, extra }) {
+  const db = env.V3_CUSTOMER_DB, id = p.split('/')[3] || null;
+  if (method === 'POST') {
+    const f = await form(request);
+    if (!await core.formCsrfOk(request, env, f)) throw customerError('csrf_failed', 403);
+    const go = to => new Response('', { status: 303, headers: { Location: to, 'Cache-Control': 'private, no-store', ...extra } });
+    if (!id && f.action === 'record') return go('/ops/inbox/' + (await compliance.recordCase(env, { kind: f.kind, subject_id: f.subject_id, summary: f.summary, contact: f.contact, priority: f.priority }, actor, now)).id);
+    if (id) { await compliance.caseAction(env, id, f.action, f.note, actor, now); return go('/ops/inbox/' + id); }
+    throw customerError('validation');
+  }
+  const nav = '<p class="tabs"><a href="/ops/submissions">Submissions</a> · <b>Inbox</b></p>';
+  if (!id) {
+    const l = await compliance.listInbox(db);
+    const rows = l.open.map(r => `<tr><td>${r.priority === 'urgent' ? '<b>URGENT</b>' : ''}</td><td>${when(r.created_at)}</td><td><a href="/ops/inbox/${esc(r.id)}">${esc(compliance.INBOX_KINDS[r.kind] ?? r.kind)}</a></td><td>${esc(r.subject_id ?? '')}</td><td>${esc(r.status)}</td><td>${r.notified_at ? 'emailed ' + when(r.notified_at) : r.notify_attempts ? `not yet (${r.notify_attempts} tries)` : 'not needed'}</td></tr>`).join('');
+    const done = l.resolved.map(r => `<li><a href="/ops/inbox/${esc(r.id)}">${esc(compliance.INBOX_KINDS[r.kind] ?? r.kind)}</a> ${esc(r.subject_id ?? '')}, resolved ${when(r.resolved_at)}: ${esc((r.resolution ?? '').slice(0, 120))}</li>`).join('');
+    return page('Inbox', `<h1>Inbox</h1>${nav}<p>${l.open.length} open · ${l.waiting} launch requests waiting</p>
+      ${rows ? `<table><tr><th></th><th>Received</th><th>Type</th><th>About</th><th>Status</th><th>Email to you</th></tr>${rows}</table>` : '<p>Nothing open.</p>'}
+      <div class="card"><h2>Record a complaint or case</h2><form method="post">${hidden}<input type="hidden" name="action" value="record">
+        <label>Type</label><select name="kind"><option value="complaint">Complaint (about us, a decision or a listing)</option><option value="listing_report">Listing report (received by email)</option><option value="partnership_enquiry">Enquiry</option></select>
+        <label>Listing id (ent_…), if any</label><input type="text" name="subject_id"><label>Summary</label><textarea name="summary" required></textarea>
+        <label>Their contact (email), if they want a reply</label><input type="text" name="contact"><label><input type="checkbox" name="priority" value="urgent"> Urgent (possible fraud or unlawful content)</label>
+        <p><button class="btn btn-turf" type="submit">Record</button></p></form></div>
+      ${done ? `<h2>Recently resolved</h2><ul>${done}</ul>` : ''}`);
+  }
+  const d = await compliance.caseDetail(db, id);
+  if (!d) return page('Not found', '<h1>No such case</h1>', 404);
+  const r = d.row, fields = Object.entries(d.payload).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(k === 'reason' ? compliance.REPORT_REASONS[v] ?? v : v)}</td></tr>`).join('');
+  const act = (a, label, cls = 'btn-line') => `<button class="btn ${cls}" type="submit" name="action" value="${a}">${label}</button> `;
+  const urgentHelp = r.subject_id && /^ent_/.test(r.subject_id) ? (d.direct ? `<p>This listing was submitted by its organiser: <a href="/ops/submissions/${esc(d.direct.id)}">open the submission</a> (status ${esc(d.direct.status)}) to withdraw or edit it now.</p>`
+    : `<p>This is a discovered listing. To take it down at once, reject it in the catalogue (it stays withdrawn whatever is delivered later), then rebuild the snapshot or wait for the next run:<br><code>CATALOGUE_URL=&lt;catalogue&gt; CATALOGUE_OPERATOR_TOKEN=… node operations/findpitches-catalogue/apply-review.mjs --file &lt;csv: id,decision = ${esc(r.subject_id)},reject&gt; --apply</code></p>`) : '';
+  return page(compliance.INBOX_KINDS[r.kind] ?? 'Case', `<h1>${esc(compliance.INBOX_KINDS[r.kind] ?? r.kind)}${r.priority === 'urgent' ? ' (urgent)' : ''}</h1>${nav}
+    <p>Received ${when(r.created_at)} · status <b>${esc(r.status)}</b>${r.subject_id ? ` · about ${/^ent_/.test(r.subject_id) ? `<a href="/opportunity.html?id=${esc(r.subject_id)}">${esc(r.subject_id)}</a>` : esc(r.subject_id)}` : ''} · ${esc(r.id)}</p>
+    ${fields ? `<table>${fields}</table>` : ''}${urgentHelp}${r.resolution ? `<p><b>Resolution:</b> ${esc(r.resolution)}</p>` : ''}
+    <form method="post">${hidden}<label>Note (required to resolve)</label><textarea name="note"></textarea><p>${act('note', 'Add note')}${r.status !== 'investigating' && r.status !== 'resolved' ? act('investigate', 'Investigating') : ''}${r.status !== 'resolved' ? act('resolve', 'Resolve', 'btn-turf') : act('reopen', 'Reopen')}${r.priority !== 'urgent' ? act('urgent', 'Mark urgent') : ''}</p></form>
+    <h2>History</h2><ul>${d.events.map(e => `<li>${when(e.at)} ${esc(e.actor)}: ${esc(e.action)}${e.detail ? ' – ' + esc(e.detail) : ''}</li>`).join('')}</ul>`);
 }

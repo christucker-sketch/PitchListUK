@@ -23,9 +23,19 @@ export async function requireCsrf(request,env) {
   if(request.headers.get('origin')!==origin||!same(c,header)||!c||c.length!==129)throw customerError('csrf_failed',403);
   const [nonce,signature]=c.split('.');if(!same(signature,await hmac(env.V3_SESSION_SECRET,nonce)))throw customerError('csrf_failed',403);
 }
-export async function rateLimit(db,key,{limit=10,seconds=3600,now=new Date().toISOString()}={}) {
-  const window=String(Math.floor(Date.parse(now)/1000/seconds)),safeKey=await hash(key);
-  const row=await stmt(db,`INSERT INTO customer_rate_limits(key,window,count) VALUES (?,?,1) ON CONFLICT(key) DO UPDATE SET window=excluded.window,count=CASE WHEN customer_rate_limits.window=excluded.window THEN count+1 ELSE 1 END RETURNING count`,safeKey,window).first();
+// Rate limits count requests per identifier (an IP address or an email address)
+// in a time window. The identifier is stored only as a keyed HMAC made with the
+// dedicated V3_RATE_LIMIT_SECRET, so it cannot be reversed by guessing addresses;
+// without that secret it falls back to the old unkeyed hash, so limiting never
+// switches off. seen_at lets the retention job delete counters unused for 30 days.
+// Transition: a keyed counter that starts in the same window as an old unkeyed
+// one carries its count over, so changing identifiers opens no gap.
+export const rateLimitSecret=env=>typeof env?.V3_RATE_LIMIT_SECRET==='string'&&env.V3_RATE_LIMIT_SECRET.length>=32?env.V3_RATE_LIMIT_SECRET:null;
+export async function rateLimit(db,key,{limit=10,seconds=3600,now=new Date().toISOString(),secret=null}={}) {
+  const window=String(Math.floor(Date.parse(now)/1000/seconds)),legacy=await hash(key),safeKey=secret?'k1:'+await hmac(secret,'rate-limit|'+key):legacy;
+  let row=await stmt(db,`INSERT INTO customer_rate_limits(key,window,count,seen_at) VALUES (?,?,1,?) ON CONFLICT(key) DO UPDATE SET window=excluded.window,count=CASE WHEN customer_rate_limits.window=excluded.window THEN count+1 ELSE 1 END,seen_at=excluded.seen_at RETURNING count`,safeKey,window,now).first();
+  if(secret&&row.count===1){const old=await stmt(db,'SELECT window,count FROM customer_rate_limits WHERE key=?',legacy).first();
+    if(old&&old.window===window&&old.count>0)row=await stmt(db,'UPDATE customer_rate_limits SET count=count+? WHERE key=? RETURNING count',old.count,safeKey).first();}
   if(row.count>limit)throw customerError('rate_limited',429);
 }
 export async function readText(request,maxBytes=32768) {

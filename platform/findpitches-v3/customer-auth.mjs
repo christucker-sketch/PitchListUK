@@ -1,7 +1,7 @@
 import {customerLanguage,i18n,signInMail} from './customer-localisation.mjs';
 import {SUPPORTED_MARKETS} from '../../web/findpitches-v3-web/server/catalogue-registry.mjs';
 import {hash} from './contract.mjs';
-import {stmt,cookies,opaqueToken,cookie,sessionCookie,previewCookie,safeNext,customerError,rateLimit,noteCustomerEvent} from './customer-security.mjs';
+import {stmt,cookies,opaqueToken,cookie,sessionCookie,previewCookie,safeNext,customerError,rateLimit,rateLimitSecret,noteCustomerEvent} from './customer-security.mjs';
 import {mailCredentialIsProxyReference} from './customer-mail.mjs';
 
 export async function previewAllowed(request,db,now) {
@@ -20,8 +20,8 @@ export async function issueChallenge(db,{email,next,now}) {
 }
 export async function requestLogin(request,env,body,{now,fetcher=fetch}={}) {
   const email=emailAddress(body.email),db=env.V3_CUSTOMER_DB,locale=customerLanguage(body.locale??i18n.route(safeNext(body.next)).language);
-  await rateLimit(db,'login/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:20,now});
-  await rateLimit(db,'login/email/'+email,{limit:5,now});
+  await rateLimit(db,'login/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:20,now,secret:rateLimitSecret(env)});
+  await rateLimit(db,'login/email/'+email,{limit:5,now,secret:rateLimitSecret(env)});
   if(!env.V3_EMAIL_API_KEY||!env.V3_EMAIL_FROM||mailCredentialIsProxyReference(env.V3_EMAIL_API_KEY))throw customerError('service_unavailable',503);
   let sender;try{sender=emailAddress(env.V3_EMAIL_FROM);}catch{throw customerError('service_unavailable',503);}
   const token=await issueChallenge(db,{email,next:body.next,now}),link=new URL('/api/v3/session/verify',request.url);link.searchParams.set('token',token);link.searchParams.set('lang',locale);
