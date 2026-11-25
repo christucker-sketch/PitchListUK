@@ -455,3 +455,24 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
 - Staging end to end: 45 of 45 checks passed. They cover pages, submit and verify and approve, duplicate review, verified publication with no leaks, organiser filled, withdrawal reflected on the site, and reconcile. No email was sent.
 - IndexNow (`2264943c`) now also announces meaningful updates and withdrawn or expired listings, after the live site reflects them, using the existing inventory change log. It never announces routine checks, internal changes or non-indexable pages, and never runs outside production. It ships with phase 2.
 - Report: `docs/direct-submissions/PHASE-2-REPORT.md` on `findpitches/direct-submissions`. Phase 2 production still needs explicit approval, the legal details, and approval of the legal texts.
+
+## Update, 25 November 2026, ~18:00 UTC: legal documents drafted and staged (not published)
+
+- `docs/legal/` on `findpitches/direct-submissions` (`b08b2943`, `99469da4`) contains:
+  - the privacy notice (with cookies), the terms (shared with PitchList), the organiser privacy notice and the submission terms (version `1.0-draft.1`);
+  - `COMPLIANCE-REPORT.md`;
+  - the draft Online Safety Act records.
+- Built into pages with `operations/findpitches-v3/build-legal-pages.mjs`. `--check` lists 22 open items: owner facts plus wording that depends on proposed fixes.
+- Staging site `c0907dea` (previous `6208a36a`): legal pages 28/28, Phase 2 pages 12/12.
+- Retention fix: the stored delivery copy now loses the contact at redaction.
+- The form separates accepting the terms from reading the privacy notice.
+- Key findings:
+  - FindPitches has no live privacy notice or terms (D1).
+  - Rate-limit hashes are unsalted and never pruned (D2).
+  - Sign-in links and the inbox are never pruned (D3).
+  - The catalogue keeps closed direct contacts (D5).
+  - Listing reports reach nobody (D15).
+  - Checkout lacks the 14-day information (D9).
+  - The DMCC subscription rules start 1 January 2027.
+  - The ICO fee is likely payable (GBP 52, or 47 by direct debit).
+- Production unchanged. Backup: `D:\FindPitches-Backups‚6-11-25-direct-phase1indpitches-direct-legal-99469da4.bundle`.
