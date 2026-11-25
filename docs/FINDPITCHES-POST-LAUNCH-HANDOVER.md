@@ -4,6 +4,26 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 25 November 2026, 13:05 UTC: direct submissions phase 1 LIVE in the catalogue (dormant)
+
+Approved by Chris. Catalogue only.
+
+- **What changed:**
+  - Migration `0004_direct.sql` applied to D1 `findpitches-catalogue` (12:24Z). Two nullable columns, empty on all rows.
+  - Worker `findpitches-catalogue` now runs **`e3462897-a658-4cf1-bc40-52c03373b8ee`**, built from an LF export of `d58a4fb2`.
+- **Not changed:** the site (`d940ed14`), the monitor, the customer DB, billing and Mycelium. No production direct secret: the direct pipeline is closed, and every `/direct/*` route and direct delivery returns 401.
+- **Verified:**
+  - The 12:30 rebuild on the old Worker after the migration was normal.
+  - The 13:00 rebuild on the new Worker was normal, and a live Pi delivery (12:59–13:01Z) was processed: 2 new US listings.
+  - Counts change only as that delivery explains: site 2,885 → 2,888.
+  - The Infinite Renewables URL is unchanged (200, `index,follow`, locked for anonymous visitors).
+  - Search and sitemap are unchanged (2,856 URLs); there are no paid-field leaks.
+  - The KV snapshot has no item with direct fields.
+- **D1 restore point** (before migration): `000009d8-00000000-0000512e-04957d2cd2313a4724a1beddf1b260c1`.
+- **Rollback (Worker only):** `npx wrangler@4 versions deploy "3a7c3847-7270-49b5-8d27-f7f320e6e3ac@100%" --name findpitches-catalogue --yes`. The columns stay.
+- **Evidence:** `findpitches-private\direct-submissions-phase1-production-2026-11-25\RECORD.md` and its captures.
+- Section 1's catalogue version, and the version in the 17 November update, are superseded by `e3462897`.
+
 ## Update, 25 November 2026, 12:00 UTC: direct submissions phase 1 built and verified on staging (nothing in production)
 
 Chris approved the direct-submissions design and authorised phase 1 in development and staging only. **Production is unchanged:** catalogue `3a7c3847`, site `d940ed14`, no migration, no secret.
