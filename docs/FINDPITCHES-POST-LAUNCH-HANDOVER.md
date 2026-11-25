@@ -449,3 +449,9 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
   - Key `910bdcd49f2ab62fa3c99a8277f7254b` is public; it will be served at `/<key>.txt`.
   - The first scheduled run announces every live page once; after that, only new listings and new static pages.
   - Not in production yet: it needs a customer site deploy.
+
+## Update, 25 November 2026, ~16:30 UTC: phase 2 staging verification complete; IndexNow extended
+
+- Staging end to end: 45 of 45 checks passed. They cover pages, submit and verify and approve, duplicate review, verified publication with no leaks, organiser filled, withdrawal reflected on the site, and reconcile. No email was sent.
+- IndexNow (`2264943c`) now also announces meaningful updates and withdrawn or expired listings, after the live site reflects them, using the existing inventory change log. It never announces routine checks, internal changes or non-indexable pages, and never runs outside production. It ships with phase 2.
+- Report: `docs/direct-submissions/PHASE-2-REPORT.md` on `findpitches/direct-submissions`. Phase 2 production still needs explicit approval, the legal details, and approval of the legal texts.
