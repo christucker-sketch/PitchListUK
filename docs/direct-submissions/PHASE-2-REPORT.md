@@ -1,0 +1,135 @@
+# Direct submissions phase 2: implementation report (staging only)
+
+25 November 2026. Branch `findpitches/direct-submissions`, worktree `C:\Users\ChrisT\PitchListUK-direct`: `9b3bf9d6` (code), `fb8bc7be` (staging config), `796bb64f` (technical debt). **Nothing from phase 2 is in production.** Production runs phase 1 only (catalogue `e3462897`, direct pipeline closed).
+
+## What was built
+
+| Area | Where | Notes |
+|---|---|---|
+| Submission form | `/advertise-a-pitch/submit/`; `advertise-submit.html`; `assets/js/pages/advertise-submit.js`; `POST /api/v3/direct/submissions` | Essentials only are mandatory. Every market, using the existing region registry. CSRF, signed form-load time (≥ 3 s, ≤ 24 h), Turnstile verified on the server, honeypot, rate limits (5 per IP per hour, 3 per email per day). |
+| Email verification | `GET\|POST /advertise-a-pitch/verify/` | Single use, 24 hours. GET only shows a confirmation button; POST from this site confirms. |
+| Moderation | `/ops/submissions` (list, detail, actions) | Magic-link session plus `V3_ADMIN_EMAILS` allowlist, checked server-side on every request. CSRF and Origin on every POST. See "Moderation" below. |
+| Durable delivery | `direct-core.mjs` and the catalogue's direct pipeline | See "Delivery" below. |
+| Availability lifecycle | `runLifecycle` in the 5-minute scheduled run | Confirmation after 60 days, reminder after 7, pause (withdrawn from the site) after 14 more, revival within 30 days, then archived. All four are configurable. At most two emails per cycle, sent 08:00–18:00 UTC. Dated listings close when they end. |
+| Organiser links | `GET\|POST /advertise-a-pitch/manage/` | Still available, filled, withdraw. GET changes nothing. |
+| Retention | `runLifecycle` | Unverified submissions deleted after 7 days. Contact details removed 90 days after rejection and 12 months after closing. The audit history holds no contact data. |
+| Email | `direct-mail.mjs` | See "Email" below. |
+| Rich listing pages | `opportunity.js`, `customer-ssr.mjs`, `shell.js` | See "Listing pages" below. |
+| Supply-side SEO | 7 pages, below | Static, server-rendered, indexable, self-canonical, in the sitemap, visible FAQs with FAQPage, WebPage and BreadcrumbList data, hreflang en-GB/en-US. |
+| Calls to action | Header ("Advertise your pitch – FREE"), footer, homepage hero and section, country/region band (server and client), listing pages | Click counts are anonymous. |
+| Organisers page | `/organisers.html`, `/organisers/` | 301 to `/advertise-a-pitch/`; internal links updated. |
+| Analytics | `supply_daily_counts` | See "Analytics" below. |
+| Legal drafts | `PRIVACY-NOTICE-DRAFT.md`, `SUBMISSION-TERMS-DRAFT.md` | For review. Not published and not linked; the form states they will be published before launch. |
+| Schema | `0003_direct_submissions.sql` (production dir) and `0004` (preview dir) | Additive: 5 new tables, nothing existing changed. |
+
+### Moderation
+
+- Lists: review, publishing, live, paused, closed and unverified, with the 30-day funnel.
+- Detail page:
+  - The original submission, kept unchanged.
+  - An editable published version.
+  - The private administrative contact, clearly labelled.
+  - Contact-in-text warnings.
+  - Duplicate candidates from the catalogue, each with "take over (keeps its URL)" and "different opportunity" choices.
+  - Actions: approve, reject (optional email), withdraw, mark filled, retry delivery, resend verification.
+  - Audit history and the email outbox.
+- Site-wide actions: reconcile (check, or check and repair) and republish all.
+
+### Delivery
+
+- **Durable:** state lives in D1. The exact record is stored per revision and resent unchanged on retry.
+- **Retries:** back-off of 1 min, 5 min, 15 min, 1 h, 3 h, then 6 h. After 3 failures the delivery shows as "failing"; refusals show as "failed".
+- **Live means served:** "published" is set only when the site's own snapshot serves the revision. The organiser's "live" email is sent only then.
+- **Statuses shown:** pending publication, published (verified live), failed, needs review, withdrawn.
+
+### Email
+
+- **Outside production:** outbox mode holds every message and sends none. A recipient allowlist applies to any send outside production.
+- **Production:** SMTP2GO, with Reply-To `listings@findpitches.com`. Only metadata is kept.
+
+### Listing pages
+
+- Description, pitch terms (with a "Free pitch" tag), trading, facilities and who can trade, each shown only when present.
+- A provenance ledger and the fraud notice ("does not collect pitch fees, deposits or other payments").
+- The contact panel is for subscribers only; free visitors see the existing Pro prompt.
+
+### Analytics
+
+- Supply page views, with robots excluded.
+- Allowlisted browser events (CTA clicks by placement, form started by market).
+- A server-side funnel: completed, verified, approved, published, confirmed, paused, filled.
+- No cookies, no visitor identifiers, no third parties.
+
+## Supply-side SEO page inventory
+
+| Path | Title | Intent targeted (not volume claims) |
+|---|---|---|
+| `/advertise-a-pitch/` | Advertise Your Street Food Pitch for Free \| FindPitches | Advertise a food truck or catering pitch for free; advertise market stalls; find street food traders; every trader type |
+| `/advertise-a-pitch/car-parks-retail-and-business-parks/` | Rent Space to a Food Truck or Market Trader \| FindPitches | Rent my land to a food truck; find a burger van for my site; mobile caterers for a car park; industrial estates and business parks |
+| `/advertise-a-pitch/ev-charging-stations/` | Food Trucks and Coffee Vans at EV Charging Stations \| FindPitches | Food trucks at EV charging stations; coffee van at a charging hub |
+| `/advertise-a-pitch/pubs-and-hospitality/` | Food Trucks and Pop-Ups at Pubs, Cafés and Venues \| FindPitches | Food truck for my pub; rent space to a coffee van |
+| `/advertise-a-pitch/markets-and-events/` | Advertise Market Stalls and Trader Spaces for Free \| FindPitches | Find vendors for a festival; street food traders for an event; advertise market stalls; craft fairs |
+| `/advertise-a-pitch/hosting-traders-on-your-site/` | Hosting a Food Truck or Market Stall on Your Site: A Checklist \| FindPitches | Guidance for landowners (permission, street trading, planning, insurance, gas and electrics, terms), hedged and not legal advice |
+| `/us/advertise-vendor-space/` | List Vendor Space for Food Trucks and Vendors – Free \| FindPitches | US vocabulary; city and county permits, health department, commissary, certificate of insurance |
+| `/advertise-a-pitch/submit/` | Advertise your pitch for free \| FindPitches | The form: noindex, follow, not in the sitemap |
+
+Each content page has 549 to 838 words, distinct guidance and 4 to 7 visible FAQs. There are no statistics, testimonials or success stories, and no customer is named. Content lives in `operations/findpitches-v3/build-supply-pages.mjs`: edit it there and re-run.
+
+## Security assessment
+
+- **Untrusted input everywhere:**
+  - Server-side validation with length caps.
+  - URLs only through `publicUrl`.
+  - Plain text only; every value is escaped where it is rendered, and admin pages run no script.
+  - The catalogue re-validates (`cleanDetails`).
+- **Authorisation:**
+  - Admin routes check session plus allowlist on every request.
+  - CSRF uses a signed cookie and form value, plus an Origin check.
+  - Organiser links are hashed, single-purpose and expiring.
+  - The verify token is single use.
+  - Every state change is a POST.
+- **Spam:** Turnstile verified on the server (it fails closed without a secret), a signed form time, a honeypot, and IP and email rate limits.
+- **Contact details in free text:**
+  - The browser warns the organiser while typing.
+  - The server flags email addresses, phone numbers, web addresses, social handles and "call or WhatsApp me" phrasing in every public field.
+  - The administrator sees a warning.
+  - **Approval is blocked** until the text is edited or explicitly accepted, and the acceptance is recorded in the audit history.
+- **Private and subscriber-only data:** the administrative contact never leaves the customer DB. The enquiry contact appears only in the catalogue's restricted field and the subscriber view. Tests assert both are absent from:
+  - anonymous HTML
+  - embedded SEO JSON
+  - structured data
+  - public APIs
+  - the sitemap and logs.
+
+  Every response is `private, no-store`, so no shared cache can serve one visitor's view to another.
+- **Email:** never sent outside production. In production, only metadata is stored.
+- **Secrets:** none in Git (staged diffs scanned). Staging tokens live only in `findpitches-private`.
+
+## Tests
+
+- **New:** `tests/findpitches-v3/direct-submissions.test.mjs`, 11 of 11 pass.
+- **Updated:** three existing tests that expected the old organisers page.
+- **Regression:** catalogue 76/78 and V3 599/610, with exactly the failures already present on production code (see `TECHNICAL-DEBT-TEST-FAILURES.md`). Billing, authentication and subscription tests all pass.
+
+## Production deployment plan (needs your approval; not done)
+
+1. **Prerequisites:**
+   - Legal texts approved and published as pages.
+   - Turnstile widget created.
+   - `listings@findpitches.com` routing rule.
+   - SMTP2GO limit checked.
+   - Administrator email confirmed.
+2. **Backups:** D1 restore points for the customer DB and the catalogue; repository bundle.
+3. **Catalogue:** `wrangler secret put CATALOGUE_DIRECT_TOKEN` (new random value). This opens the direct pipeline to that token only.
+4. **Customer DB:** apply `0003_direct_submissions.sql` with a config whose `migrations_dir` is `operations/findpitches-v3/customer-production-migrations` (0001 and 0002 were applied this way).
+5. **Customer site:**
+   - Add the `CATALOGUE` service binding and vars: `V3_DIRECT_SUBMISSIONS=live`, `V3_DIRECT_MAIL=send`, `V3_DIRECT_REPLY_TO`, `TURNSTILE_SITE_KEY`, `V3_ADMIN_EMAILS`.
+   - Add secrets `TURNSTILE_SECRET` and `CATALOGUE_DIRECT_TOKEN`.
+   - `versions upload --keep-vars` from an LF export, then `compare-versions`, then 10% → 100%.
+6. **Verify:**
+   - Pages, sitemap and canonicals.
+   - Existing listings and billing unchanged.
+   - One real end-to-end submission by you.
+   - Leak checks.
+
+**Rollback:** `versions deploy d940ed14…@100%` for the site. The new tables sit unused, and removing the catalogue's direct secret closes the pipeline.
