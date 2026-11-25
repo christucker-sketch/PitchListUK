@@ -504,4 +504,4 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
 - **Read next:**
   - `docs/legal/COMPLIANCE-REPORT.md` (open items with labels);
   - `docs/legal/RELEASE-PLAN.md`.
-- **Backup:** `D:\FindPitches-Backups‚6-11-25-direct-phase1indpitches-compliance-2602e1fd.bundle` (verified). Holds all three branches.
+- **Backup:** `D:\FindPitches-Backups\2026-11-25-direct-phase1\findpitches-compliance-2602e1fd.bundle` (verified). Holds all three branches.
