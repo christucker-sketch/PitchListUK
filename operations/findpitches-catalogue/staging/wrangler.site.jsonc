@@ -36,10 +36,25 @@
   "kv_namespaces": [
     { "binding": "CATALOGUE_KV", "id": "38c425b4e661440c9f2b86f17a1d178f" }
   ],
+  // Direct submissions (phase 2, 25 November 2026): approved listings are
+  // delivered to the STAGING catalogue only. Secrets for this, never committed:
+  //   CATALOGUE_DIRECT_TOKEN  the staging catalogue's direct-pipeline token
+  //   TURNSTILE_SECRET        Cloudflare's published always-pass TEST secret on staging
+  "services": [{ "binding": "CATALOGUE", "service": "findpitches-catalogue-staging" }],
+  // The scheduled run delivers, verifies and runs the availability lifecycle.
+  "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
     "V3_CUSTOMER_MODE": "restricted_shadow_preview",
     "V3_STRIPE_MODE": "unconfigured",
     "V3_CHECKOUT_ENABLED": "disabled",
-    "CATALOGUE_SOURCE": "snapshot"
+    "CATALOGUE_SOURCE": "snapshot",
+    "V3_DIRECT_SUBMISSIONS": "staging",
+    // Staging never sends email: every message is held in the outbox and shown to the administrator.
+    "V3_DIRECT_MAIL": "outbox",
+    "V3_DIRECT_LINK_ORIGIN": "https://findpitches-catalogue-staging-site.ctucker.workers.dev",
+    // Cloudflare's published always-pass TEST site key (staging only).
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    // A test identity, signed in through /preview/test-login; no real mailbox.
+    "V3_ADMIN_EMAILS": "staging-admin@example.com"
   }
 }
