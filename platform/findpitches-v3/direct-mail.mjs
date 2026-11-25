@@ -99,6 +99,12 @@ export async function sendDirectMail(env, { to, template, vars, submissionId = n
     if (mode === 'outbox') return await record('held');
     if (!allowed(env, recipient)) return await record('blocked', 'recipient_not_allowed_outside_production');
     if (!env.V3_EMAIL_API_KEY || !env.V3_EMAIL_FROM) return await record('failed', 'mail_not_configured');
+    // The SMTP2GO account (1,000 emails a month, 25 November 2026) also sends
+    // subscribers' sign-in links. This workflow stops below a monthly cap so it
+    // can never use them up; anything held back is retried next month.
+    const cap = Number(env.V3_DIRECT_MAIL_MONTHLY_CAP ?? 700);
+    const used = (await stmt(db, "SELECT COUNT(*) AS n FROM direct_outbox WHERE status='sent' AND created_at>=?", now.slice(0, 7) + '-01').first()).n;
+    if (!(used < cap)) return await record('blocked', 'monthly_cap');
     const response = await fetcher('https://api.smtp2go.com/v3/email/send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ api_key: env.V3_EMAIL_API_KEY, sender: env.V3_EMAIL_FROM, to: [recipient], subject, text_body: body,
         ...(env.V3_DIRECT_REPLY_TO ? { custom_headers: [{ header: 'Reply-To', value: env.V3_DIRECT_REPLY_TO }] } : {}) }), signal: AbortSignal.timeout(20000) });

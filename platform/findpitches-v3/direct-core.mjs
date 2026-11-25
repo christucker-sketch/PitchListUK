@@ -304,17 +304,22 @@ export async function organiserAction(env, token, action, now, { fetcher = fetch
 export async function runLifecycle(env, now, { limit = 10, fetcher = fetch } = {}) {
   const db = env.V3_CUSTOMER_DB, cfg = lifecycle(env), hour = new Date(now).getUTCHours(), daytime = hour >= 8 && hour < 18, out = { confirmations: 0, reminders: 0, paused: 0, archived: 0, purged: 0, redacted: 0 };
   const today = now.slice(0, 10);
+  // A confirmation or reminder counts only if it actually went (or, outside
+  // production, was held in the outbox); otherwise the next run tries again.
   const mailTo = async (sub, template, extra = {}) => { const c = contactOf(sub), manage = await issueToken(db, sub.id, 'manage', 180, now);
-    await sendDirectMail(env, { to: c.email, template, vars: { name: c.name, title: publicFields(sub).title, manage: link(env, '/advertise-a-pitch/manage/', manage), grace_days: cfg.grace, revive_days: cfg.revive, ...extra }, submissionId: sub.id, now, fetcher }); };
+    const r = await sendDirectMail(env, { to: c.email, template, vars: { name: c.name, title: publicFields(sub).title, manage: link(env, '/advertise-a-pitch/manage/', manage), grace_days: cfg.grace, revive_days: cfg.revive, ...extra }, submissionId: sub.id, now, fetcher });
+    return ['sent', 'held'].includes(r.status); };
   if (daytime) {
     for (const sub of (await stmt(db, "SELECT * FROM direct_submissions WHERE status='published' AND next_confirmation_at<=? AND confirmation_sent_at IS NULL LIMIT ?", now, limit).all()).results) {
       const p = publicFields(sub);
       // A dated listing that has ended needs no confirmation: it is closed.
       if ((p.event_end ?? p.event_start) && (p.event_end ?? p.event_start) < today) { await set(db, sub.id, { status: 'archived', closed_at: now }, now); await logEvent(db, sub.id, 'system', 'archived', 'event ended', now); out.archived++; continue; }
-      await mailTo(sub, 'confirm'); await set(db, sub.id, { confirmation_sent_at: now }, now); await logEvent(db, sub.id, 'system', 'confirmation_sent', null, now); await count(db, 'confirmation_sent', sub.market, now); out.confirmations++;
+      if (!await mailTo(sub, 'confirm')) continue;
+      await set(db, sub.id, { confirmation_sent_at: now }, now); await logEvent(db, sub.id, 'system', 'confirmation_sent', null, now); await count(db, 'confirmation_sent', sub.market, now); out.confirmations++;
     }
     for (const sub of (await stmt(db, "SELECT * FROM direct_submissions WHERE status='published' AND reminder_sent_at IS NULL AND confirmation_sent_at<=? LIMIT ?", plus(now, -cfg.reminder), limit).all()).results) {
-      await mailTo(sub, 'reminder'); await set(db, sub.id, { reminder_sent_at: now }, now); await logEvent(db, sub.id, 'system', 'reminder_sent', null, now); out.reminders++;
+      if (!await mailTo(sub, 'reminder')) continue;
+      await set(db, sub.id, { reminder_sent_at: now }, now); await logEvent(db, sub.id, 'system', 'reminder_sent', null, now); out.reminders++;
     }
   }
   for (const sub of (await stmt(db, "SELECT * FROM direct_submissions WHERE status='published' AND reminder_sent_at<=? LIMIT ?", plus(now, -cfg.grace), limit).all()).results) {

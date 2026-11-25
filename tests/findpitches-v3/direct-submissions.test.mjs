@@ -380,3 +380,25 @@ test('a likely duplicate of a discovered listing waits for the administrator, wh
   const held = s.catDb.sqlite.prepare('SELECT * FROM listings WHERE id=?').get(discovered);
   assert.equal(held.origin, 'direct'); assert.equal(held.imported_from, 'producer:fdx1_' + '2'.repeat(20));
 });
+
+test('email stays inside the shared SMTP2GO allowance, and a held-back confirmation is retried rather than counted', async t => {
+  const s = stack(t, { extra: { V3_DIRECT_MAIL: 'send', V3_DIRECT_MAIL_ALLOW: '@example.org', V3_DIRECT_MAIL_MONTHLY_CAP: '2', V3_EMAIL_API_KEY: 'api-fixture', V3_EMAIL_FROM: 'noreply@findpitches.com', V3_DIRECT_REPLY_TO: 'listings@findpitches.com' } });
+  await preview(s); await seed(s);
+  const before = sent.length;
+  await submission(s); // verify email: sent (1 of 2)
+  assert.equal(sent.length, before + 1);
+  assert.deepEqual(sent.at(-1).custom_headers, [{ header: 'Reply-To', value: 'listings@findpitches.com' }]);
+  const { sendDirectMail } = await import('../../platform/findpitches-v3/direct-mail.mjs');
+  const now = new Date().toISOString();
+  assert.equal((await sendDirectMail(s.env, { to: 'someone@gmail.com', template: 'verify', vars: { name: 'x', title: 'x', link: 'x' }, now })).status, 'blocked', 'outside production only allowlisted recipients');
+  assert.equal((await sendDirectMail(s.env, { to: 'a@example.org', template: 'verify', vars: { name: 'x', title: 'x', link: 'x' }, now })).status, 'sent'); // 2 of 2
+  assert.equal((await sendDirectMail(s.env, { to: 'b@example.org', template: 'verify', vars: { name: 'x', title: 'x', link: 'x' }, now })).status, 'blocked');
+  assert.equal(outbox(s, 'verify').detail, 'monthly_cap');
+  assert.ok(outbox(s, 'verify').body_text.includes('Confirm'), 'outside production the text is kept for the administrator');
+  // A published listing whose confirmation is capped: not marked as sent, so it is retried, and never paused for silence.
+  const id = onlySub(s).id;
+  s.db.sqlite.prepare("UPDATE direct_submissions SET status='published', published_at=?, next_confirmation_at=?, verified_at=? WHERE id=?").run(now, now, now, id);
+  const day = new Date(); day.setUTCHours(10, 0, 0, 0);
+  await core.runLifecycle(s.env, day.toISOString());
+  assert.equal(subRow(s, id).confirmation_sent_at, null);
+});
