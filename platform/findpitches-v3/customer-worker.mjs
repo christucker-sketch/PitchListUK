@@ -14,6 +14,7 @@ import {budgetDay} from './serper-usage.mjs';
 import {verifyNativeMailSettings,mailCredentialIsProxyReference} from './customer-mail.mjs';
 import {seoPageBody,opportunityBody,opportunityMeta} from './customer-ssr.mjs';
 import {isDirectPath,directRoute,countPageView} from './direct-routes.mjs';
+import {LEGAL_PAGES} from './legal-versions.mjs';
 import {directTick,directEnabled} from './direct-core.mjs';
 import {indexNowKey,indexNowKeyFile,indexNowTick} from './indexnow.mjs';
 import {MARKETS} from '../../web/findpitches-v3-web/server/catalogue-registry.mjs';
@@ -186,7 +187,7 @@ async function html(request,env,now) {
   const recovery=['/account.html','/billing.html','/pricing.html','/pricing/','/saved.html','/alerts.html'].includes(path);
   // These documents contain no inventory facts. Their browser API requests
   // still read fresh proof; SEO/detail pages and sitemaps remain proof-bound.
-  const shellDocument=['/','/index.html','/finder.html','/crawler',SUBMIT_PAGE].includes(path)||Object.hasOwn(SUPPLY_PAGES,path)||/^\/(?:uk|us|ca|au|ie|nz|sg|hk|fr)\/find-pitches\/$/.test(path);
+  const shellDocument=['/','/index.html','/finder.html','/crawler',SUBMIT_PAGE].includes(path)||Object.hasOwn(SUPPLY_PAGES,path)||Object.hasOwn(LEGAL_PAGES,path)||/^\/(?:uk|us|ca|au|ie|nz|sg|hk|fr)\/find-pitches\/$/.test(path);
   // Detail HTML metadata needs only this entity. The browser's detail API
   // still reads its country for related listings. The URL country is no proof.
   // Country/category SEO and sitemaps still require complete global counts.
@@ -194,9 +195,9 @@ async function html(request,env,now) {
   const snapshot=recovery||shellDocument?null:await readCatalogue(env,now,entityId(listingId)?{ids:[listingId]}:{}),rows=snapshot?.rows??[],ms=markets(rows),rs=Object.fromEntries(ms.map(m=>[m.code,regions(m.code,rows)]));
   if(sitemap){const live=ms.filter(m=>m.launch_status==='live'),entries=[{path:'/'},...Object.keys(SUPPLY_PAGES).map(path=>({path})),...live.flatMap(m=>seo.pages(m,inventory(rows,m.code,seoConfig.intentsFor(m.code),now),rs[m.code]).filter(p=>p.indexable))];entries.push(...rows.filter(row=>live.some(m=>m.code===row.market)).map(row=>({path:row.canonical_path,lastmod:/^\d{4}-\d{2}-\d{2}/.test(row.checked?.last_checked??'')?row.checked.last_checked.slice(0,10):undefined})));if(env.V3_LOCALISATION_ENABLED!=='false'&&env.V3_LOCALISATION_INDEXABLE==='true')entries.push(...entries.flatMap(entry=>['de','fr'].map(lang=>({...entry,path:i18n.pathFor(entry.path,lang)}))));return text(seo.sitemapXml(entries,budgetDay(now)),200,{'Content-Type':'application/xml'});}
   let d,template,routeQuery='';
-  const staticPages={'/':'index.html','/index.html':'index.html','/finder.html':'finder.html','/opportunity.html':'opportunity.html','/seo.html':'seo.html','/pricing.html':'pricing.html','/pricing/':'pricing.html','/account.html':'account.html','/billing.html':'billing.html','/saved.html':'saved.html','/alerts.html':'alerts.html','/crawler':'crawler.html',...SUPPLY_PAGES,[SUBMIT_PAGE]:'advertise-submit.html'};
+  const staticPages={'/':'index.html','/index.html':'index.html','/finder.html':'finder.html','/opportunity.html':'opportunity.html','/seo.html':'seo.html','/pricing.html':'pricing.html','/pricing/':'pricing.html','/account.html':'account.html','/billing.html':'billing.html','/saved.html':'saved.html','/alerts.html':'alerts.html','/crawler':'crawler.html',...SUPPLY_PAGES,...LEGAL_PAGES,[SUBMIT_PAGE]:'advertise-submit.html'};
   if(staticPages[path])template=staticPages[path];else {d=seo.resolve(path,{markets:ms,regions:rs});if(d.kind==='redirect')return text('',301,{Location:i18n.pathFor(d.to,lang)});if(d.kind==='not_found')return text('Page not found',404);if(d.kind==='app'){const u=new URL(d.to,url);template=u.pathname.split('/').at(-1);routeQuery=u.searchParams.toString();}else{template='seo.html';routeQuery=new URLSearchParams({path:d.path}).toString();}}
-  const asset=await env.ASSETS.fetch(new URL('/'+template,url).href);if(!asset.ok)return text('Page unavailable',503);let markup=localisedDocument(await asset.text(),lang),meta='',body=null,title=null,robots=production(env)&&['index.html','crawler.html',...Object.values(SUPPLY_PAGES)].includes(template)?'index,follow':'noindex,follow';
+  const asset=await env.ASSETS.fetch(new URL('/'+template,url).href);if(!asset.ok)return text('Page unavailable',503);let markup=localisedDocument(await asset.text(),lang),meta='',body=null,title=null,robots=production(env)&&['index.html','crawler.html',...Object.values(SUPPLY_PAGES),...Object.values(LEGAL_PAGES)].includes(template)?'index,follow':'noindex,follow';
   if(d&&d.kind==='page') {
     const inv=inventory(rows,d.market,seoConfig.intentsFor(d.market),now),s=search(rows,{...seo.filters(d),page_size:12},null,now),m=ms.find(m=>m.code===d.market),originalMeta=seo.meta(d,{market:m,markets:ms,regions:rs[d.market],inventory:inv,inventories:{[d.market]:inv},search:s,visible:s.results,regionPath:ancestors(d.market,d.region?.id),today:budgetDay(now)}),M=i18n.meta(originalMeta,d,m,lang,env.V3_LOCALISATION_INDEXABLE==='true');
     title=M.title;robots=M.robots;meta=`<meta name="description" content="${esc(M.description)}"><link rel="canonical" href="${esc(M.canonical)}">`+(M.indexable?og(M.title,M.description,M.canonical):'')+M.hreflang.map(h=>`<link rel="alternate" hreflang="${esc(h.lang)}" href="${esc(h.href)}">`).join('')+M.jsonld.map(j=>`<script type="application/ld+json">${jsonld(j)}</script>`).join('');

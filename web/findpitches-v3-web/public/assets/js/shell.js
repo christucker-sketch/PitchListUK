@@ -205,7 +205,7 @@
         <p class="muted" style="margin:0 0 16px">${esc(reason || 'Enter your email and we’ll send you a sign-in link. No password needed.')}</p>
         <form id="si" novalidate><div class="field"><label for="siEmail">Email address</label><input class="input" id="siEmail" type="email" autocomplete="email" placeholder="you@yourstall.com" required></div>
         <button class="btn btn-turf" style="width:100%;margin-top:12px" type="submit">Email me a sign-in link</button>
-        <p class="muted" style="font-size:.84rem;margin:10px 0 0">New here? The same link creates your free account.</p></form>
+        <p class="muted" style="font-size:.84rem;margin:10px 0 0">New here? The same link creates your free account.</p><p class="muted" style="font-size:.84rem;margin:6px 0 0">See our <a href="/privacy/">privacy notice</a> and <a href="/terms/">terms</a>.</p></form>
         <div id="siSent" hidden><p style="margin:6px 0 0" role="status">Check your inbox: we’ve sent a link to <b id="siTo"></b>.</p>
           <p class="muted" id="siHelp" style="font-size:.86rem;margin:8px 0 0">It works once and expires in 15 minutes. You can close this window.</p>
           <div id="siMock" hidden>${draftNote('no email is sent. Use the button below as if you’d clicked the link in the email.')}
@@ -437,7 +437,7 @@
       <div><h2 class="fh">Markets</h2><ul>${state.markets.map(c => uiHTML`<li><a href="${LIVE ? R.draft.finder(c.code) : R.href.seo(R.marketPath(c.code))}">${esc(c.name)}</a>${c.launch_status === 'live' ? '' : uiHTML(' <span class="soon">· coming soon</span>')}</li>`).join('')}</ul></div>
       <div><h2 class="fh">For traders</h2><ul><li><a href="finder.html">Find pitches</a></li>${LIVE ? '' : uiHTML`<li><a href="${R.href.seo(R.marketPath(state.m().launch_status === 'live' ? state.market : (state.live[0] || {}).code || 'GB'))}">Browse by place &amp; type</a></li><li><a href="finder.html?type=sport">Sports event pitches</a></li>`}<li><a href="saved.html">Saved pitches</a></li>${LIVE ? '' : uiHTML('<li><a href="alerts.html">Alerts</a></li>')}<li><a href="pricing.html">Pricing</a></li></ul></div>
       <div><h2 class="fh">FindPitches</h2><ul><li><a href="/advertise-a-pitch/" data-track="advertise_cta" data-placement="footer"><b>Advertise your pitch – free</b></a></li><li><a href="/advertise-a-pitch/hosting-traders-on-your-site/">Hosting traders on your site</a></li><li><a href="index.html#checked">How we check listings</a></li><li><a href="account.html">Your account</a></li></ul></div>
-      </div><div class="wrap bottom"><span>© 2026 FindPitches</span><span>We list opportunities and link to organisers. Organisers choose their traders.</span></div></footer>`;
+      </div><div class="wrap bottom"><span>© 2026 FindPitches</span><span><a href="/privacy/">Privacy</a> · <a href="/privacy/#cookies-and-similar-technologies">Cookies</a> · <a href="/terms/">Terms</a> · <a href="/submission-terms/">Advertising terms</a></span><span>We list opportunities and link to organisers. Organisers choose their traders.</span></div></footer>`;
   }
 
   // "Try again" buttons (no inline event handlers: the CSP forbids them).

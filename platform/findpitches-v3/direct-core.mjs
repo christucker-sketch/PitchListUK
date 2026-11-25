@@ -12,6 +12,7 @@
 //   any open status -> rejected | withdrawn | filled; published -> unconfirmed -> archived
 // Delivery state (whether the catalogue and the site reflect the status):
 //   pending -> awaiting_verification -> live | needs_review | failed
+import { LEGAL_VERSIONS } from './legal-versions.mjs';
 import { stmt, opaqueToken, hmac, same, rateLimit, cookies } from './customer-security.mjs';
 import { signedCustomer } from './customer-auth.mjs';
 import { hash } from './contract.mjs';
@@ -23,7 +24,9 @@ import { publicUrl } from '../findpitches-catalogue/model.mjs';
 import { readCatalogue } from './customer-catalogue.mjs';
 import { sendDirectMail } from './direct-mail.mjs';
 
-export const TERMS_VERSION = 'draft-2026-11-25', PRIVACY_VERSION = 'draft-2026-11-25';
+// The versions of the submission terms (accepted) and the organiser privacy notice
+// (shown, not consented to) recorded with each submission; generated from docs/legal/.
+export const TERMS_VERSION = LEGAL_VERSIONS['submission-terms'], PRIVACY_VERSION = LEGAL_VERSIONS['organiser-privacy'];
 const DAY = 86400000;
 const iso = ms => new Date(ms).toISOString();
 const plus = (now, days) => iso(Date.parse(now) + days * DAY);
@@ -216,6 +219,9 @@ export function buildRecord(sub, expect, revision, now) {
     website: p.website || null, application_url: enquiry.application_url || null,
     details: { description: p.description, rent_text: p.rent_text || (p.free_pitch ? 'Free' : null), free_pitch: p.free_pitch === true, trading: p.trading, busiest_times: p.busiest_times,
       facilities: { electricity: p.electricity, water: p.water, toilets: p.toilets, other: p.facilities_other }, requirements: p.requirements, trader_types: p.trader_types },
+    // Closed records still carry the contact: the catalogue needs a route on every
+    // direct record (model.mjs). Clearing it there needs a catalogue change (proposed
+    // in docs/legal/COMPLIANCE-REPORT.md), not made here.
     contact: { name: enquiry.name ?? null, email: enquiry.email ?? null, phone: enquiry.phone ?? null },
   };
 }
@@ -341,7 +347,9 @@ export async function runLifecycle(env, now, { limit = 10, fetcher = fetch } = {
   }
   for (const sub of (await stmt(db, "SELECT * FROM direct_submissions WHERE redacted_at IS NULL AND ((status='rejected' AND updated_at<=?) OR (status IN ('filled','withdrawn','archived') AND closed_at<=?)) LIMIT ?", plus(now, -90), plus(now, -365), limit).all()).results) {
     const strip = json => { if (!json) return json; const v = JSON.parse(json); return JSON.stringify({ ...v, enquiry: { name: null, email: null, phone: null, application_url: v.enquiry?.application_url ?? null } }); };
-    await set(db, sub.id, { contact_json: '{"redacted":true}', submitted_json: strip(sub.submitted_json), published_json: strip(sub.published_json), redacted_at: now }, now);
+    // The stored delivery copy loses its contact too (it is never resent once closed).
+    const stripRecord = json => { if (!json) return json; const v = JSON.parse(json); return JSON.stringify({ ...v, contact: { name: null, email: null, phone: null } }); };
+    await set(db, sub.id, { contact_json: '{"redacted":true}', submitted_json: strip(sub.submitted_json), published_json: strip(sub.published_json), delivery_record: stripRecord(sub.delivery_record), redacted_at: now }, now);
     await stmt(db, 'DELETE FROM direct_outbox WHERE submission_id=?', sub.id).run();
     await logEvent(db, sub.id, 'system', 'contact_details_deleted', null, now); out.redacted++;
   }

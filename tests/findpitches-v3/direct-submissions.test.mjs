@@ -301,6 +301,12 @@ test('the availability lifecycle: confirmation, reminder, pause off the site, re
   assert.ok(outbox(s, 'admin_filled'));
   await core.processDeliveries(s.env, at(95, 11));
   assert.equal(s.catDb.sqlite.prepare("SELECT status_reason FROM listings WHERE origin='direct'").get().status_reason, 'direct_filled');
+  // A year after closing, the submission keeps no contact details anywhere, including its stored delivery copy.
+  await core.runLifecycle(s.env, at(95 + 366));
+  const kept = JSON.stringify(subRow(s, sub.id));
+  assert.ok(subRow(s, sub.id).redacted_at);
+  for (const v of [...PRIVATE, ...ENQUIRY]) assert.ok(!kept.includes(v), 'redacted submission keeps no contact: ' + v);
+  assert.equal(s.db.sqlite.prepare('SELECT COUNT(*) AS n FROM direct_outbox WHERE submission_id=?').get(sub.id).n, 0);
 });
 
 test('after a catalogue rollback, reconciliation finds every mismatch and republishing repairs it', async t => {

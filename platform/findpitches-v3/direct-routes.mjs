@@ -77,7 +77,7 @@ export async function directRoute(request, env, now, { html, json, fetcher = fet
       const button = (action, label, cls = 'btn-line') => `<form method="post" class="inline"><input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="action" value="${action}"><button class="btn ${cls}" type="submit">${label}</button></form>`;
       return html(doc('Your listing', `<h1>${esc(f.title)}</h1><p>Status: <b>${esc(STATUS[sub.status] ?? sub.status)}</b>${url2 ? ` · <a href="${esc(url2)}">View it on FindPitches</a>` : ''}</p>` +
         (open ? `<div class="card"><h2>Is the ${esc(f.category === 'market' ? 'stall' : 'pitch')} still available?</h2><div class="row">${button('available', 'Yes, it is still available', 'btn-turf')}${button('filled', 'It has been filled')}${button('withdraw', 'Withdraw the listing')}</div></div>` : '<p>This listing is closed. To advertise again, <a href="/advertise-a-pitch/submit/">submit a new listing</a>.</p>') +
-        `<p class="muted">To change the details, reply to any email from us.</p>`));
+        `<p class="muted">To change the details, reply to any email from us.</p><p class="muted">Your listing is covered by our <a href="/submission-terms/">terms for advertising an opportunity</a>. See the <a href="/organiser-privacy/">organiser privacy notice</a> for how we use your details.</p>`));
     }
     if (method === 'POST') {
       if (!sameOrigin(request)) throw customerError('forbidden', 403);
