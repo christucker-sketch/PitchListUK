@@ -4,6 +4,52 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 25 November 2026, 12:00 UTC: direct submissions phase 1 built and verified on staging (nothing in production)
+
+Chris approved the direct-submissions design and authorised phase 1 in development and staging only. **Production is unchanged:** catalogue `3a7c3847`, site `d940ed14`, no migration, no secret.
+
+- **Code.**
+  - Branch `findpitches/direct-submissions` (local only), worktree `C:\Users\ChrisT\PitchListUK-direct`. Commits `2d97dcf6`, `0fb7bf32` and `d58a4fb2`, based on `9fc47cd4`.
+  - Backup: `D:\FindPitches-Backups\2026-11-25-direct-phase1\` (bundle verified; refresh it after further commits).
+- **What it adds.**
+  - **The `direct` pipeline:** a third catalogue pipeline, with its own token `CATALOGUE_DIRECT_TOKEN`, for organisers' own listings approved by an administrator. It is dormant until that token is set.
+  - **Optional `details`:** description, terms, facilities, availability, and a subscriber-only enquiry contact.
+  - **Revision-ordered, idempotent delivery:** per-record receipts, plus `/direct/status`, `/direct/candidates` and `/direct/flags`.
+  - **Takeover of an existing listing:** keeps its id, URL and identity keys.
+  - **Cross-pipeline duplicate guard:** a strong match needs a decision, and a discovered twin is not listed again.
+  - **Protection from automated change:** direct listings are never source-checked and never re-judged by assess().
+  - **Rollback self-repair at the next rebuild.**
+- **Schema.** Migration `0004_direct.sql` adds two nullable columns (`details` and `origin_revision`). It is pending in production and applied on staging.
+- **Regression.**
+  - `operations/findpitches-catalogue/regression-fingerprint.mjs` on real data is identical to `9fc47cd4` on all 16 checkpoints: rows, snapshot bytes, free and paid site rows, and searches.
+  - The suites show only the failures that already existed on `9fc47cd4`:
+    - catalogue 76/78: two date-dependent UK count tests
+    - V3 591/599: environment and date failures.
+  - 11 new tests pass.
+- **Staging.** Catalogue `findpitches-catalogue-staging` now runs `ed2b766d` (`d58a4fb2`) with a staging-only direct token.
+  - The rollback baseline `e70ded55` is the production code.
+  - 28 scenario checks pass: 18 forward, 4 rolled back, 6 restored.
+  - Neither site version leaks anything to an anonymous visitor.
+  - Staging holds three labelled test listings, and two staging listings (Heysham, Oxford) were taken over for the test.
+  - Evidence and scripts: `findpitches-private\direct-submissions-phase1-staging-2026-11-25\` (start with `RECORD.md`).
+- **Rollback facts, verified on staging.**
+  - The previous catalogue version keeps every direct row and its details.
+  - It never publishes details, so no contact data reaches the snapshot.
+  - It hides contact-only listings (`missing_route`) and refuses direct deliveries (401).
+  - It may create a stray row for a taken-over page.
+  - Rolling forward restores the hidden listings at the next rebuild and ignores the stray row.
+  - Re-delivering each direct listing with a new revision restores anything it overwrote.
+  - Audit query: `SELECT s.id, s.status, d.id FROM listings d JOIN listings s ON s.origin||':'||s.origin_ref=d.imported_from WHERE d.origin='direct' AND s.id<>d.id`. Exclude any published row with `/review` `EXCLUDE-DUPLICATE`.
+- **Proposed production change: awaiting approval, not done.**
+  1. Record a D1 bookmark.
+  2. `d1 migrations apply findpitches-catalogue --remote` (0004 only).
+  3. Confirm a normal rebuild on `3a7c3847`.
+  4. `wrangler deploy --config operations/findpitches-catalogue/wrangler.jsonc` from an LF `git archive` export of `d58a4fb2`.
+
+  No secret and no site deploy in phase 1. Rollback: `npx wrangler@4 versions deploy "3a7c3847-7270-49b5-8d27-f7f320e6e3ac@100%" --name findpitches-catalogue --yes`.
+- **Deploy from an LF export.** A fresh Windows checkout has CRLF assets, whose bytes differ from what production serves. Always deploy from an LF `git archive` export.
+- **Search Console.** DNS for findpitches.com carries a `google-site-verification` TXT record, so a Search Console property has been verified since the 16 November note in section 10. Its indexing data is visible only in Chris's Google account.
+
 ## Update, 25 November 2026, 10:30 UTC: first directly submitted listing published
 
 An operational data change, approved by Chris. No code, configuration, schema, migration or deployment changed, and no other listing was touched.
