@@ -39,13 +39,15 @@ async function findExisting(db, listing, requestedId) {
   // a new date for a record it already sent, that is an update to the same
   // listing, not a second listing.
   if (listing.origin_ref) {
-    const byOrigin = await q(db, 'SELECT * FROM listings WHERE origin=? AND origin_ref=? LIMIT 1', listing.origin, listing.origin_ref).first();
-    if (byOrigin) return byOrigin;
     // A re-run of a historical import finds the listing a live pipeline has since taken over,
     // and a discovery pipeline finds the listing an organiser's own submission took over
-    // from it (upsertDirect), which it then cannot change.
+    // from it (upsertDirect), which it then cannot change. This comes first, so that a row
+    // the same record created while an earlier catalogue version was running (after a
+    // rollback) never takes the record back.
     const adopted = await q(db, 'SELECT * FROM listings WHERE imported_from=? LIMIT 1', listing.origin + ':' + listing.origin_ref).first();
     if (adopted) return adopted;
+    const byOrigin = await q(db, 'SELECT * FROM listings WHERE origin=? AND origin_ref=? LIMIT 1', listing.origin, listing.origin_ref).first();
+    if (byOrigin) return byOrigin;
   }
   const candidates = (await q(db, 'SELECT * FROM listings WHERE url_key=?', listing.url_key).all()).results;
   if (!candidates.length) return null;

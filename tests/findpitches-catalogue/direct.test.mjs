@@ -341,3 +341,18 @@ test('after a rollback to a catalogue that did not know direct listings, the nex
   assert.equal((await rebuild(env, NOW())).refreshed.restored, undefined);
   assert.equal(row(id).status_reason, 'direct_filled');
 });
+
+test('a row an earlier catalogue version created for a taken-over page never takes the discovering record back', async t => {
+  const { send, row, byKey, call, db } = setup(t);
+  await call('POST', '/ingest', INGEST, { records: [producer(7, { event_name: 'Riverside Makers Market', source_url: 'https://riverside-makers.co.uk/apply' })] });
+  const found = byKey('GB|riverside-makers.co.uk/apply|');
+  await send(record({ submission_id: 'ds_fixture_prod', listing_id: found.id, title: 'Riverside Makers Market', website: 'https://riverside-makers.co.uk/apply' }));
+  // What the earlier version did during a rollback: a second row under the producer's own id.
+  db.sqlite.prepare("INSERT INTO listings (id,url_key,title_key,country,kind,title,application_state,source_url,application_url,sells,origin,origin_ref,review,status,status_reason,content_hash,first_seen_at,last_seen_at,last_changed_at,next_check_at) VALUES ('ent_" + 'e'.repeat(32) + "',?,'x','GB','evergreen','Riverside Makers Market','ROLLING','https://riverside-makers.co.uk/apply','https://riverside-makers.co.uk/apply','[]','producer',?,'auto','suppressed','not_open_to_traders','h',?,?,?,?)")
+    .run(found.url_key, producer(7).opportunity_id, NOW(), NOW(), NOW(), NOW());
+  const taken = row(found.id), stray = row('ent_' + 'e'.repeat(32));
+  const again = await call('POST', '/ingest', INGEST, { records: [producer(7, { event_name: 'Riverside Makers Market', source_url: 'https://riverside-makers.co.uk/apply' })] });
+  assert.equal(again.body.accepted.superseded, 1);
+  assert.deepEqual(row(found.id), taken);
+  assert.deepEqual(row('ent_' + 'e'.repeat(32)), stray, 'the stray row is not revived');
+});
