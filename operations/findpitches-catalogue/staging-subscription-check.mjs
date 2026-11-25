@@ -163,8 +163,8 @@ try {
 
   // Checkout: the site creates a Stripe Checkout page in test mode; asking twice returns the same one.
   const paying = await signIn('subscriber'), account = state.accounts.subscriber;
-  const first = (await paying('/api/v3/billing/checkout', { method: 'POST', body: { market: 'GB', plan_id: 'pro_monthly' } })).data;
-  const again = (await paying('/api/v3/billing/checkout', { method: 'POST', body: { market: 'GB', plan_id: 'pro_monthly' } })).data;
+  const first = (await paying('/api/v3/billing/checkout', { method: 'POST', body: { market: 'GB', plan_id: 'pro_monthly', accept_terms: true, customer_type: 'consumer', start_now: true } })).data;
+  const again = (await paying('/api/v3/billing/checkout', { method: 'POST', body: { market: 'GB', plan_id: 'pro_monthly', accept_terms: true, customer_type: 'consumer', start_now: true } })).data;
   check('checkout_page_created', String(first.checkout_url).startsWith('https://checkout.stripe.com/'));
   check('checkout_repeat_is_same_page', first.checkout_url === again.checkout_url);
   report.notes.push('The Checkout page itself is not driven by this script. To see it, open the checkout URL in a browser while signed in and pay with the Stripe test card 4242 4242 4242 4242.');
@@ -184,7 +184,7 @@ try {
 
   const trial = await tierBecomes(paying, owner.id, 'trial');
   check('trial_recognised_by_site', trial.access?.tier === 'trial', { status: trial.access?.status });
-  const duplicateCheckout = await paying('/api/v3/billing/checkout', { method: 'POST', body: { market: 'GB', plan_id: 'pro_monthly' }, raw: true });
+  const duplicateCheckout = await paying('/api/v3/billing/checkout', { method: 'POST', body: { market: 'GB', plan_id: 'pro_monthly', accept_terms: true, customer_type: 'consumer', start_now: true }, raw: true });
   check('subscribed_account_cannot_start_second_trial', duplicateCheckout.status === 409 && duplicateCheckout.data?.error === 'subscription_exists');
   const open = (await paying('/api/v3/opportunities/' + id)).data.opportunity;
   check('trial_unlocks_application_details', open.access?.locked === false && /^https:\/\//.test(open.access.application_url ?? ''));

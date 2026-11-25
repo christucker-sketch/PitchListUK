@@ -15,9 +15,9 @@ The compliance fixes work either way. So the existing site's legal gaps can be f
 
 - the privacy notice and terms (today's-site versions, `1.0`);
 - footer, sign-in and pricing links, and the corrected pricing FAQ;
-- pre-checkout disclosure and the two tick boxes (recorded);
+- pre-checkout disclosure, the business-or-consumer choice and the tick boxes (recorded);
 - contract confirmation emails;
-- the 14-day cancellation;
+- the 14-day cancellation (consumers only);
 - the reports and complaints inbox (`/ops/inbox`) with email notification;
 - keyed rate limits;
 - retention clean-up.
@@ -40,7 +40,7 @@ The compliance fixes work either way. So the existing site's legal gaps can be f
 1. **Backups:**
    - D1 restore point: `wrangler d1 time-travel info findpitches-v3-customer-production`, and record the bookmark;
    - a repository bundle on D: (verified).
-2. **Database migrations** (additive only): `0003_direct_submissions`, `0004_indexnow` and `0005_compliance`.
+2. **Database migrations** (additive only): `0003_direct_submissions`, `0004_indexnow`, `0005_compliance` and `0006_customer_type`.
    - Apply them with a config whose `migrations_dir` is `operations/findpitches-v3/customer-production-migrations`, as 0001 and 0002 were.
    - 0003 and 0004 only create empty tables. The live code ignores the new columns, so the migrations can go in before the code.
 3. **Build:** from an LF export of the approved commit (`git -c core.autocrlf=false archive <commit>`).
@@ -55,7 +55,7 @@ The compliance fixes work either way. So the existing site's legal gaps can be f
 
 - `/privacy/` and `/terms/` are 200 with version 1.0; `/organiser-privacy/` and `/advertise-a-pitch/` are 404; `/organisers.html` is 200.
 - The footer links show on every page.
-- **Pricing:** "Try Pro" shows the summary and tick boxes. Stop at Stripe's page; make no payment.
+- **Pricing:** "Try Pro" shows the summary, the business-or-consumer choice and the tick boxes ("start now" appears only for consumers). Stop at Stripe's page; make no payment.
 - **A report:** "Report a problem" on any listing, reason "something else", with a note "TEST". The case appears on `/ops/inbox` (sign in with your normal link) and an email reaches `listings@` within about 5 minutes. Resolve it with a note.
 - Within the hour, `customer_operation_events` shows `retention`; rate-limit keys start `k1:`.
 - Existing listings, sign-in and billing pages are unchanged. The Infinite Renewables listing is still live.
@@ -75,13 +75,14 @@ Email the one existing subscriber (template below). Do not record an acceptance 
 
 ## PitchList release
 
-**Brings:** the shared privacy notice and terms; business identity; anonymous statistics; the buy-page notice.
+**Brings:** the shared privacy notice and terms; business identity; anonymous statistics; the buy-page notice; at checkout, the business-or-consumer choice and tick boxes (kept in the subscription's Stripe metadata); and the contract confirmation added to the existing welcome email.
 
 1. **Approval gates:** the same text approval as Release A; rebuild the PitchList pages with `--pitchlist`; explicit approval.
 2. **Deploy:** from an LF export of branch `pitchlist/legal-compliance` (`f6a051eb` or later): `wrangler pages deploy public --project-name pitchlistuk --branch main`. This is the same direct upload as the current production (`325d65d`).
 3. **Check:**
    - `/privacy` and `/terms` show the identity and version;
    - a pitch-finder search and a checkout click still record events, with no `visitor` or session field in new records;
+   - "Start free trial" without the choice and the terms box shows a message and does not open Stripe; with them, it opens Stripe's page (stop there; make no payment);
    - browser storage holds no `pitchlist_attribution`, `pitchlist_first_touch_v1` or analytics session key after a visit.
 4. **Rollback:** in the Cloudflare dashboard, Pages → pitchlistuk → Deployments, roll back to `7f359dff`. Or redeploy an export of `325d65d`.
 

@@ -88,7 +88,7 @@ Details: ${v.link}` }),
 
 Review and resolve them at ${v.site}/ops/inbox` }),
   // Durable confirmation of a subscription (Consumer Contracts Regulations 2013, reg. 16).
-  contract_confirmation: v => ({ subject: 'Your FindPitches Pro subscription: confirmation and cancellation rights', text:
+  contract_confirmation: v => ({ subject: 'Your FindPitches Pro subscription: confirmation', text:
 `Thank you for subscribing to FindPitches Pro. This email confirms your contract. Please keep it.
 
 Plan: FindPitches Pro, ${v.price ?? v.currency} a month (${v.currency}).
@@ -96,13 +96,15 @@ ${v.trial_end ? `Free trial: until ${v.trial_end}. Your first payment of ${v.pri
 Renewal: your subscription renews automatically every month, and Stripe charges your card, until you cancel.
 Cancelling renewal: at any time in your account (Account, then Billing, then "Cancel renewal"). You keep Pro until the end of the period you have paid for and are not charged again.
 
-Your 14-day right to cancel
+${v.customer_type === 'business' ? `Refunds
+You told us you subscribed for your business or trade, so the consumer 14-day right to cancel does not apply. Payments are not refunded, unless we have made a mistake or the law requires it. If you in fact subscribed for personal use, tell us at ${BUSINESS.email.hello} within 14 days.
+` : `Your 14-day right to cancel
 You asked for Pro to start straight away. You can still cancel within 14 days, until ${v.cooling_off_until}, without giving a reason, and we will refund any payment you have made in full. Use "Cancel within 14 days" in your account, or tell us by email at ${BUSINESS.email.hello} or by post. You can use this wording, but you do not have to:
 
   To ${BUSINESS.legal_name} (FindPitches), ${ADDRESS_LINE}, ${BUSINESS.email.hello}:
   I hereby give notice that I cancel my contract for FindPitches Pro, subscribed on ${v.start}.
   Name: …  Email address on the account: …  Date: …
-
+`}
 Terms you accepted (version ${v.terms_version}): ${v.site}/terms/
 Privacy notice (version ${v.privacy_version}): ${v.site}/privacy/` }),
   cooling_off_ack: v => ({ subject: 'We have received your cancellation', text:

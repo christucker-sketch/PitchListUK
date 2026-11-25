@@ -43,11 +43,13 @@
       if (st.session.access?.checkout_allowed===false) return render();
       const agreed=await agreeBeforeCheckout(plans.find(x=>x.id===b.dataset.start)); if(!agreed) return;
       b.disabled=true; b.textContent=translateUI('Opening secure checkout…');
-      try{ const r=await api.billing.startCheckout({plan_id:b.dataset.start,market:priceMarket,...(globalPro?{currency:priceCurrency}:{}),accept_terms:true,start_now:true}); track('checkout_started',{plan:b.dataset.start,market:priceMarket}); location.href=r.checkout_url; }catch(e){ b.disabled=false; b.textContent=startLabel(plans.find(p=>p.id===b.dataset.start)||{}); toast(e.message); } });
+      try{ const r=await api.billing.startCheckout({plan_id:b.dataset.start,market:priceMarket,...(globalPro?{currency:priceCurrency}:{}),accept_terms:true,start_now:agreed.start_now,customer_type:agreed.customer_type}); track('checkout_started',{plan:b.dataset.start,market:priceMarket}); location.href=r.checkout_url; }catch(e){ b.disabled=false; b.textContent=startLabel(plans.find(p=>p.id===b.dataset.start)||{}); toast(e.message); } });
   }
-  // Before checkout: the price, trial, renewal, cancelling, the 14-day right and the
-  // full refund, then two required tick boxes: the terms, and the request to start now
-  // (Consumer Contracts Regulations 2013, regs. 13 and 36). The server records both.
+  // Before checkout: the price, trial, renewal, cancelling and refunds; whether the
+  // customer subscribes for their business or as a consumer; the terms; and, for
+  // consumers only, the request to start now (Consumer Contracts Regulations 2013,
+  // regs. 13 and 36). The server records the answers.
+  // Resolves to false (closed) or { customer_type, start_now }.
   function agreeBeforeCheckout(p){ return new Promise(resolve=>{
     const price=p?esc(FP.i18n.money(p)):'', trial=p&&trialOffered(p), due=new Date(Date.now()+((p&&p.trial_days)||0)*86400000).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
     let done=false; const finish=v=>{ if(!done){ done=true; resolve(v); } };
@@ -56,16 +58,23 @@
         <li><b>FindPitches Pro: ${price} a month${p&&p.currency?' ('+esc(p.currency)+')':''}.</b></li>
         ${trial?uiHTML`<li>Your ${esc(p.trial_days)}-day free trial starts today. Your first payment of ${price} is due on ${esc(due)} unless you cancel before then.</li>`:uiHTML`<li>Your first payment of ${price} is taken today.</li>`}
         <li>It renews automatically every month until you cancel. Cancel any time in your account and keep Pro until the end of the period you have paid for.</li>
-        <li>If you are a consumer, you can cancel within 14 days and we will refund any payment in full.</li>
+        <li>If you subscribe as a consumer, you can cancel within 14 days and we will refund any payment in full. Otherwise payments are not refunded, unless we have made a mistake or the law requires it.</li>
       </ul>
       <form id="agree" novalidate style="display:grid;gap:10px">
+        <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px"><legend style="font-weight:600;padding:0;margin-bottom:4px">I am subscribing</legend>
+          <label class="checks"><input type="radio" name="agType" value="business"> for my business or trade</label>
+          <label class="checks"><input type="radio" name="agType" value="consumer"> for personal use (as a consumer)</label></fieldset>
         <label class="checks"><input type="checkbox" id="agTerms" required> I agree to the <a href="/terms/" target="_blank" rel="noopener">terms of use and subscription terms</a>.</label>
-        <label class="checks"><input type="checkbox" id="agStart" required> Please start my subscription now. I understand I can still cancel within 14 days for a full refund.</label>
+        <label class="checks" id="agStartRow" hidden><input type="checkbox" id="agStart"> Please start my subscription now. I understand I can still cancel within 14 days for a full refund.</label>
         <p class="muted" style="font-size:.88rem;margin:0">Our <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a> explains how we use your information. Payment is handled securely by Stripe.</p>
-        <p id="agErr" class="notice warn" role="alert" hidden>Please tick both boxes to continue.</p>
+        <p id="agErr" class="notice warn" role="alert" hidden>Please answer each question to continue.</p>
         <button class="btn btn-turf" type="submit">Continue to secure checkout</button></form>`,{onOpen(m,close){
       m.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>finish(false)));
-      m.querySelector('#agree').onsubmit=e=>{ e.preventDefault(); if(!m.querySelector('#agTerms').checked||!m.querySelector('#agStart').checked){ m.querySelector('#agErr').hidden=false; return; } finish(true); close(); };
+      const type=()=>m.querySelector('[name=agType]:checked')?.value, row=m.querySelector('#agStartRow');
+      m.querySelectorAll('[name=agType]').forEach(x=>x.addEventListener('change',()=>{ row.hidden=type()!=='consumer'; }));
+      m.querySelector('#agree').onsubmit=e=>{ e.preventDefault(); const t=type(), consumer=t==='consumer';
+        if(!t||!m.querySelector('#agTerms').checked||(consumer&&!m.querySelector('#agStart').checked)){ m.querySelector('#agErr').hidden=false; return; }
+        finish({customer_type:t,start_now:consumer}); close(); };
     }});
   }); }
   document.addEventListener('fp:session',render);

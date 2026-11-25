@@ -2,8 +2,8 @@
 id: privacy
 path: /privacy/
 title: Privacy notice
-version: 1.0-draft.2
-version_live: 1.1-draft.2
+version: 1.0-draft.3
+version_live: 1.1-draft.3
 status: draft for review – not published
 effective:
 ---
@@ -61,7 +61,7 @@ We are not required to appoint a data protection officer and have not done so.
   - your Stripe customer and subscription references;
   - your plan, price and currency;
   - the subscription status, trial and renewal dates, and whether you have cancelled.
-- **What we record at FindPitches checkout:** that you agreed to the terms and asked for your subscription to start straight away, the versions of the terms and this notice you were shown, and when.
+- **What we record at checkout:** whether you are subscribing for your business or as a consumer, that you agreed to the terms (and, for consumers, asked for your subscription to start straight away), the versions of the documents you were shown, and when. FindPitches keeps this with your account; PitchList keeps it with your subscription at Stripe.
 - **What Stripe holds:** your card and billing details, entered on Stripe's own pages. Stripe uses them to take payments, prevent fraud and meet its own legal duties. For some of that, Stripe is a separate controller: see the [Stripe privacy policy](https://stripe.com/privacy).
 - **Lawful bases:** contract; legal obligation (financial records).
 

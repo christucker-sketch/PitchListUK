@@ -93,7 +93,7 @@ async function api(request,env,now) {
   if(method==='POST'&&p==='/session/logout')return response({},200,[await logout(request,db,now)]);
   if(method==='PATCH'&&p==='/session/profile')return response(await session(db,env,await updateProfile(db,needCustomer(customer),body),now));
   if(method==='GET'&&p==='/billing/plans'){marketOf(q.market??'GB');return response({plans:plans(q.market??'GB',env,q.currency)});}
-  if(method==='POST'&&p==='/billing/checkout'){const {accept_terms,start_now,...rest}=body??{};await recordAcceptance(db,needCustomer(customer),{accept_terms,start_now,currency:rest.currency},now,LEGAL_VERSIONS[directEnabled(env)?'on':'off']);return response(await checkout(db,env,customer,rest,{now,origin:url.origin}));}
+  if(method==='POST'&&p==='/billing/checkout'){const {accept_terms,start_now,customer_type,...rest}=body??{};await recordAcceptance(db,needCustomer(customer),{accept_terms,start_now,customer_type,currency:rest.currency},now,LEGAL_VERSIONS[directEnabled(env)?'on':'off']);return response(await checkout(db,env,customer,rest,{now,origin:url.origin}));}
   if(method==='POST'&&p==='/billing/confirm'){await confirmCheckout(db,env,needCustomer(customer),body,{now});return response(await session(db,env,customer,now));}
   if(method==='POST'&&p==='/billing/portal')return response(await portal(db,env,needCustomer(customer),{origin:url.origin,locale:customerLanguage(body.locale)}));
   if(['/billing/summary','/billing/change','/billing/payment','/billing/payment/confirm','/billing/cooling-off'].includes(p)){

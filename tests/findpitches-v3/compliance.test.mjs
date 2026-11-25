@@ -119,14 +119,19 @@ test('retention works in bounded batches and records a failure instead of throwi
 });
 
 // ---------------------------------------------------------------- D9
-test('checkout refuses to start without both tick boxes, before Stripe is called, and records them when given', async t => {
+test('checkout refuses to start without the business or consumer choice and the tick boxes, before Stripe is called, and records them when given', async t => {
   let stripeCalls = 0; const realFetch = globalThis.fetch; globalThis.fetch = async () => { stripeCalls++; return new Response('{}', { status: 500 }); }; t.after(() => { globalThis.fetch = realFetch; });
   const e = env(t), db = e.V3_CUSTOMER_DB, c = customer(db), now = new Date().toISOString();
   await assert.rejects(recordAcceptance(db, c, { accept_terms: true }, now), /terms_required/);
   await assert.rejects(recordAcceptance(db, c, { start_now: true }, now), /terms_required/);
-  const id = await recordAcceptance(db, c, { accept_terms: true, start_now: true, currency: 'GBP' }, now, LEGAL_VERSIONS.off);
+  await assert.rejects(recordAcceptance(db, c, { accept_terms: true, start_now: true }, now), /terms_required/, 'business or consumer is required');
+  await assert.rejects(recordAcceptance(db, c, { accept_terms: true, customer_type: 'consumer' }, now), /terms_required/, 'consumers ask to start now');
+  await assert.rejects(recordAcceptance(db, c, { accept_terms: true, customer_type: 'charity', start_now: true }, now), /terms_required/);
+  const id = await recordAcceptance(db, c, { accept_terms: true, start_now: true, customer_type: 'consumer', currency: 'GBP' }, now, LEGAL_VERSIONS.off);
   const a = one(db, 'SELECT * FROM terms_acceptances WHERE id=?', id);
-  assert.deepEqual([a.terms_version, a.privacy_version, a.start_now, a.currency, a.accepted_at], [LEGAL_VERSIONS.off.terms, LEGAL_VERSIONS.off.privacy, 1, 'GBP', now]);
+  assert.deepEqual([a.terms_version, a.privacy_version, a.start_now, a.currency, a.accepted_at, a.customer_type], [LEGAL_VERSIONS.off.terms, LEGAL_VERSIONS.off.privacy, 1, 'GBP', now, 'consumer']);
+  const b = one(db, 'SELECT * FROM terms_acceptances WHERE id=?', await recordAcceptance(db, c, { accept_terms: true, customer_type: 'business' }, now));
+  assert.deepEqual([b.customer_type, b.start_now], ['business', 0], 'businesses are not asked to start now');
   // Through the site: no acceptance, no checkout (and no Stripe call).
   const token = await issueChallenge(db, { email: c.email, next: '/', now }), { cookie } = await consumeChallenge(db, token, now);
   const r0 = await worker.fetch(new Request('https://findpitches.com/api/v3/session'), e); const csrf = r0.headers.getSetCookie().find(x => x.startsWith('fp_csrf='))?.split(';')[0];
@@ -145,7 +150,7 @@ function subscription(db, c, { id = 'sub_' + crypto.randomUUID().slice(0, 8), st
 test('a new subscription gets one durable contract confirmation; earlier subscriptions get none', async t => {
   const e = env(t, MAIL), db = e.V3_CUSTOMER_DB, now = new Date().toISOString(), m = mailbox();
   const old = customer(db, 'existing@example.org'); subscription(db, old, { now });
-  const c = customer(db); await recordAcceptance(db, c, { accept_terms: true, start_now: true, currency: 'GBP' }, now);
+  const c = customer(db); await recordAcceptance(db, c, { accept_terms: true, start_now: true, customer_type: 'consumer', currency: 'GBP' }, now);
   const sub = subscription(db, c, { now });
   await billingNoticeTick(e, now, m); await billingNoticeTick(e, at(now, 0.01), m);
   const notices = rows(db, 'SELECT * FROM billing_notices');
@@ -159,7 +164,7 @@ test('a new subscription gets one durable contract confirmation; earlier subscri
 
 test('a confirmation that cannot be sent is retried with back-off, and sent once', async t => {
   const e = env(t, { V3_DIRECT_MAIL: 'send', V3_EMAIL_API_KEY: 'api-' + 'k'.repeat(30), V3_EMAIL_FROM: BUSINESS.email.hello }), db = e.V3_CUSTOMER_DB, now = new Date().toISOString();
-  const c = customer(db); await recordAcceptance(db, c, { accept_terms: true, start_now: true }, now); subscription(db, c, { now });
+  const c = customer(db); await recordAcceptance(db, c, { accept_terms: true, start_now: true, customer_type: 'consumer' }, now); subscription(db, c, { now });
   let ok = false; const fetcher = async () => new Response(JSON.stringify({ data: { succeeded: ok ? 1 : 0 } }), { status: ok ? 200 : 500 });
   await billingNoticeTick(e, now, { fetcher });
   let n = one(db, 'SELECT * FROM billing_notices'); assert.equal(n.status, 'pending'); assert.equal(n.attempts, 1); assert.ok(n.next_at > now);
@@ -172,7 +177,7 @@ test('a confirmation that cannot be sent is retried with back-off, and sent once
 
 test('the 14-day cancellation: one request stops renewal, records the refund for the administrator and tells the customer; then it is used up', async t => {
   const e = env(t, MAIL), db = e.V3_CUSTOMER_DB, now = new Date().toISOString(), m = mailbox();
-  const c = customer(db); await recordAcceptance(db, c, { accept_terms: true, start_now: true }, now); const sub = subscription(db, c, { now }); await billingNoticeTick(e, now, m);
+  const c = customer(db); await recordAcceptance(db, c, { accept_terms: true, start_now: true, customer_type: 'consumer' }, now); const sub = subscription(db, c, { now }); await billingNoticeTick(e, now, m);
   assert.equal((await coolingOff(db, c, at(now, 13.9))).eligible, true);
   assert.equal((await coolingOff(db, c, at(now, 14.1))).eligible, false, 'not after 14 days');
   let cancels = 0;
@@ -187,6 +192,17 @@ test('the 14-day cancellation: one request stops renewal, records the refund for
   await inboxNotifyTick(e, at(now, 3), m);
   const digest = m.sent.at(-1);
   assert.equal(digest.to, BUSINESS.email.hello); assert.match(digest.subject, /^URGENT/); assert.match(digest.text, /14-day cancellation/);
+});
+
+test('business subscribers: confirmation without the consumer 14-day right, and no 14-day cancellation online', async t => {
+  const e = env(t, MAIL), db = e.V3_CUSTOMER_DB, now = new Date().toISOString(), m = mailbox();
+  const c = customer(db); await recordAcceptance(db, c, { accept_terms: true, customer_type: 'business', currency: 'GBP' }, now); subscription(db, c, { now });
+  await billingNoticeTick(e, now, m);
+  const body = m.sent[0].text;
+  assert.ok(body.includes('does not apply') && body.includes('not refunded') && body.includes('Cancel renewal'));
+  assert.ok(!body.includes('refund any payment you have made in full') && !body.includes('I hereby give notice'));
+  assert.equal(await coolingOff(db, c, at(now, 1)), null);
+  await assert.rejects(coolingOffCancel(e, c, {}, { now: at(now, 1), cancel: async () => { throw new Error('must not cancel'); } }), /cooling_off_unavailable/);
 });
 
 // ---------------------------------------------------------------- the direct-submissions switch
@@ -232,7 +248,7 @@ test('data protection requests: find and export what we hold, delete an account 
   const free = customer(db, 'free@example.org'), paid = customer(db, 'paid@example.org');
   db.sqlite.prepare('INSERT INTO saved_opportunities VALUES (?,?,?)').run(free.id, 'ent_' + 'a'.repeat(32), now);
   db.sqlite.prepare('INSERT INTO customer_sessions VALUES (?,?,?,NULL,?)').run('s1', free.id, at(now, 7), now);
-  await recordAcceptance(db, paid, { accept_terms: true, start_now: true }, now); subscription(db, paid, { now });
+  await recordAcceptance(db, paid, { accept_terms: true, start_now: true, customer_type: 'consumer' }, now); subscription(db, paid, { now });
   await createInboxItem(e, new Request('https://findpitches.com/x', { headers: { 'CF-Connecting-IP': '192.0.2.9' } }), 'listing_report', { opportunity_id: 'ent_' + 'b'.repeat(32), reason: 'other', reply_email: 'free@example.org' }, now);
   const f = await find(q, 'Free@Example.org');
   assert.equal(f.account.email, 'free@example.org'); assert.equal(f.saved_opportunities.length, 1); assert.equal(f.sessions, 1); assert.equal(f.messages_and_cases.length, 1);

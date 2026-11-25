@@ -159,14 +159,19 @@ export async function inboxNotifyTick(env, now, { fetcher = fetch } = {}) {
 
 // ---------------------------------------------------------------- subscriptions (D9)
 export const COOLING_OFF_DAYS = 14;
-// The two tick boxes before checkout: the terms (contract) and the request to start
-// straight away (Consumer Contracts Regulations 2013, reg. 36). Recorded with the
-// document versions shown and the time, before Stripe is called.
+// Before checkout the customer says whether they subscribe for their business or
+// trade, or as a consumer, and ticks the terms. Consumers also ask us to start
+// straight away (Consumer Contracts Regulations 2013, reg. 36); only consumers have the
+// statutory 14-day right to cancel. A customer who is in fact a consumer keeps it
+// whatever they chose. Recorded with the document versions and the time, before
+// Stripe is called.
+export const CUSTOMER_TYPES = ['business', 'consumer'];
 export async function recordAcceptance(db, customer, body, now, versions = LEGAL_VERSIONS.off) {
-  if (body?.accept_terms !== true || body?.start_now !== true) throw customerError('terms_required', 400);
+  const type = body?.customer_type;
+  if (body?.accept_terms !== true || !CUSTOMER_TYPES.includes(type) || (type === 'consumer' && body?.start_now !== true)) throw customerError('terms_required', 400);
   const id = 'ta_' + crypto.randomUUID();
-  await stmt(db, "INSERT INTO terms_acceptances(id,customer_id,context,terms_version,privacy_version,start_now,currency,accepted_at) VALUES (?,?,'checkout',?,?,1,?,?)",
-    id, customer.id, versions.terms, versions.privacy, typeof body.currency === 'string' ? body.currency.slice(0, 3) : null, now).run();
+  await stmt(db, "INSERT INTO terms_acceptances(id,customer_id,context,terms_version,privacy_version,start_now,currency,accepted_at,customer_type) VALUES (?,?,'checkout',?,?,?,?,?,?)",
+    id, customer.id, versions.terms, versions.privacy, body.start_now === true ? 1 : 0, typeof body.currency === 'string' ? body.currency.slice(0, 3) : null, now, type).run();
   return id;
 }
 const PRICE_LABEL = { GBP: '£4.99', USD: 'US$6.99', EUR: '€5.99' };
@@ -185,7 +190,7 @@ export async function queueContractNotices(db, now) {
     if (!s) continue;
     await stmt(db, 'UPDATE terms_acceptances SET subscription_id=? WHERE id=? AND subscription_id IS NULL', s.id, a.id).run();
     const details = { currency: s.currency, price: PRICE_LABEL[s.currency] ?? null, trial_end: s.status === 'trialing' ? s.trial_end : null, period_end: s.period_end, start: now,
-      cooling_off_until: plus(now, COOLING_OFF_DAYS), terms_version: a.terms_version, privacy_version: a.privacy_version, accepted_at: a.accepted_at };
+      customer_type: a.customer_type, cooling_off_until: a.customer_type === 'business' ? null : plus(now, COOLING_OFF_DAYS), terms_version: a.terms_version, privacy_version: a.privacy_version, accepted_at: a.accepted_at };
     await stmt(db, "INSERT OR IGNORE INTO billing_notices(subscription_id,kind,customer_id,details_json,status,next_at,created_at) VALUES (?,'contract_confirmation',?,?,'pending',?,?)", s.id, a.customer_id, JSON.stringify(details), now, now).run();
   }
 }
@@ -195,7 +200,7 @@ export async function billingNoticeTick(env, now, { fetcher = fetch } = {}) {
   const due = (await stmt(db, "SELECT n.*, c.email FROM billing_notices n JOIN customers c ON c.id=n.customer_id WHERE n.status='pending' AND n.next_at<=? ORDER BY n.created_at LIMIT 10", now).all()).results;
   let sent = 0;
   for (const n of due) {
-    const d = JSON.parse(n.details_json), vars = { ...d, trial_end: d.trial_end && day(d.trial_end), period_end: d.period_end && day(d.period_end), start: day(d.start), cooling_off_until: day(d.cooling_off_until), accepted_at: d.accepted_at, refund_by: d.refund_by && day(d.refund_by) };
+    const d = JSON.parse(n.details_json), vars = { ...d, trial_end: d.trial_end && day(d.trial_end), period_end: d.period_end && day(d.period_end), start: day(d.start), cooling_off_until: d.cooling_off_until && day(d.cooling_off_until), accepted_at: d.accepted_at, refund_by: d.refund_by && day(d.refund_by) };
     const r = await sendDirectMail(env, { to: n.email, template: n.kind, vars, now, fetcher, replyTo: BUSINESS.email.hello, footer: 'business' });
     if (['sent', 'held'].includes(r.status)) { await stmt(db, "UPDATE billing_notices SET status='sent',sent_at=?,next_at=NULL WHERE subscription_id=? AND kind=?", now, n.subscription_id, n.kind).run(); sent++; }
     else { const a = n.attempts + 1; await stmt(db, 'UPDATE billing_notices SET attempts=?,next_at=? WHERE subscription_id=? AND kind=?', a, new Date(Date.parse(now) + BACKOFF_MINUTES[Math.min(a, BACKOFF_MINUTES.length) - 1] * 60000).toISOString(), n.subscription_id, n.kind).run();
@@ -203,11 +208,14 @@ export async function billingNoticeTick(env, now, { fetcher = fetch } = {}) {
   }
   return { sent };
 }
-// The subscription a customer can still cancel under the 14-day right, if any.
+// The subscription a consumer can still cancel under the 14-day right, if any.
+// Business subscriptions have no such right (cancelling renewal is always open).
 export async function coolingOff(db, customer, now) {
   const n = await stmt(db, "SELECT n.subscription_id,n.details_json FROM billing_notices n JOIN stripe_subscriptions s ON s.id=n.subscription_id WHERE n.customer_id=? AND n.kind='contract_confirmation' AND s.status IN ('trialing','active') ORDER BY n.created_at DESC LIMIT 1", customer.id).first();
   if (!n) return null;
-  const d = JSON.parse(n.details_json), requested = await stmt(db, "SELECT created_at FROM billing_notices WHERE subscription_id=? AND kind='cooling_off_ack'", n.subscription_id).first();
+  const d = JSON.parse(n.details_json);
+  if (d.customer_type === 'business' || !d.cooling_off_until) return null;
+  const requested = await stmt(db, "SELECT created_at FROM billing_notices WHERE subscription_id=? AND kind='cooling_off_ack'", n.subscription_id).first();
   return { subscription_id: n.subscription_id, until: d.cooling_off_until, eligible: !requested && Date.parse(now) < Date.parse(d.cooling_off_until), requested_at: requested?.created_at ?? null };
 }
 // One request does everything: stops renewal through the existing cancellation

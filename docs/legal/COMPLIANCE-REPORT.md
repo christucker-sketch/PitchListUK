@@ -1,6 +1,6 @@
 # FindPitches and PitchList: compliance status
 
-**Updated 25 November 2026 (second pass, after Chris's decisions).** Development and staging only: nothing is published or deployed to production. This is not legal advice.
+**Updated 25 November 2026 (second pass, after Chris's decisions; refund rule narrowed to consumers the same evening).** Business subscribers have no 14-day right and no refunds except billing errors; consumers keep the statutory 14-day right (refunded in full). Development and staging only: nothing is published or deployed to production. This is not legal advice.
 
 **Basis:**
 
@@ -28,7 +28,7 @@
 | **D2 rate limits** | Keyed HMAC identifiers with a dedicated `V3_RATE_LIMIT_SECRET`. If the secret is missing, the old hash is used, so limiting never stops. `seen_at`, and deletion after 30 days unused. Old counters carry their count into the new key within the same window (no abuse gap) and expire 2 days after the migration. | compliance tests 1–4; staging shows `k1:` keys |
 | **D3 retention** | Hourly, bounded (500 a batch), repeatable clean-up, with outcomes recorded:<br>• sign-in links: 1 day after expiry<br>• sessions: 30 days after expiry or sign-out<br>• counters: 30 days unused<br>• resolved cases: 2 years<br>• launch requests: 24 months, or 30 days after fulfilment<br>• non-organiser email records: 2 years<br>Active sessions, open cases and acceptance records are kept. | compliance tests 5–6 |
 | **D5 closed listings** | The catalogue accepts closed direct records without a contact, and withdrawal records carry none. Reactivation restores it, the listing id never changes, and discovered listings are unaffected (fingerprint 16/16 identical). | direct-submissions test 7 |
-| **D9 checkout** | **Before checkout:** a summary (price and currency, trial and first payment date, monthly renewal, how to cancel, 14-day full refund) and two required tick boxes (terms; start now). They are recorded with document versions and time before Stripe is called, and Stripe is unchanged.<br>**Confirmation:** a durable, retried email for new subscriptions only.<br>**14-day cancellation:** one request stops renewal through the existing cancel, opens an urgent refund case and acknowledges it. | compliance tests 7–10; staging |
+| **D9 checkout** | **Before checkout:** a summary (price and currency, trial and first payment date, monthly renewal, how to cancel, 14-day full refund) a required business-or-consumer choice, and required tick boxes (terms; start now, for consumers only). They are recorded with document versions and time before Stripe is called, and Stripe is unchanged.<br>**Confirmation:** a durable, retried email for new subscriptions only.<br>**14-day cancellation:** one request stops renewal through the existing cancel, opens an urgent refund case and acknowledges it. | compliance tests 7–10; staging |
 | **D10 PitchList statistics** | Anonymous. Nothing is stored in the browser (old values removed), and the server keeps no visitor hash (from IP and browser) or session identifier. Page views, searches, checkout clicks, conversions, campaign landings and referrers are kept, for 45 days. No banner needed. Lost: unique-visitor and session counts, and linking a campaign to a later conversion. | PitchList analytics tests 18/18 |
 | **D11 PitchList legal pages** | `privacy.html` and `terms.html` are generated from the shared documents (today's state), with identity, address, contacts, cancellation and refund terms. The buy page states the trial, renewal, 14-day refund and links. | branch `pitchlist/legal-compliance` `f6a051eb` |
 | **D12 pricing FAQ** | Trial, renewal, cancelling, 14-day full refund, no part refunds, access after cancelling | staging |
@@ -64,12 +64,12 @@
 | 8 | Email the existing subscriber about the terms (template in the plan) | A | Do not record acceptance |
 | 9 | Online Safety Act: run the Regulation Checker, then sign the records | L (if in scope) + A | Before Phase 2 launch (recommended) or within 3 months after |
 | 10 | UK subscription rules from 1 January 2027 (trial and renewal reminders, renewal cooling-off) | F (then L) + E | Draft regulations, not yet made; plan in `SUBSCRIPTION-RULES-2027.md`, about 1–2 days once made |
-| 11 | PitchList express "start now" tick box and contract confirmation | L + E + P | PitchList's checkout still relies on the buy-page notice. Needs approval of a further PitchList change, or a decision to stop new PitchList subscriptions. |
+| 11 | ~~PitchList express "start now" tick box and contract confirmation~~ | done | 25 Nov: business-or-consumer choice and tick boxes before Stripe (kept in Stripe metadata); contract confirmation added to the existing welcome email |
 | 12 | Release B (Phase 2 + IndexNow) | P | After 1, 6 and 9 |
 | 13 | DMARC record for findpitches.com (`v=DMARC1; p=none`), free | O | Mail authentication already aligns through DKIM and the return path; this adds reporting |
 | 14 | Courtesy email to separate enquiry contacts | O | Assessed as not needed now (legitimate interests assessment B) |
 | 15 | Professional review of liability clauses and the 2027 notices | O | When affordable |
-| 16 | Delete the local copy of the production snapshot used for the IndexNow simulation (it is in the session scratchpad, not in Git) | A | Exact path in the handover |
+| 16 | ~~Delete the local copy of the production snapshot~~ | done | Deleted 25 Nov, as authorised |
 
 ## 4. International position
 

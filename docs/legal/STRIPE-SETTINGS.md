@@ -39,7 +39,13 @@ PitchList's "Manage billing" uses it.
 
 **Settings → Billing → Customer portal:** keep "Cancel subscriptions" **on**. "Cancel at end of billing period" matches our terms.
 
-## Refunds under the 14-day right
+## Refunds
+
+- **Business subscribers:** no refunds, except a charge made in error (refund just that charge).
+- **Consumers, within 14 days:** as below. Each subscription's choice is recorded: FindPitches keeps it with the account; PitchList keeps it in the subscription's Stripe metadata (`customer_type`).
+- **A PitchList consumer cancelling within 14 days** emails hello@pitchlist.uk: refund every payment in full and cancel the subscription immediately.
+
+### FindPitches 14-day cancellations
 
 When an urgent "14-day cancellation (refund due)" case arrives on `/ops/inbox`:
 

@@ -211,7 +211,7 @@ test('missing Stripe Customer permission fails before reservation, records safe 
  });
  const session=await worker.fetch(new Request(e.V3_PUBLIC_ORIGIN+'/api/v3/session',{headers:{Cookie:login.cookie.split(';')[0]}}),e),csrf=session.headers.get('set-cookie').split(';')[0],csrfValue=csrf.slice('fp_csrf='.length);
  for(let i=0;i<2;i++){
-  const r=await worker.fetch(new Request(e.V3_PUBLIC_ORIGIN+'/api/v3/billing/checkout',{method:'POST',headers:{Origin:e.V3_PUBLIC_ORIGIN,Cookie:login.cookie.split(';')[0]+'; '+csrf,'x-csrf-token':csrfValue,'Content-Type':'application/json'},body:JSON.stringify({plan_id:'pro_monthly',currency:'GBP',accept_terms:true,start_now:true})}),e);
+  const r=await worker.fetch(new Request(e.V3_PUBLIC_ORIGIN+'/api/v3/billing/checkout',{method:'POST',headers:{Origin:e.V3_PUBLIC_ORIGIN,Cookie:login.cookie.split(';')[0]+'; '+csrf,'x-csrf-token':csrfValue,'Content-Type':'application/json'},body:JSON.stringify({plan_id:'pro_monthly',currency:'GBP',accept_terms:true,start_now:true,customer_type:'consumer'})}),e);
   assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false,error:'service_unavailable',message:'This service is temporarily unavailable.'});
  }
  assert.equal(new Set(keys).size,1);assert.equal(keys.length,2);

@@ -2,8 +2,8 @@
 id: terms
 path: /terms/
 title: Terms of use and subscription terms
-version: 1.0-draft.2
-version_live: 1.1-draft.2
+version: 1.0-draft.3
+version_live: 1.1-draft.3
 status: draft for review – not published
 effective:
 ---
@@ -27,6 +27,7 @@ FindPitches and PitchList are trading names of {{legal_name}}, a sole trader bas
 
 - **Business users:** many of our users are traders who subscribe for their business.
 - **Consumers:** if you use the service mainly for purposes outside your trade or business, you are a "consumer", and the parts marked **Consumers** give you extra rights.
+- **When you subscribe:** we ask whether you are subscribing for your business or trade, or for personal use as a consumer. Please answer accurately. If you are in fact a consumer, you keep your consumer rights whatever you chose.
 - **Your statutory rights:** nothing in these terms takes away rights the law gives you that cannot be excluded, wherever you live.
 
 ## 3. What the service is
@@ -84,6 +85,7 @@ FindPitches and PitchList are trading names of {{legal_name}}, a sole trader bas
 ### Consumers: your 14-day right to cancel
 
 - **The right:** you can cancel your subscription within 14 days of the day you subscribed (the day your free trial starts), without giving a reason.
+- **Who has it:** consumers only. Business subscribers do not have this right, but can cancel renewal at any time.
 - **What happens:** your subscription ends, and **we refund any payment you have made in full**, to the card you used, within 14 days of being told.
 - **How to tell us** (one clear request is enough; you do not need to do more than one of these):
   - **FindPitches:** use "Cancel within 14 days" on your billing page.
@@ -95,9 +97,12 @@ FindPitches and PitchList are trading names of {{legal_name}}, a sole trader bas
 
 ## 8. Refunds
 
-- **14-day right:** see section 7.
-- **Otherwise:** we do not refund part-used months or periods, unless the law requires it or we have made an error.
-- **If something goes wrong:** if the service was not provided with reasonable care and skill, tell us and we will put it right or, where appropriate, refund you.
+- **Free trial:** you are not charged if you cancel before it ends.
+- **Consumers:** the 14-day right in section 7.
+- **Business subscribers:** payments are not refunded. Cancelling stops future payments.
+- **Mistakes:** if we charge you in error (for example, twice, the wrong amount, or after you cancelled), we refund it.
+- **Otherwise:** we do not refund part-used months or periods, unless the law requires it.
+- **If something goes wrong:** if the service was not provided with reasonable care and skill, tell us and we will put it right or, where the law requires, refund you.
 
 ## 9. Fair use
 
