@@ -116,7 +116,7 @@ Each content page has 549 to 838 words, distinct guidance and 4 to 7 visible FAQ
 1. **Prerequisites:**
    - Legal texts approved and published as pages.
    - Turnstile widget created: **done.** Site key `0x4AAAAAAGSosCiw90LqsJ2N` is in `production/wrangler.site.jsonc` (`5fe0a4af`). The secret is held back until deployment and then set with `versions secret put` on the uploaded version, never `secret put`, which would deploy at once.
-   - `listings@findpitches.com` routing rule.
+   - `listings@findpitches.com` routing rule: **done** on 25 November, rule `17854a5c…`, forwarding to Chris's mailbox.
    - SMTP2GO limit checked.
    - Administrator email confirmed.
 2. **Backups:** D1 restore points for the customer DB and the catalogue; repository bundle.
