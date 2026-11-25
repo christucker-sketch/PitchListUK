@@ -476,3 +476,32 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
   - The DMCC subscription rules start 1 January 2027.
   - The ICO fee is likely payable (GBP 52, or 47 by direct debit).
 - Production unchanged. Backup: `D:\FindPitches-Backups‚6-11-25-direct-phase1indpitches-direct-legal-99469da4.bundle`.
+
+## Update, 25 November 2026, ~21:00 UTC: compliance pass 2 (dev and staging only; nothing in production)
+
+- **Branches** (local, not pushed):
+  - `findpitches/direct-submissions` `cd571a83` (code) and `2602e1fd` (documents);
+  - `pitchlist/legal-compliance` `f6a051eb`, worktree `C:\Users\ChrisT\PitchListUK-pitchlist`, from PitchList production `325d65d`.
+- **Business details** in `platform/findpitches-v3/business.mjs`.
+- **hello@ email**: forwarding rule `b340c269`; inbound test by Chris still needed.
+- **Fixes:**
+  - D2 keyed rate limits (`V3_RATE_LIMIT_SECRET`);
+  - D3 hourly retention;
+  - D5 the catalogue keeps no contact on closed direct listings;
+  - D9 checkout tick boxes (recorded), contract confirmation, one-request 14-day cancellation;
+  - D10 anonymous PitchList statistics;
+  - D11 PitchList legal pages;
+  - D12 pricing FAQ;
+  - D13 Workers Logs found off;
+  - D15 `/ops/inbox` cases with retried digests.
+- **Phase 2 switch** `V3_DIRECT_SUBMISSIONS`: off = today's site, so Release A (compliance) can go first.
+- **Staging** site `9eb94d4e`:
+  - migrations 0005_indexnow and 0006_compliance applied;
+  - rollback `c0907dea`;
+  - checks 26/27 (the one was a check-wording issue), digest confirmed.
+- **IndexNow:** simulated on the production snapshot (2,577 addresses in one request; 0 on quiet re-runs; 1 per change).
+- **Tests:** catalogue 76/78 and V3 629/637 (baseline failures only); PitchList analytics 18/18.
+- **Read next:**
+  - `docs/legal/COMPLIANCE-REPORT.md` (open items with labels);
+  - `docs/legal/RELEASE-PLAN.md`.
+- **Backup:** `D:\FindPitches-Backups‚6-11-25-direct-phase1indpitches-compliance-*.bundle` (verified).
