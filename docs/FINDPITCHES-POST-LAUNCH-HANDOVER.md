@@ -427,3 +427,11 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
 - The re-approved listing is queued (at 15:04Z) for the staging site's next scheduled run.
 - Still to run, one at a time after the scheduled cycles: `node e2e.mjs status` until delivered, `snapshot`, then `published`, `manage-filled`, `withdrawn` and `reconcile`. The script is in `findpitches-private\direct-submissions-phase2-staging-2026-11-25\`.
 - Background polling was stopped by Claude Code for low PC memory; check with single foreground calls instead.
+
+## Update, 25 November 2026, 15:27 UTC: listings@findpitches.com Email Routing rule (requested by Chris)
+
+- Rule `17854a5c5dea45b3916062a2144f7903`, "Organiser listings", forwards `listings@findpitches.com` to Chris's private mailbox. It uses the same verified destination as `crawler@` (20 Nov), set up the same way with `wrangler email routing`.
+- No DNS change: MX, SPF and DKIM are as on 20 Nov. Catch-all stays disabled (drop), and the `crawler@` rule is unchanged.
+- This is the Reply-To for direct-submission emails.
+- Undo: `npx wrangler@4 email routing rules delete findpitches.com 17854a5c5dea45b3916062a2144f7903`.
+- Evidence: `findpitches-private\listings-email-routing-2026-11-25\`.
