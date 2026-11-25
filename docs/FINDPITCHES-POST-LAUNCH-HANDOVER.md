@@ -4,6 +4,49 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 25 November 2026, 10:30 UTC: first directly submitted listing published
+
+An operational data change, approved by Chris. No code, configuration, schema, migration or deployment changed, and no other listing was touched.
+
+- **Listing:** `ent_ab7c39f4fe87d83a4c622406fba4432b`, "Rent-Free Food Truck & Burger Van Pitch – EV Charging Station, Tredegar" (Infinite Renewables). Live at https://findpitches.com/uk/opportunity/ent_ab7c39f4fe87d83a4c622406fba4432b/.
+- **Where it came from:** an unsolicited submission sent directly by the landowner, Infinite Renewables, through PitchList. Chris confirmed it came from the company's own email domain.
+- **How it was added:** two operator calls, both answered 200:
+  - `POST /import` with format `mk1_uk` stored one row, published.
+  - `POST /review` with `approved` and policy `PUBLISH` added the audit record `catalogue_meta` `review-policy:ent_ab7c…`, evidence reference `direct-submission-2026-11-25:infinite-renewables-tredegar`.
+  - The scheduled rebuild at 10:30:02 UTC published it. No snapshot was forced.
+- **Provenance:**
+  - The catalogue has no "direct submission" origin. Chris chose `mk1`, the operator-reviewed PitchList import.
+  - The listing's reference is `DIRECT-2026-11-25-INFINITE-RENEWABLES-TREDEGAR`.
+  - `/status` arrivals count it as an `mk1` import, not as discovery.
+  - The `producer`, `site` and `v3` formats were not used, because they would label it as another pipeline's record.
+- **Record:**
+  - GB, standing route (`evergreen`), type `concession`, state `ROLLING` ("Apply any time"), sells `food`.
+  - Location "Tafarnaubach Industrial Estate, Tredegar, Wales, NP22 3AA", region Wales (`gb/wales`). No coordinates (none supplied, none derived).
+  - The subscriber route is the company's own contact page, which publishes the same email and phone as the submission.
+- **Not shown:** the catalogue has no description, fee, facility or contact fields. The free pitch rental appears only as "Rent-Free" in the title. Electricity, water, toilets, peak hours, the email and the phone appear nowhere on the site. The full submission is kept privately for when richer listings exist.
+- **Verified live at 10:30 UTC:**
+  - The page returns 200 with `index,follow`, its own canonical, and the link locked for anonymous visitors.
+  - Site API search finds it by text (Tredegar, burger van, Infinite Renewables), place (Tredegar), region (Wales), type (concession) and food.
+  - `/uk/wales/` links to it.
+  - `sitemap.xml` includes it (UK listings 580 → 581).
+- **Will it survive refreshes?**
+  - Yes. It has no dates, so nothing lapses it and pruning never removes it.
+  - The first source check is due 25 December, then every 30 days, on the contact page. Two 404s withdraw it (`source_gone`).
+  - If Cloudflare cannot reach the page, it withdraws 120 days after the last good check (`stale_unchecked`).
+  - Pi deliveries and re-applying the launch policy do not affect it.
+  - It is lost by a D1 time-travel restore to before 10:28 UTC on 25 November, or by the full reload in section 5. Re-post the saved payload; re-posting is idempotent.
+- **Must be withdrawn by hand:** the checker sees the contact page, not the pitch, so nothing withdraws the listing when the pitch is let. Ask Infinite Renewables by about 25 February 2027, or as soon as they report the pitch filled.
+- **Withdraw or roll back:**
+  1. With the section 9 variables set, run `Invoke-RestMethod -Method Post "$env:CATALOGUE_URL/review" -Headers $auth -ContentType application/json -Body '{"id":"ent_ab7c39f4fe87d83a4c622406fba4432b","review":"rejected","policy":{"action":"EXCLUDE-PERMANENT","evidence_ref":"direct-submission-2026-11-25:withdrawn"}}'`.
+  2. Then force a snapshot. The page and sitemap entry go within about 2 minutes.
+  - The row and its audit trail stay, and `"review":"approved"` restores it. Deleting the row is destructive and needs Chris.
+- **Evidence:** `findpitches-private\direct-submission-2026-11-25\` holds:
+  - the original submission and the payload
+  - the route check
+  - the before-state
+  - the receipts, the stored row and the live verification
+  - `operate.mjs` (status / publish / withdraw; reads the token without printing it).
+
 ## Update, 20 November 2026, 21:40 UTC: crawler page and crawler@ address live
 
 This supersedes the customer-site version in section 1 and its rollback rows. Approved by Chris.
