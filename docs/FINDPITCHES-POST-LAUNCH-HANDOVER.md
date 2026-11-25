@@ -441,3 +441,11 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
 - Google Search Console and Bing Webmaster Tools both have `https://findpitches.com/sitemap.xml`. No pages are indexed yet: both were set up only recently. This supersedes section 10's "Nothing has been submitted".
 - Checked the same day: the sitemap is well-formed XML with 2,856 URLs, all https://findpitches.com, no duplicates. `robots.txt` names it. Sampled URLs (home, /uk/, /us/, four listings) all return 200 with `index,follow`.
 - After the phase 2 release: in both tools, request indexing of `/advertise-a-pitch/` and its audience pages. They are already in the sitemap code.
+
+## Update, 25 November 2026: listings@ forwarding confirmed; IndexNow prepared
+
+- Chris confirmed that mail to `listings@findpitches.com` arrives (rule `17854a5c`).
+- IndexNow (Bing, Yandex, Seznam, Naver) is built and tested on `findpitches/direct-submissions` (`49dff85c`). It ships with the next approved site release.
+  - Key `910bdcd49f2ab62fa3c99a8277f7254b` is public; it will be served at `/<key>.txt`.
+  - The first scheduled run announces every live page once; after that, only new listings and new static pages.
+  - Not in production yet: it needs a customer site deploy.
