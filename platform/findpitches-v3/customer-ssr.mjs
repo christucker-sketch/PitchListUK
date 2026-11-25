@@ -35,8 +35,10 @@ export function seoPageBody({meta,results,links,finderHref,href}){
   const groups=(links??[]).map(g=>`<section><h2>${esc(g.title)}</h2><ul class="ssr-links">${g.links.map(l=>`<li><a href="${esc(href(l.path))}">${esc(l.label)}</a> <small>${esc(l.count)}</small></li>`).join('')}</ul></section>`).join('');
   return `<div class="wrap section" data-ssr>`+(crumbs?`<nav class="crumbs" aria-label="Breadcrumb">${crumbs}</nav>`:'')+
     `<h1>${esc(meta.h1)}</h1>${(meta.intro??[]).map(p=>`<p>${esc(p)}</p>`).join('')}${list}`+
-    (finderHref?`<p><a href="${esc(finderHref)}">Search every listing in the Finder</a></p>`:'')+groups+`</div>`;
+    (finderHref?`<p><a href="${esc(finderHref)}">Search every listing in the Finder</a></p>`:'')+groups+ADVERTISE_BAND+`</div>`;
 }
+// Organisers advertise for free: linked from every country, region and listing page.
+const ADVERTISE_BAND=`<section class="advertise-band"><h2>Have a pitch to fill?</h2><p>Landowners, businesses, markets and event organisers advertise trading pitches on FindPitches for free. No listing fees, no commission.</p><p><a href="/advertise-a-pitch/" data-track="advertise_cta" data-placement="seo_page">Advertise your pitch – free</a></p></section>`;
 
 export function opportunityMeta(row){
   const o=present(row),title=displayTitle(o.title,o.market),when=dateRange(o.dates,o.market),checked=displayDate(o.checked?.last_checked,o.market);
@@ -53,8 +55,14 @@ export function opportunityBody(row,{href,seo,routes}){
   const crumbs=[`<a href="${esc(href('/'))}">Home</a>`,`<a href="${esc(href(routes.marketPath(o.market)))}">${esc(market.name)}</a>`,...regions.map(r=>`<a href="${esc(href(seo.pathOf(o.market,null,r)))}">${esc(r.name)}</a>`)].join(' › ');
   const facts=[['When',when],['Where',o.location?.label],['Organiser',o.organiser?.name],['Applications',STATUS[o.application?.status]??null],
     ['Application deadline',displayDate(o.application?.deadline,o.market)],['Pitch fee',o.fee?.text],['Last checked',displayDate(o.checked?.last_checked,o.market)]].filter(([,v])=>v);
+  // A listing submitted by its organiser carries their public details; the
+  // contact details stay in the paid fields and never appear here.
+  const direct=o.provenance==='organiser',d=o.details??{},fac=d.facilities??{},YN={yes:'Yes',no:'No',ask:'Ask the organiser',arranged:'Can be arranged'};
+  const extra=direct?[['Free pitch',d.free_pitch?'Yes':null],['Trading days and hours',d.trading],['Busiest times',d.busiest_times],['Electricity',YN[fac.electricity]],['Water',YN[fac.water]],['Toilets',YN[fac.toilets]],['Other facilities',fac.other],['Traders wanted',d.trader_types],['Requirements',d.requirements]].filter(([,v])=>v):[];
   return `<div class="wrap section" data-ssr><nav class="crumbs" aria-label="Breadcrumb">${crumbs}</nav><h1>${esc(title)}</h1>`+
-    `<dl class="ssr-facts">${facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`+
-    `<p>The organiser’s own application page and source link are part of <a href="${esc(href('/pricing.html'))}">FindPitches Pro</a>. You apply direct with the organiser.</p>`+
-    `<p><a href="${esc(href(routes.marketPath(o.market)))}">More trader opportunities in ${esc(market.name)}</a></p></div>`;
+    (direct&&o.notes?o.notes.split(/\n{2,}/).map(p=>`<p>${esc(p)}</p>`).join(''):'')+
+    `<dl class="ssr-facts">${[...facts,...extra].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`+
+    (direct?`<p>Submitted directly by the organiser and reviewed by FindPitches. The organiser’s contact details are part of <a href="${esc(href('/pricing.html'))}">FindPitches Pro</a>. FindPitches does not collect pitch fees, deposits or other payments on behalf of organisers: check the organiser independently before you pay anything.</p>`
+      :`<p>The organiser’s own application page and source link are part of <a href="${esc(href('/pricing.html'))}">FindPitches Pro</a>. You apply direct with the organiser.</p>`)+
+    `<p><a href="${esc(href(routes.marketPath(o.market)))}">More trader opportunities in ${esc(market.name)}</a></p>`+ADVERTISE_BAND.replace('seo_page','listing')+`</div>`;
 }

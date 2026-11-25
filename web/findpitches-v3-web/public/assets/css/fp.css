@@ -285,3 +285,9 @@ main:focus{outline:none}
 .language-select select{font:600 .82rem var(--body);color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 3px;max-width:94px;min-height:38px}.language-select{display:flex;align-items:center}.nav .right{flex-wrap:wrap}.source-language-note{font-size:.88rem}
 
 .nav .wrap{height:auto;min-height:66px;padding-block:8px}html:not([lang="en"]) .nav .cc-name{display:none}
+
+/* Advertise a pitch: organisers advertise for free (direct submissions). */
+.navcta{font-weight:700;color:var(--flag,#E8542F)!important;border:1.5px solid currentColor;border-radius:999px;padding:4px 12px}.navcta b{font-weight:800}
+.hero-advertise{margin:10px 0 14px;font-size:1rem}.hero-advertise a{color:var(--turf-deep,#0F5132)}
+.advertise-band{border:1.5px dashed var(--line);border-radius:12px;padding:14px 16px}.ab-contact{list-style:none;padding:0;margin:6px 0 10px;display:grid;gap:4px;font-weight:600;overflow-wrap:anywhere}
+.tag.free{display:inline-block;background:#E6F4EA;color:#0F5132;border-radius:999px;padding:2px 10px;font-weight:700;font-size:.85rem}

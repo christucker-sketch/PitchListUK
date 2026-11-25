@@ -13,8 +13,17 @@ import {seo,seoConfig,routes} from '../../web/findpitches-v3-web/server/seo-edge
 import {budgetDay} from './serper-usage.mjs';
 import {verifyNativeMailSettings,mailCredentialIsProxyReference} from './customer-mail.mjs';
 import {seoPageBody,opportunityBody,opportunityMeta} from './customer-ssr.mjs';
+import {isDirectPath,directRoute,countPageView} from './direct-routes.mjs';
+import {directTick,directEnabled} from './direct-core.mjs';
 
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+// The submission form alone also loads Cloudflare Turnstile.
+const CSP_TURNSTILE=CSP.replace("script-src 'self'","script-src 'self' https://challenges.cloudflare.com")+"; frame-src https://challenges.cloudflare.com";
+// Supply-side pages: organisers advertising a pitch for free. Static, server-rendered,
+// indexable, in the sitemap. The submission form itself is not indexed.
+export const SUPPLY_PAGES={'/advertise-a-pitch/':'advertise-a-pitch.html','/advertise-a-pitch/ev-charging-stations/':'advertise-ev-charging.html','/advertise-a-pitch/car-parks-retail-and-business-parks/':'advertise-commercial-sites.html',
+  '/advertise-a-pitch/pubs-and-hospitality/':'advertise-pubs-hospitality.html','/advertise-a-pitch/markets-and-events/':'advertise-markets-events.html','/advertise-a-pitch/hosting-traders-on-your-site/':'advertise-hosting-guide.html','/us/advertise-vendor-space/':'advertise-us.html'};
+const SUBMIT_PAGE='/advertise-a-pitch/submit/';
 const headers={'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Strict-Transport-Security':'max-age=31536000','X-Robots-Tag':'noindex, nofollow','Cache-Control':'private, no-store'};
 const response=(data,status=200,setCookies=[])=>{const h=new Headers({...headers,'Content-Type':'application/json'});for(const c of setCookies)h.append('Set-Cookie',c);return new Response(JSON.stringify({ok:true,...data}),{status,headers:h});};
 const error=e=>response({ok:false,error:e.code??'internal_error',message:({auth_required:'Sign in to continue.',upgrade_required:'Pro is required for this feature.',service_unavailable:'This service is temporarily unavailable.',billing_state_changed:'Billing has changed. Refresh the page before trying again.',billing_review_required:'We could not verify your billing. No change has been confirmed.',csrf_failed:'Refresh the page and try again.',rate_limited:'Please wait before trying again.',not_found:'This opportunity is unavailable.',subscription_exists:'Manage your existing subscription in billing.',checkout_currency_locked:'You already opened Checkout in another currency. Finish it or wait for it to expire before switching.'})[e.code]??'Please check your request and try again.'},e.status??500);
@@ -167,20 +176,22 @@ async function html(request,env,now) {
   if(sitemap&&!production(env))return text(path==='/sitemap.xml'?'<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></sitemapindex>':seo.sitemapXml([],budgetDay(now)),200,{'Content-Type':'application/xml'});
   if(path==='/crawler/')return text('',301,{Location:i18n.pathFor('/crawler',lang)+url.search});
   if(production(env)&&path==='/seo.html'&&url.searchParams.has('path')){const target=url.searchParams.get('path');if(/^\/[a-z]{2}\/(?:[a-z0-9-]+\/){0,2}$/.test(target))return text('',301,{Location:i18n.pathFor(target,lang)});}
+  // The organisers page became the free advertising hub (approved by Chris, 25 November 2026).
+  if(path==='/organisers.html'||path==='/organisers/')return text('',301,{Location:i18n.pathFor('/advertise-a-pitch/',lang)+url.search});
   const recovery=['/account.html','/billing.html','/pricing.html','/pricing/','/saved.html','/alerts.html'].includes(path);
   // These documents contain no inventory facts. Their browser API requests
   // still read fresh proof; SEO/detail pages and sitemaps remain proof-bound.
-  const shellDocument=['/','/index.html','/finder.html','/organisers.html','/organisers/','/crawler'].includes(path)||/^\/(?:uk|us|ca|au|ie|nz|sg|hk|fr)\/find-pitches\/$/.test(path);
+  const shellDocument=['/','/index.html','/finder.html','/crawler',SUBMIT_PAGE].includes(path)||Object.hasOwn(SUPPLY_PAGES,path)||/^\/(?:uk|us|ca|au|ie|nz|sg|hk|fr)\/find-pitches\/$/.test(path);
   // Detail HTML metadata needs only this entity. The browser's detail API
   // still reads its country for related listings. The URL country is no proof.
   // Country/category SEO and sitemaps still require complete global counts.
   const listingId=path==='/opportunity.html'?url.searchParams.get('id'):path.match(/^\/[^/]+\/opportunity\/(ent_[a-f0-9]{32})\/$/)?.[1];
   const snapshot=recovery||shellDocument?null:await readCatalogue(env,now,entityId(listingId)?{ids:[listingId]}:{}),rows=snapshot?.rows??[],ms=markets(rows),rs=Object.fromEntries(ms.map(m=>[m.code,regions(m.code,rows)]));
-  if(sitemap){const live=ms.filter(m=>m.launch_status==='live'),entries=[{path:'/'},{path:'/organisers.html'},...live.flatMap(m=>seo.pages(m,inventory(rows,m.code,seoConfig.intentsFor(m.code),now),rs[m.code]).filter(p=>p.indexable))];entries.push(...rows.filter(row=>live.some(m=>m.code===row.market)).map(row=>({path:row.canonical_path,lastmod:/^\d{4}-\d{2}-\d{2}/.test(row.checked?.last_checked??'')?row.checked.last_checked.slice(0,10):undefined})));if(env.V3_LOCALISATION_ENABLED!=='false'&&env.V3_LOCALISATION_INDEXABLE==='true')entries.push(...entries.flatMap(entry=>['de','fr'].map(lang=>({...entry,path:i18n.pathFor(entry.path,lang)}))));return text(seo.sitemapXml(entries,budgetDay(now)),200,{'Content-Type':'application/xml'});}
+  if(sitemap){const live=ms.filter(m=>m.launch_status==='live'),entries=[{path:'/'},...Object.keys(SUPPLY_PAGES).map(path=>({path})),...live.flatMap(m=>seo.pages(m,inventory(rows,m.code,seoConfig.intentsFor(m.code),now),rs[m.code]).filter(p=>p.indexable))];entries.push(...rows.filter(row=>live.some(m=>m.code===row.market)).map(row=>({path:row.canonical_path,lastmod:/^\d{4}-\d{2}-\d{2}/.test(row.checked?.last_checked??'')?row.checked.last_checked.slice(0,10):undefined})));if(env.V3_LOCALISATION_ENABLED!=='false'&&env.V3_LOCALISATION_INDEXABLE==='true')entries.push(...entries.flatMap(entry=>['de','fr'].map(lang=>({...entry,path:i18n.pathFor(entry.path,lang)}))));return text(seo.sitemapXml(entries,budgetDay(now)),200,{'Content-Type':'application/xml'});}
   let d,template,routeQuery='';
-  const staticPages={'/':'index.html','/index.html':'index.html','/finder.html':'finder.html','/opportunity.html':'opportunity.html','/seo.html':'seo.html','/pricing.html':'pricing.html','/pricing/':'pricing.html','/account.html':'account.html','/billing.html':'billing.html','/saved.html':'saved.html','/alerts.html':'alerts.html','/organisers.html':'organisers.html','/organisers/':'organisers.html','/crawler':'crawler.html'};
+  const staticPages={'/':'index.html','/index.html':'index.html','/finder.html':'finder.html','/opportunity.html':'opportunity.html','/seo.html':'seo.html','/pricing.html':'pricing.html','/pricing/':'pricing.html','/account.html':'account.html','/billing.html':'billing.html','/saved.html':'saved.html','/alerts.html':'alerts.html','/crawler':'crawler.html',...SUPPLY_PAGES,[SUBMIT_PAGE]:'advertise-submit.html'};
   if(staticPages[path])template=staticPages[path];else {d=seo.resolve(path,{markets:ms,regions:rs});if(d.kind==='redirect')return text('',301,{Location:i18n.pathFor(d.to,lang)});if(d.kind==='not_found')return text('Page not found',404);if(d.kind==='app'){const u=new URL(d.to,url);template=u.pathname.split('/').at(-1);routeQuery=u.searchParams.toString();}else{template='seo.html';routeQuery=new URLSearchParams({path:d.path}).toString();}}
-  const asset=await env.ASSETS.fetch(new URL('/'+template,url).href);if(!asset.ok)return text('Page unavailable',503);let markup=localisedDocument(await asset.text(),lang),meta='',body=null,title=null,robots=production(env)&&['index.html','organisers.html','crawler.html'].includes(template)?'index,follow':'noindex,follow';
+  const asset=await env.ASSETS.fetch(new URL('/'+template,url).href);if(!asset.ok)return text('Page unavailable',503);let markup=localisedDocument(await asset.text(),lang),meta='',body=null,title=null,robots=production(env)&&['index.html','crawler.html',...Object.values(SUPPLY_PAGES)].includes(template)?'index,follow':'noindex,follow';
   if(d&&d.kind==='page') {
     const inv=inventory(rows,d.market,seoConfig.intentsFor(d.market),now),s=search(rows,{...seo.filters(d),page_size:12},null,now),m=ms.find(m=>m.code===d.market),originalMeta=seo.meta(d,{market:m,markets:ms,regions:rs[d.market],inventory:inv,inventories:{[d.market]:inv},search:s,visible:s.results,regionPath:ancestors(d.market,d.region?.id),today:budgetDay(now)}),M=i18n.meta(originalMeta,d,m,lang,env.V3_LOCALISATION_INDEXABLE==='true');
     title=M.title;robots=M.robots;meta=`<meta name="description" content="${esc(M.description)}"><link rel="canonical" href="${esc(M.canonical)}">`+(M.indexable?og(M.title,M.description,M.canonical):'')+M.hreflang.map(h=>`<link rel="alternate" hreflang="${esc(h.lang)}" href="${esc(h.href)}">`).join('')+M.jsonld.map(j=>`<script type="application/ld+json">${jsonld(j)}</script>`).join('');
@@ -214,7 +225,8 @@ async function html(request,env,now) {
   if(lang!=='en'&&env.V3_LOCALISATION_INDEXABLE!=='true')robots='noindex,follow';
   if(!production(env))robots='noindex,nofollow';
   markup=markup.replace(/<meta\s+name="robots"[^>]*>/gi,'').replace('<head>',`<head><base href="${lr.prefix}/"><meta name="fp-language" content="${lang}"><meta name="fp-localisation-enabled" content="${env.V3_LOCALISATION_ENABLED!=='false'}"><meta name="fp-localisation-indexable" content="${env.V3_LOCALISATION_INDEXABLE==='true'}"><meta name="fp-environment" content="${env.V3_CUSTOMER_MODE}"><meta name="fp-route-query" content="${esc(routeQuery)}">`+meta+`<meta name="robots" content="${robots}">`);
-  return text(markup,200,{'Content-Type':'text/html; charset=utf-8','X-Robots-Tag':robots,'Content-Language':lang});
+  if(Object.hasOwn(SUPPLY_PAGES,path)||path===SUBMIT_PAGE)await countPageView(env,request,path,now);
+  return text(markup,200,{'Content-Type':'text/html; charset=utf-8','X-Robots-Tag':robots,'Content-Language':lang,...(template==='advertise-submit.html'?{'Content-Security-Policy':CSP_TURNSTILE}:{})});
 }
 
 export default {
@@ -225,7 +237,8 @@ export default {
       if(production(env)){let runtime;try{runtime=await stmt(db,'SELECT mode,schema_version FROM customer_runtime WHERE id=1').first();}catch{throw customerError('service_unavailable',503);}if(runtime?.mode!=='production_public'||runtime.schema_version!==1||env.V3_STRIPE_MODE!=='live')throw customerError('service_unavailable',503);}
       if(p==='/health'&&request.method==='GET'){await stmt(db,'SELECT COUNT(*) AS n FROM customers').first();return response({service:production(env)?'findpitches-v3-customer-production':'findpitches-v3-customer-preview',mode:env.V3_CUSTOMER_MODE,publication_enabled:production(env)&&env.V3_PUBLIC_ENABLED==='true',production_cutover_enabled:production(env)&&env.V3_PUBLIC_ENABLED==='true',frontend:'Claude Build 4',frontend_source_sha256:FRONTEND_SOURCE});}
       if(p==='/api/v3/stripe/webhook'&&request.method==='POST')return response(await webhook(request,env,{now}));
-      if(production(env)&&p.startsWith('/ops/')){
+      // Submission moderation has its own server-side check (signed-in administrator on the allowlist, and CSRF).
+      if(production(env)&&p.startsWith('/ops/')&&!p.startsWith('/ops/submissions')){
         if(!env.V3_PRODUCTION_OPERATOR_TOKEN||env.V3_PRODUCTION_OPERATOR_TOKEN.length<32||!same(await hash(request.headers.get('authorization')??''),await hash('Bearer '+env.V3_PRODUCTION_OPERATOR_TOKEN)))throw customerError('forbidden',403);
         if(p==='/ops/preflight'&&request.method==='GET'){const snapshot=await readCatalogue(env,now),counts=await stmt(db,`SELECT (SELECT COUNT(*) FROM customers) AS customers,(SELECT COUNT(*) FROM stripe_webhook_receipts WHERE processed_at IS NULL) AS pending_webhooks`).first();return response({mode:env.V3_CUSTOMER_MODE,public_enabled:env.V3_PUBLIC_ENABLED==='true',billing_mode:env.V3_STRIPE_MODE,checkout_enabled:env.V3_CHECKOUT_ENABLED==='live',ready:snapshot.rows.length,ready_by_country:Object.fromEntries(markets(snapshot.rows).map(m=>[m.code,m.opportunity_count])),email_configured:!!env.V3_EMAIL_API_KEY&&!mailCredentialIsProxyReference(env.V3_EMAIL_API_KEY),counts});}
         if(p==='/ops/email/verify'&&request.method==='POST')return response(await verifyNativeMailSettings(env));
@@ -271,10 +284,15 @@ export default {
         throw customerError('not_found',404);
       }
       if(!production(env)&&!await previewAllowed(request,db,now))throw customerError('preview_access_required',401);
+      if(isDirectPath(p))return await directRoute(request,env,now,{html:(markup,status=200,extra={})=>text(markup,status,{'Content-Type':'text/html; charset=utf-8',...extra}),json:(body,status=200,extra={})=>new Response(JSON.stringify(body),{status,headers:{...headers,'Content-Type':'application/json',...extra}})});
       if(p.startsWith('/api/v3/'))return await api(request,env,now);
       if(request.method!=='GET'&&request.method!=='HEAD')throw customerError('not_found',404);
       return await html(request,env,now);
     }catch(e){try{await recordLiveStripeFailure(db,e,now);await noteCustomerEvent(db,'request',e.code??'internal_error',now);}catch{}return error(e);}
   },
-  async scheduled(_event,env,ctx) {if(env.V3_CUSTOMER_MODE==='restricted_shadow_preview'||production(env)&&env.V3_PUBLIC_ENABLED==='true')ctx.waitUntil(readCatalogue(env,new Date().toISOString()).then(s=>recordInventoryChanges(env.V3_CUSTOMER_DB,s.rows,new Date().toISOString())).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inventory_sync','failed')));}
+  async scheduled(_event,env,ctx) {
+    // Direct submissions: deliveries, verification on the site, the availability lifecycle and retention.
+    // Everything it does is stored, so a failed or skipped run is caught up by the next one.
+    if(directEnabled(env)&&env.V3_CUSTOMER_DB)ctx.waitUntil(directTick(env,new Date().toISOString()).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'direct_tick','failed')));
+    if(env.V3_CUSTOMER_MODE==='restricted_shadow_preview'||production(env)&&env.V3_PUBLIC_ENABLED==='true')ctx.waitUntil(readCatalogue(env,new Date().toISOString()).then(s=>recordInventoryChanges(env.V3_CUSTOMER_DB,s.rows,new Date().toISOString())).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inventory_sync','failed')));}
 };

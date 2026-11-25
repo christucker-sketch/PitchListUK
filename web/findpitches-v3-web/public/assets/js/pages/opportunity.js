@@ -47,13 +47,26 @@
     </aside>
     <div class="o-rest"><p class="notice info source-language-note">${esc(FP.i18n.sourceNotice())}</p>
       ${o.notes?uiHTML`<div class="block"><h2>About this opportunity</h2><p class="note">${esc(o.notes)}</p></div>`:''}
-      <div class="block"><h2>What we checked</h2><ul class="ledger">
+      ${o.details?(()=>{ // Richer information the organiser supplied. Only sections with content are shown.
+        const d=o.details,fac=d.facilities||{},F={yes:translateUI('Yes'),no:translateUI('No'),ask:translateUI('Ask the organiser'),arranged:translateUI('Can be arranged')};
+        const facRows=[['Electricity',fac.electricity],['Water',fac.water],['Toilets',fac.toilets]].filter(([,v])=>v);
+        const arr={permanent:'Ongoing or long-term',recurring:'Regular',temporary:'For a limited period',one_off:'One-off event'}[d.arrangement];
+        return uiHTML`${(o.fee&&o.fee.text)||d.free_pitch?uiHTML`<div class="block"><h2>Pitch terms</h2><p>${d.free_pitch?uiHTML`<span class="tag free">${translateUI('Free pitch')}</span> `:''}${esc(o.fee&&o.fee.text&&o.fee.text!=='Free'?o.fee.text:'')}</p></div>`:''}
+        ${arr||d.trading||d.busiest_times?uiHTML`<div class="block"><h2>Trading</h2><dl class="facts">${arr?uiHTML`<div><dt>${translateUI('Arrangement')}</dt><dd>${esc(translateUI(arr))}</dd></div>`:''}${d.trading?uiHTML`<div><dt>${translateUI('Days and hours')}</dt><dd>${esc(d.trading)}</dd></div>`:''}${d.busiest_times?uiHTML`<div><dt>${translateUI('Busiest times')}</dt><dd>${esc(d.busiest_times)}</dd></div>`:''}</dl></div>`:''}
+        ${facRows.length||fac.other?uiHTML`<div class="block"><h2>Facilities</h2><dl class="facts">${facRows.map(([k,v])=>uiHTML`<div><dt>${esc(translateUI(k))}</dt><dd>${esc(F[v]||v)}</dd></div>`).join('')}</dl>${fac.other?uiHTML`<p class="note">${esc(fac.other)}</p>`:''}</div>`:''}
+        ${d.trader_types||d.requirements?uiHTML`<div class="block"><h2>Who can trade</h2>${d.trader_types?uiHTML`<p class="note">${esc(d.trader_types)}</p>`:''}${d.requirements?uiHTML`<h3>Requirements</h3><p class="note">${esc(d.requirements)}</p>`:''}</div>`:''}`;})():''}
+      ${o.provenance==='organiser'?uiHTML`<div class="block"><h2>About this listing</h2><ul class="ledger">
+        <li><span class="ic" aria-hidden="true">✓</span><span>Submitted directly by the organiser<br><small>Reviewed by FindPitches before it was published. The organiser confirmed their email address.</small></span></li>
+        ${o.details&&o.details.availability&&o.details.availability.confirmed_at?uiHTML`<li><span class="ic" aria-hidden="true">✓</span><span>Availability confirmed by the organiser<br><small>${esc(new Date(o.details.availability.confirmed_at).toLocaleDateString(C.locale||'en-GB',{day:'numeric',month:'long',year:'numeric'}))}</small></span></li>`:''}
+        <li><span class="ic" aria-hidden="true">•</span><span>FindPitches does not collect pitch fees, deposits or other payments on behalf of organisers<br><small>Check the organiser independently before you pay anything or agree terms.</small></span></li>
+      </ul></div>`:uiHTML`<div class="block"><h2>What we checked</h2><ul class="ledger">
         <li><span class="ic" aria-hidden="true">✓</span><span>Found on a public listing${o.organiser.name?' for '+esc(o.organiser.name):''}<br><small>${o.access.locked?translateUI("On a {0} site. The address is shown with Pro.",[esc(o.access.source_domain_hint||'web')]):esc(o.access.source_domain||translateUI('Source recorded'))}</small></span></li>
         ${o.dates.start?uiHTML`<li><span class="ic" aria-hidden="true">✓</span><span>Dates taken from that listing<br><small>${esc(when(o,cc))}</small></span></li>`:uiHTML`<li><span class="ic lock" aria-hidden="true">?</span><span>No dates recorded yet<br><small>Check the listing for the latest dates.</small></span></li>`}
         <li><span class="ic" aria-hidden="true">✓</span><span>${esc(f.long)}<br><small>We recheck listings regularly and remove ones that close or disappear.</small></span></li>
         <li><span class="ic ${o.access.locked?'lock':''}" aria-hidden="true">${o.access.locked?'•':'✓'}</span><span>Application route ${o.access.locked?translateUI('recorded (shown with Pro)'):o.access.application_url?'checked':translateUI('not published by the organiser')}<br><small>We never take applications ourselves or guarantee a place.</small></span></li>
-      </ul></div>
+      </ul></div>`}
       <div class="block"><h2>Something wrong?</h2><p class="muted" style="margin:0 0 10px">If the dates, place or application details have changed, tell us and we’ll recheck the listing.</p><button class="btn btn-line btn-sm" type="button" id="report">Report a problem</button></div>
+      <div class="block advertise-band"><h2>Have a pitch to fill?</h2><p class="muted" style="margin:0 0 10px">Landowners, businesses, markets and event organisers advertise trading pitches on FindPitches for free.</p><a class="btn btn-line btn-sm" href="/advertise-a-pitch/" data-track="advertise_cta" data-placement="listing">Advertise your pitch – free</a></div>
       <div class="block">${o.similar.length?uiHTML`<h2>${o.location.precision==='place'?translateUI('Similar listings nearby'):translateUI('Similar listings in ')+esc(region||C.name)}</h2><div class="sim" id="sim">${o.similar.map(x=>card(x)).join('')}</div>`:''}
         <p style="margin:14px 0 0"><a href="${R.draft.finder(cc,o.type?{type:o.type}:{})}">See all ${esc(U.typePluralLc(o.type))} in ${esc(C.the)} →</a></p></div>
       ${o.source_title&&o.source_title!==o.title?uiHTML`<p class="meta" style="margin-top:28px">Organiser’s title: “${esc(o.source_title)}”</p>`:''}

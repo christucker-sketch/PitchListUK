@@ -294,6 +294,14 @@
     // Locked users can't see the organiser's page, so don't tell them to check it.
     const leadText = o.access.locked && st.cls === 'unknown' ? translateUI('No application deadline listed.') : st.long;
     const lead = uiHTML`<p class="ab-status">${st.cls === 'unknown' ? uiHTML('<b>How to apply</b>') : uiHTML`<span class="status ${st.cls}"><i aria-hidden="true"></i>${esc(st.short)}</span>`}</p><p class="ab-lead">${esc(leadText)}</p>`;
+    // Submitted directly by the organiser: subscribers contact them directly.
+    const noPayments = uiHTML`<p class="ab-small">FindPitches does not collect pitch fees, deposits or other payments on behalf of organisers. Check the organiser independently before you pay anything or agree terms.</p>`;
+    if (o.provenance === 'organiser' && !o.access.locked && (o.access.contact || o.access.application_url)) {
+      const c = o.access.contact || {};
+      return uiHTML`<div class="applybox">${lead}<p><b>Contact ${org} directly</b></p><ul class="ab-contact">
+        ${c.name ? uiHTML`<li>${esc(c.name)}</li>` : ''}${c.email ? uiHTML`<li><a href="mailto:${esc(c.email)}" data-apply="${esc(o.id)}">${esc(c.email)}</a></li>` : ''}${c.phone ? uiHTML`<li><a href="tel:${esc(c.phone.replace(/[^0-9+]/g, ''))}" data-apply="${esc(o.id)}">${esc(c.phone)}</a></li>` : ''}
+        ${o.access.application_url ? uiHTML`<li><a href="${esc(o.access.application_url)}" target="_blank" rel="noopener" data-apply="${esc(o.id)}">${translateUI('Organiser’s page')}<span class="sr"> (opens in a new tab)</span> ↗</a></li>` : ''}</ul>${noPayments}</div>`;
+    }
     if (!o.access.locked) {
       if (!o.access.application_url) return uiHTML`<div class="applybox">${lead}<p>${org} hasn’t published an application link. Contact them through their listing.</p></div>`;
       const routeType=o.application?.route_type,cta=FP.i18n.applicationLabel(routeType);
@@ -302,13 +310,16 @@
         ${o.access.source_url && o.access.source_url !== o.access.application_url ? uiHTML`<p class="ab-small"><a href="${esc(o.access.source_url)}" target="_blank" rel="noopener" data-source="${esc(o.id)}">View the original listing on ${esc(o.access.source_domain || translateUI('the organiser’s site'))}<span class="sr"> (opens in a new tab)</span></a></p>` : ''}</div>`;
     }
     return uiHTML`<div class="applybox locked">${lead}
-      ${state.proIn(o.market) ? uiHTML`<div class="ab-lock"><p><b>Where to apply is part of Pro.</b> Everything else on this listing is free. Pro shows the organiser’s application page for this and every listing${o.access.source_domain_hint ? uiHTML` (this one is on a <b>${esc(o.access.source_domain_hint)}</b> site)` : ''}.</p>
+      ${o.provenance === 'organiser' && state.proIn(o.market) ? uiHTML`<div class="ab-lock"><p><b>The organiser’s contact details are part of Pro.</b> Everything else on this listing is free. This listing was submitted by the organiser, who chose to share their details with FindPitches subscribers.</p>
+      <button type="button" class="btn btn-flag ab-cta" data-unlock="apply" data-for-market="${esc(o.market)}">${s.signed_in ? proActionLabel() : translateUI('See how to contact them')}</button></div>`
+      : state.proIn(o.market) ? uiHTML`<div class="ab-lock"><p><b>Where to apply is part of Pro.</b> Everything else on this listing is free. Pro shows the organiser’s application page for this and every listing${o.access.source_domain_hint ? uiHTML` (this one is on a <b>${esc(o.access.source_domain_hint)}</b> site)` : ''}.</p>
       <button type="button" class="btn btn-flag ab-cta" data-unlock="apply" data-for-market="${esc(o.market)}">${s.signed_in ? proActionLabel() : translateUI('See where to apply')}</button></div>`
       : uiHTML`<p class="ab-small">Where to apply is part of Pro, which isn’t available in ${esc(state.m(o.market).the)} yet. Everything else on this listing is free.</p>`}</div>`;
   }
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-apply]'); if (a) track('application_clicked', { id: a.dataset.apply });
     const so = e.target.closest('[data-source]'); if (so) track('source_clicked', { id: so.dataset.source });
+    const ad = e.target.closest('[data-track="advertise_cta"]'); if (ad) track('advertise_cta_clicked', { placement: ad.dataset.placement || 'other' });
     const u = e.target.closest('[data-unlock]'); if (u) { e.preventDefault(); upgrade(null, u.dataset.unlock, u.dataset.forMarket); }
   });
 
@@ -386,7 +397,7 @@
         <nav class="links" aria-label="Main">
           <a href="finder.html"${page === 'finder' && qs.get('type') !== 'sport' ? ' aria-current="page"' : ''}>Find pitches</a>
           <a href="finder.html?type=sport"${page === 'finder' && qs.get('type') === 'sport' ? ' aria-current="page"' : ''}>Sports &amp; stadiums</a>
-          <a href="organisers.html"${cur('organisers')}>For organisers</a>
+          <a class="navcta" href="/advertise-a-pitch/" data-track="advertise_cta" data-placement="nav"${cur('advertise')}>Advertise your pitch – <b>FREE</b></a>
           <a href="pricing.html"${cur('pricing')}>Pricing</a>
         </nav>
         <div class="right">${languageControl}
@@ -425,7 +436,7 @@
       <div><a class="logo" href="index.html">${LOGO('#145E39')}FindPitches</a><p style="margin:14px 0 0;max-width:24em">Checked places to trade at markets, festivals, shows and sporting events, straight from the organiser.</p></div>
       <div><h2 class="fh">Markets</h2><ul>${state.markets.map(c => uiHTML`<li><a href="${LIVE ? R.draft.finder(c.code) : R.href.seo(R.marketPath(c.code))}">${esc(c.name)}</a>${c.launch_status === 'live' ? '' : uiHTML(' <span class="soon">· coming soon</span>')}</li>`).join('')}</ul></div>
       <div><h2 class="fh">For traders</h2><ul><li><a href="finder.html">Find pitches</a></li>${LIVE ? '' : uiHTML`<li><a href="${R.href.seo(R.marketPath(state.m().launch_status === 'live' ? state.market : (state.live[0] || {}).code || 'GB'))}">Browse by place &amp; type</a></li><li><a href="finder.html?type=sport">Sports event pitches</a></li>`}<li><a href="saved.html">Saved pitches</a></li>${LIVE ? '' : uiHTML('<li><a href="alerts.html">Alerts</a></li>')}<li><a href="pricing.html">Pricing</a></li></ul></div>
-      <div><h2 class="fh">FindPitches</h2><ul><li><a href="organisers.html">For organisers</a></li><li><a href="index.html#checked">How we check listings</a></li><li><a href="account.html">Your account</a></li></ul></div>
+      <div><h2 class="fh">FindPitches</h2><ul><li><a href="/advertise-a-pitch/" data-track="advertise_cta" data-placement="footer"><b>Advertise your pitch – free</b></a></li><li><a href="/advertise-a-pitch/hosting-traders-on-your-site/">Hosting traders on your site</a></li><li><a href="index.html#checked">How we check listings</a></li><li><a href="account.html">Your account</a></li></ul></div>
       </div><div class="wrap bottom"><span>© 2026 FindPitches</span><span>We list opportunities and link to organisers. Organisers choose their traders.</span></div></footer>`;
   }
 

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Advertise your pitch for free | FindPitches</title>
+<meta name="description" content="Tell us about your pitch, stall or vendor space. Free to advertise, no fees or commission. We check every listing before it is published.">
+<meta name="robots" content="noindex,follow">
+<link rel="stylesheet" href="/assets/css/fonts.css">
+<link rel="stylesheet" href="/assets/css/fp.css">
+<style>
+.sform{max-width:46rem;display:grid;gap:18px}.sform fieldset{border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:0;display:grid;gap:12px}.sform legend{font-weight:700;padding:0 6px}
+.sform label{font-weight:600;display:block;margin-bottom:4px}.sform .hint{font-weight:400;color:var(--muted,#555);font-size:.9rem;display:block}.sform .opt{font-weight:400;color:var(--muted,#555)}
+.sform input[type=text],.sform input[type=email],.sform input[type=tel],.sform input[type=url],.sform input[type=date],.sform select,.sform textarea{width:100%}.sform textarea{min-height:7rem}
+.sform .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:12px}.sform .checks{display:flex;flex-wrap:wrap;gap:8px 18px}.sform .checks label{font-weight:400;display:flex;gap:6px;align-items:center}
+.sform .exposure{background:#FFF4E5;border:1px solid #F0B46B;border-radius:10px;padding:10px 12px;font-size:.92rem}.sform .private{background:#F3F0FF;border-radius:10px;padding:10px 12px;font-size:.92rem}
+.sform .err{color:#B3261E;font-weight:600;font-size:.9rem}.hp{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
+</style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+</head>
+<body data-page="advertise">
+<div id="fp-top"></div>
+<main id="main">
+<div class="wrap section">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/advertise-a-pitch/">Advertise a pitch</a> › <span>Your listing</span></nav>
+  <h1 class="display">Advertise your pitch – free</h1>
+  <p class="lead">Tell us about your pitch, stall or vendor space. It takes about five minutes. There are no listing fees and no commission, and we check every listing before it is published.</p>
+  <div id="sformStatus" role="status" aria-live="polite"></div>
+  <noscript><p class="notice warn">This form needs JavaScript. You can also email <b>listings@findpitches.com</b> with the details of your pitch.</p></noscript>
+  <form class="sform" id="sform" novalidate hidden>
+    <fieldset><legend>The opportunity</legend>
+      <div><label for="title">Title <span class="hint">A short headline traders will see, e.g. “Free coffee van pitch at Riverside retail park”</span></label><input type="text" id="title" name="title" maxlength="140" required></div>
+      <div><label for="category">What are you offering?</label><select id="category" name="category" required></select></div>
+      <div><label for="description">Description <span class="hint">What the site is like, who visits and when, and anything traders should know. This is public: put contact details in the enquiry section below, not here.</span></label><textarea id="description" name="description" maxlength="2000" required></textarea></div>
+      <fieldset><legend>Who are you looking for?</legend><div class="checks" id="sells">
+        <label><input type="checkbox" name="sells" value="food"> Food and drink</label><label><input type="checkbox" name="sells" value="craft"> Crafts and makers</label>
+        <label><input type="checkbox" name="sells" value="market"> Produce</label><label><input type="checkbox" name="sells" value="general"> General retail</label></div>
+        <div><label for="trader_types">Any particular traders? <span class="opt">(optional)</span></label><input type="text" id="trader_types" name="trader_types" maxlength="300" placeholder="e.g. coffee van, burger van, plant stall"></div></fieldset>
+      <div><label for="arrangement">How long does it run?</label><select id="arrangement" name="arrangement" required></select></div>
+      <div class="two" id="dates" hidden><div><label for="event_start">First trading day</label><input type="date" id="event_start" name="event_start"></div><div><label for="event_end">Last trading day <span class="opt">(optional)</span></label><input type="date" id="event_end" name="event_end"></div></div>
+      <div><label for="trading">Trading days and hours <span class="opt">(optional)</span></label><input type="text" id="trading" name="trading" maxlength="300" placeholder="e.g. Monday to Saturday, 8am to 6pm"></div>
+      <div><label for="busiest_times">Busiest times <span class="opt">(optional)</span></label><input type="text" id="busiest_times" name="busiest_times" maxlength="200"></div>
+      <div><label for="application_deadline">Application deadline <span class="opt">(optional)</span></label><input type="date" id="application_deadline" name="application_deadline"></div>
+    </fieldset>
+    <fieldset><legend>Where</legend>
+      <div><label for="country">Country</label><select id="country" name="country" required></select></div>
+      <div><label for="address">Address or site name <span class="opt">(optional)</span></label><input type="text" id="address" name="address" maxlength="200"></div>
+      <div class="two"><div><label for="town">Town or city</label><input type="text" id="town" name="town" maxlength="100" required></div><div><label for="region" id="regionLabel">Region or county <span class="opt">(optional)</span></label><input type="text" id="region" name="region" maxlength="100" list="regions"><datalist id="regions"></datalist></div></div>
+      <div><label for="postcode" id="postcodeLabel">Postcode <span class="opt">(optional)</span></label><input type="text" id="postcode" name="postcode" maxlength="20"></div>
+      <label class="checks"><input type="checkbox" id="show_address" name="show_address" checked> Show the address and postcode on the listing (untick to show only the town and region)</label>
+    </fieldset>
+    <fieldset><legend>Terms and facilities</legend>
+      <label class="checks"><input type="checkbox" id="free_pitch" name="free_pitch"> The pitch is free (no rent)</label>
+      <div><label for="rent_text">Pitch fee or terms <span class="opt">(optional)</span></label><input type="text" id="rent_text" name="rent_text" maxlength="200" placeholder="e.g. £25 a day, or to be agreed"></div>
+      <div class="two">
+        <div><label for="electricity">Electricity</label><select id="electricity" name="electricity"><option value="">Not stated</option><option value="yes">Available</option><option value="no">Not available</option><option value="ask">Ask</option></select></div>
+        <div><label for="water">Water</label><select id="water" name="water"><option value="">Not stated</option><option value="yes">Available</option><option value="no">Not available</option><option value="ask">Ask</option></select></div>
+        <div><label for="toilets">Toilets</label><select id="toilets" name="toilets"><option value="">Not stated</option><option value="yes">Available</option><option value="arranged">Can be arranged</option><option value="no">Not available</option><option value="ask">Ask</option></select></div>
+      </div>
+      <div><label for="facilities_other">Other facilities <span class="opt">(optional)</span></label><input type="text" id="facilities_other" name="facilities_other" maxlength="300" placeholder="e.g. lighting, parking for the van, seating"></div>
+      <div><label for="requirements">Requirements <span class="opt">(optional)</span></label><input type="text" id="requirements" name="requirements" maxlength="600" placeholder="e.g. public liability insurance, food hygiene rating 4 or 5"></div>
+    </fieldset>
+    <fieldset><legend>How traders contact you</legend>
+      <p class="private">These details are shown to traders who subscribe to FindPitches Pro, so they can contact you directly. Your listing itself is public.</p>
+      <div class="checks"><label><input type="radio" name="enquiry_mode" value="same" checked> Use my contact details below</label><label><input type="radio" name="enquiry_mode" value="separate"> Use different details for traders</label></div>
+      <div id="enquiry" hidden class="two">
+        <div><label for="enquiry_name">Contact name</label><input type="text" id="enquiry_name" name="enquiry_name" maxlength="120"></div>
+        <div><label for="enquiry_email">Email</label><input type="email" id="enquiry_email" name="enquiry_email" maxlength="254"></div>
+        <div><label for="enquiry_phone">Phone</label><input type="tel" id="enquiry_phone" name="enquiry_phone" maxlength="40"></div>
+        <div><label for="enquiry_url">Application or enquiry page</label><input type="url" id="enquiry_url" name="enquiry_url" maxlength="500" placeholder="https://"></div>
+      </div>
+      <div><label for="website">Your website <span class="opt">(optional)</span></label><input type="url" id="website" name="website" maxlength="500" placeholder="https://"></div>
+    </fieldset>
+    <fieldset><legend>About you</legend>
+      <p class="private">We use these details to confirm and manage your listing. They are not published.</p>
+      <div><label for="organisation">Organisation or business name <span class="hint">Shown on the listing as the organiser.</span></label><input type="text" id="organisation" name="organisation" maxlength="150" required></div>
+      <div class="two"><div><label for="contact_name">Your name</label><input type="text" id="contact_name" name="contact_name" maxlength="120" required></div><div><label for="contact_email">Your email</label><input type="email" id="contact_email" name="contact_email" maxlength="254" required></div></div>
+      <div><label for="contact_phone">Your phone <span class="opt">(optional)</span></label><input type="tel" id="contact_phone" name="contact_phone" maxlength="40"></div>
+      <div class="hp" aria-hidden="true"><label for="company_website">Leave this empty</label><input type="text" id="company_website" name="company_website" tabindex="-1" autocomplete="off"></div>
+    </fieldset>
+    <fieldset><legend>Confirm</legend>
+      <label class="checks"><input type="checkbox" id="authorised" name="authorised" required> I am authorised to advertise this opportunity</label>
+      <label class="checks"><input type="checkbox" id="accept_terms" name="accept_terms" required> I accept the submission terms and privacy notice</label>
+      <p class="hint">In short: we check every listing and may edit or decline it; your listing is public and your enquiry details are shown to FindPitches subscribers; we email you every few weeks to check the pitch is still available; FindPitches does not collect pitch fees, deposits or other payments on your behalf. <b>The full submission terms and privacy notice will be published before public launch.</b></p>
+      <div id="turnstile"></div>
+    </fieldset>
+    <div id="sformErrors"></div>
+    <p><button class="btn btn-flag" type="submit" id="sformSubmit">Send for checking</button></p>
+  </form>
+</div>
+</main>
+<div id="fp-foot"></div>
+<script src="/assets/js/config.js"></script>
+<script src="/assets/js/locales.js"></script>
+<script src="/assets/js/i18n.js"></script>
+<script src="/assets/js/routes.js"></script>
+<script src="/assets/js/v3-api.js"></script>
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/shell.js"></script>
+<script src="/assets/js/pages/advertise-submit.js"></script>
+</body>
+</html>

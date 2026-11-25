@@ -81,12 +81,12 @@ test('indexable pages carry server-rendered, Free-redacted content and links ins
  const fr=await (await get(e,'/lang/fr/uk/')).text();assert.doesNotMatch(fr,/data-ssr/);
 });
 
-test('only launch-ready countries are indexable or in the sitemap; sitemap adds home and organisers with real lastmod',async t=>{
+test('only launch-ready countries are indexable or in the sitemap; sitemap adds home and the free advertising pages with real lastmod',async t=>{
  const us=proof('US','1',{verified_at:'2026-11-10T08:00:00.000Z'}),au=proof('AU','2'),e=env(setup(t),[us,au]);
  const auPage=await get(e,'/au/opportunity/'+au.id+'/');assert.equal(auPage.status,200);assert.equal(auPage.headers.get('x-robots-tag'),'noindex,follow');assert.doesNotMatch(await auPage.text(),/og:title/);
  const usPage=await get(e,'/us/opportunity/'+us.id+'/');assert.equal(usPage.headers.get('x-robots-tag'),'index,follow');
  const xml=await (await get(e,'/sitemap.xml')).text(),locs=[...xml.matchAll(/<loc>([^<]+)<\/loc><lastmod>([^<]+)</g)].map(m=>[m[1],m[2]]);
- assert.ok(locs.some(([l])=>l==='https://findpitches.com/'));assert.ok(locs.some(([l])=>l==='https://findpitches.com/organisers.html'));
+ assert.ok(locs.some(([l])=>l==='https://findpitches.com/'));assert.ok(locs.some(([l])=>l==='https://findpitches.com/advertise-a-pitch/'));
  assert.deepEqual(locs.find(([l])=>l.includes(us.id)),['https://findpitches.com/us/opportunity/'+us.id+'/','2026-11-10']);
  assert.equal(locs.some(([l])=>/\/(au|ca|nz|ie|sg|hk|fr)\//.test(l)),false);
  for(const [l] of locs){const r=await worker.fetch(new Request(l),e);assert.equal(r.status,200,l);assert.match(r.headers.get('x-robots-tag'),/^index/,l);}

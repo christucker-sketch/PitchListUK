@@ -158,7 +158,24 @@
     },
     feedback: { async report(r) { return send('POST', '/inbox/listing_report', r); } },
     waitlist: { async join(r) { return send('POST', '/inbox/waitlist', r); } },
-    // No analytics service is connected. Events stay in FP.track.log (in the page) only.
-    analytics: { track() {} }
+    // Organisers advertising a pitch for free (direct submissions).
+    direct: {
+      async form() { return call('GET', '/direct/form'); },
+      async submit(form) { return send('POST', '/direct/submissions', form); }
+    },
+    // No third-party analytics. Only a short allowlist of supply-side events is
+    // counted, anonymously, on our own server (a daily count per event; nothing
+    // per visitor). Every other event stays in FP.track.log in the page.
+    analytics: {
+      track(name, props) {
+        const dim = { advertise_cta_clicked: p => p && p.placement, submission_form_started: p => p && p.market }[name];
+        if (!dim) return;
+        try {
+          const body = JSON.stringify({ event: name, dim: String(dim(props) || '') });
+          if (navigator.sendBeacon) navigator.sendBeacon(BASE + '/events', new Blob([body], { type: 'application/json' }));
+          else fetch(BASE + '/events', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
+        } catch (e) { /* measurement never breaks the page */ }
+      }
+    }
   };
 })();
