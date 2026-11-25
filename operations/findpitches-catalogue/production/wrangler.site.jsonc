@@ -46,6 +46,10 @@
     // 2026. Public by design; its secret is set only at deployment, with
     // `wrangler versions secret put TURNSTILE_SECRET` on the uploaded version.
     // Unused until V3_DIRECT_SUBMISSIONS is set to "live" in an approved release.
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGSosCiw90LqsJ2N"
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGSosCiw90LqsJ2N",
+    // IndexNow (Bing, Yandex, Seznam, Naver). Public by design: served at
+    // https://findpitches.com/<key>.txt so the engines can verify ownership.
+    // Generated 25 November 2026; active with the next approved site release.
+    "INDEXNOW_KEY": "910bdcd49f2ab62fa3c99a8277f7254b"
   }
 }

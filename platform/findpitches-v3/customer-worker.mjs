@@ -15,6 +15,8 @@ import {verifyNativeMailSettings,mailCredentialIsProxyReference} from './custome
 import {seoPageBody,opportunityBody,opportunityMeta} from './customer-ssr.mjs';
 import {isDirectPath,directRoute,countPageView} from './direct-routes.mjs';
 import {directTick,directEnabled} from './direct-core.mjs';
+import {indexNowKey,indexNowKeyFile,indexNowTick} from './indexnow.mjs';
+import {MARKETS} from '../../web/findpitches-v3-web/server/catalogue-registry.mjs';
 
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 // The submission form alone also loads Cloudflare Turnstile.
@@ -170,6 +172,9 @@ async function html(request,env,now) {
   if(lr.explicit&&/^\/(?:api|ops|preview|assets|health|robots\.txt|sitemap)/.test(path))return text('Page not found',404);
   if(lr.explicit&&(url.pathname==='/lang/'+lang||lang==='en'))return text('',301,{Location:i18n.pathFor(path,lang)+url.search});
   if(path==='/favicon.ico')return text(null,204);
+  // IndexNow ownership key file (public by design), production only.
+  const indexNowFile=production(env)?indexNowKeyFile(env,path):null;
+  if(indexNowFile)return text(indexNowFile,200,{'Content-Type':'text/plain; charset=utf-8'});
   if(path==='/robots.txt')return text(production(env)&&env.V3_PUBLIC_ENABLED==='true'?ROBOTS_ALLOW+'Disallow: /api/\nDisallow: /ops/\nDisallow: /preview/\nDisallow: /account.html\nDisallow: /billing.html\nDisallow: /saved.html\nDisallow: /alerts.html\nSitemap: https://findpitches.com/sitemap.xml\n':'User-agent: *\nDisallow: /\n',200,{'Content-Type':'text/plain'});
   if(path.startsWith('/assets/')){const asset=await env.ASSETS.fetch(request);return new Response(asset.body,{status:asset.status,headers:{...Object.fromEntries(asset.headers),...headers}});}
   const sitemap=path==='/sitemap.xml'||/^\/sitemap-[a-z]+\.xml$/.test(path);
@@ -294,5 +299,10 @@ export default {
     // Direct submissions: deliveries, verification on the site, the availability lifecycle and retention.
     // Everything it does is stored, so a failed or skipped run is caught up by the next one.
     if(directEnabled(env)&&env.V3_CUSTOMER_DB)ctx.waitUntil(directTick(env,new Date().toISOString()).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'direct_tick','failed')));
-    if(env.V3_CUSTOMER_MODE==='restricted_shadow_preview'||production(env)&&env.V3_PUBLIC_ENABLED==='true')ctx.waitUntil(readCatalogue(env,new Date().toISOString()).then(s=>recordInventoryChanges(env.V3_CUSTOMER_DB,s.rows,new Date().toISOString())).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inventory_sync','failed')));}
+    if(env.V3_CUSTOMER_MODE==='restricted_shadow_preview'||production(env)&&env.V3_PUBLIC_ENABLED==='true')ctx.waitUntil(readCatalogue(env,new Date().toISOString()).then(async s=>{
+      await recordInventoryChanges(env.V3_CUSTOMER_DB,s.rows,new Date().toISOString());
+      // IndexNow (production with INDEXNOW_KEY only): announce newly appeared pages. Its failure never affects the inventory log.
+      if(production(env)&&indexNowKey(env)){const live=MARKETS.filter(m=>m.launch_status==='live').map(m=>m.code);
+        await indexNowTick(env,{rows:s.rows,liveMarkets:live,staticPaths:['/',...live.map(c=>routes.marketPath(c)),...Object.keys(SUPPLY_PAGES)]}).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'indexnow','failed'));}
+    }).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inventory_sync','failed')));}
 };
