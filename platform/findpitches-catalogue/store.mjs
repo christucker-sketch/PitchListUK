@@ -410,11 +410,22 @@ export async function refreshStatuses(db, now) {
     writes.push(q(db, "UPDATE listings SET status='suppressed',status_reason=? WHERE id=?", verdict.reason, listing.id),
       q(db, 'INSERT INTO listing_events(listing_id,kind,detail,at) VALUES (?,?,?,?)', listing.id, 'suppressed', verdict.reason, now));
   }
+  const suppressed = writes.length / 2;
+  // A direct listing held back by anything but the rules as they stand now (for
+  // example by an earlier catalogue version running after a rollback, which did
+  // not know organisers' listings) is published again at the next rebuild,
+  // without waiting for the organiser's next confirmation. Few rows.
+  let restored = 0;
+  for (const listing of (await q(db, "SELECT * FROM listings WHERE status='suppressed' AND origin=?", DIRECT_ORIGIN).all()).results.map(unrow)) {
+    if (!decide(listing, now).publish) continue;
+    restored++;
+    writes.push(q(db, "UPDATE listings SET status='published',status_reason=NULL WHERE id=?", listing.id),
+      q(db, 'INSERT INTO listing_events(listing_id,kind,detail,at) VALUES (?,?,?,?)', listing.id, 'published', 'direct_restored', now));
+  }
   // Batched so that a day on which hundreds of listings lapse together stays
   // far inside the per-run query limit.
   for (let i = 0; i < writes.length; i += 80) await db.batch(writes.slice(i, i + 80));
-  const suppressed = writes.length / 2;
-  return { published: published.length - suppressed, suppressed };
+  return restored ? { published: published.length - suppressed + restored, suppressed, restored } : { published: published.length - suppressed, suppressed };
 }
 
 // Keep the database bounded: drop old event-log rows and long-finished events.

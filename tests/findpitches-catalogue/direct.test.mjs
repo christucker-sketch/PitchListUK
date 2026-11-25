@@ -321,3 +321,23 @@ test('the delivery client retries safely, and a listing is live only when the si
   assert.equal(deliveryStep(state, { verified: false }, addDays(t0, 1)).detail, 'not_live_after_delivery');
   assert.equal(deliveryStep(state, { verified: true }, t0).state, 'live');
 });
+
+test('after a rollback to a catalogue that did not know direct listings, the next rebuild restores them and the next revision restores their content', async t => {
+  const { send, row, env, db, call } = setup(t);
+  await call('POST', '/ingest', INGEST, { records: [producer(1)] });
+  const id = (await send(record())).result.id; // contact only
+  // What the previous catalogue version does to such a row: no web page, so "missing route";
+  // and a discovering pipeline overwriting the visible fields of a listing it no longer owns.
+  db.sqlite.prepare("UPDATE listings SET status='suppressed', status_reason='missing_route', title='Overwritten by an earlier version' WHERE id=?").run(id);
+  const rebuilt = await rebuild(env, NOW());
+  assert.equal(rebuilt.refreshed.restored, 1);
+  assert.equal(row(id).status, 'published');
+  assert.equal(row(id).title, 'Overwritten by an earlier version', 'visible fields need the next delivery');
+  const redelivered = await send(record({ revision: 2 }));
+  assert.equal(redelivered.result.outcome, 'changed');
+  assert.equal(row(id).title, 'Rent-free food truck pitch at the Riverside charging hub');
+  // A listing withdrawn for its own reasons stays withdrawn.
+  await send(record({ revision: 3, availability: 'filled' }));
+  assert.equal((await rebuild(env, NOW())).refreshed.restored, undefined);
+  assert.equal(row(id).status_reason, 'direct_filled');
+});
