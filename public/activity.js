@@ -64,7 +64,7 @@ function render(data) {
   const totals = data.totals || {};
   totalsEl.innerHTML = [
     metric('events', totals.events || 0),
-    metric('visitors', totals.visitors || 0),
+    metric('visitors', totals.visitors ?? 'not collected'),
     metric('page views', totals.page_views || 0),
     metric('Pitch searches', totals.database_searches || 0),
     metric('checkout starts', totals.checkout_starts || 0),

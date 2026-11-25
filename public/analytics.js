@@ -2,6 +2,7 @@
   const ATTR_KEY = 'pitchlist_attribution';
   const FIRST_TOUCH_KEY = 'pitchlist_first_touch_v1';
   const ANALYTICS_SESSION_KEY = 'pitchlist_analytics_session_v2';
+  try { localStorage.removeItem(ATTR_KEY); sessionStorage.removeItem(FIRST_TOUCH_KEY); sessionStorage.removeItem(ANALYTICS_SESSION_KEY); } catch { /* storage unavailable */ }
   const ANALYTICS_SESSION_PATTERN = /^as_[a-f0-9]{32}$/;
   const ATTRIBUTION_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
   const CLICK_ID_KEYS = ['gclid', 'fbclid'];
@@ -117,22 +118,17 @@
     }
   }
 
+  // Anonymous statistics (25 November 2026): nothing is stored in the browser. The
+  // landing page and referrer describe this page view only.
   function firstTouch() {
-    const current = {
+    return {
       first_landing_path: safeLink(window.location.pathname || '/') || '/',
       first_referrer: safeReferrer(document.referrer)
     };
-    try {
-      const stored = safeProperties(JSON.parse(window.sessionStorage.getItem(FIRST_TOUCH_KEY) || '{}'), 0) || {};
-      if (stored.first_landing_path) return stored;
-      window.sessionStorage.setItem(FIRST_TOUCH_KEY, JSON.stringify(current));
-    } catch {
-      // First-touch attribution is optional when session storage is unavailable.
-    }
-    return current;
   }
 
   function attribution() {
+    // Campaign tags of this page's own address only; nothing is remembered between pages.
     const params = new URLSearchParams(window.location.search);
     const current = {};
     for (const key of ATTRIBUTION_KEYS) {
@@ -143,53 +139,12 @@
       key,
       params.getAll(key).some(value => String(value).trim().length > 0)
     ]));
-    const hasCampaign = Object.keys(current).length > 0 || CLICK_ID_KEYS.some(key => clickPresence[key]);
-    const currentAttribution = { ...current, ...clickPresence };
-    try {
-      if (hasCampaign) localStorage.setItem(ATTR_KEY, JSON.stringify(currentAttribution));
-      if (hasCampaign) return currentAttribution;
-      const stored = JSON.parse(localStorage.getItem(ATTR_KEY) || '{}');
-      const storedCampaign = Object.fromEntries(ATTRIBUTION_KEYS.map(key => {
-        const alias = ATTRIBUTION_ALIASES[key];
-        const candidate = stored[key] ?? (alias ? stored[alias] : '');
-        return [key, ['string', 'number'].includes(typeof candidate) ? safeValue(candidate, 160) : ''];
-      }).filter(([, value]) => value));
-      const storedAttribution = {
-        ...storedCampaign,
-        ...Object.fromEntries(CLICK_ID_KEYS.map(key => [key, stored[key] === true]))
-      };
-      localStorage.setItem(ATTR_KEY, JSON.stringify(storedAttribution));
-      return storedAttribution;
-    } catch {
-      return currentAttribution;
-    }
+    return { ...current, ...clickPresence };
   }
 
   function analyticsSessionId() {
-    if (!window.crypto || typeof window.crypto.getRandomValues !== 'function') return '';
-    if (ANALYTICS_SESSION_PATTERN.test(volatileAnalyticsSessionId)) return volatileAnalyticsSessionId;
-    try {
-      const stored = window.sessionStorage.getItem(ANALYTICS_SESSION_KEY) || '';
-      if (ANALYTICS_SESSION_PATTERN.test(stored)) {
-        volatileAnalyticsSessionId = stored;
-        return stored;
-      }
-    } catch {
-      // Storage is optional; a volatile cryptographic ID can still correlate this page.
-    }
-    const bytes = new Uint8Array(16);
-    try {
-      window.crypto.getRandomValues(bytes);
-    } catch {
-      return '';
-    }
-    volatileAnalyticsSessionId = `as_${[...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('')}`;
-    try {
-      window.sessionStorage.setItem(ANALYTICS_SESSION_KEY, volatileAnalyticsSessionId);
-    } catch {
-      // Analytics must continue without persistent session storage.
-    }
-    return volatileAnalyticsSessionId;
+    // No identifier: events cannot be linked to each other or to a person.
+    return '';
   }
 
   function post(payload) {
