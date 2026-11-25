@@ -40,6 +40,12 @@
     { "binding": "CATALOGUE_KV", "id": "2f3e2a3406f8410c881743c5265de28f" }
   ],
   "vars": {
-    "CATALOGUE_SOURCE": "snapshot"
+    "CATALOGUE_SOURCE": "snapshot",
+    // Direct submissions phase 2 (NOT yet approved for production). Cloudflare
+    // Turnstile site key for findpitches.com, supplied by Chris on 25 November
+    // 2026. Public by design; its secret is set only at deployment, with
+    // `wrangler versions secret put TURNSTILE_SECRET` on the uploaded version.
+    // Unused until V3_DIRECT_SUBMISSIONS is set to "live" in an approved release.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGSosCiw90LqsJ2N"
   }
 }
