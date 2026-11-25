@@ -410,7 +410,7 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
 
 ## Update, 25 November 2026, ~14:30 UTC: direct submissions phase 2 in staging (in progress)
 
-- Built on branch `findpitches/direct-submissions` (commits `9b3bf9d6`, `fb8bc7be` plus a technical-debt note), backed up to `D:\FindPitches-Backups‚6-11-25-direct-phase1\`.
+- Built on branch `findpitches/direct-submissions` (commits `9b3bf9d6`, `fb8bc7be` plus a technical-debt note), backed up to `D:\FindPitches-Backups\2026-11-25-direct-phase1\`.
 - What it covers: the organiser form, email verification, moderation at `/ops/submissions`, durable delivery, the availability lifecycle, rich listing pages, the hub plus 5 supply pages and a US page, site-wide CTAs, the organisers 301, analytics, and legal DRAFTS in `docs/direct-submissions/`.
 - Staging only. Staging site `findpitches-catalogue-staging-site` runs `6208a36a`, with outbox mail (nothing sent), the Turnstile TEST key and the staging catalogue binding. Its previous version `1579a243` is the rollback.
 - Tests: 11/11 phase 2 tests pass, with no new failures against the baseline.
@@ -475,7 +475,7 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
   - Checkout lacks the 14-day information (D9).
   - The DMCC subscription rules start 1 January 2027.
   - The ICO fee is likely payable (GBP 52, or 47 by direct debit).
-- Production unchanged. Backup: `D:\FindPitches-Backups‚6-11-25-direct-phase1indpitches-direct-legal-99469da4.bundle`.
+- Production unchanged. Backup: `D:\FindPitches-Backups\2026-11-25-direct-phase1indpitches-direct-legal-99469da4.bundle`.
 
 ## Update, 25 November 2026, ~21:00 UTC: compliance pass 2 (dev and staging only; nothing in production)
 
@@ -505,3 +505,21 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
   - `docs/legal/COMPLIANCE-REPORT.md` (open items with labels);
   - `docs/legal/RELEASE-PLAN.md`.
 - **Backup:** `D:\FindPitches-Backups\2026-11-25-direct-phase1\findpitches-compliance-2602e1fd.bundle` (verified). Holds all three branches.
+
+## Update, 25 November 2026, ~22:35 UTC: scope cut, release-ready (dev and staging only; nothing in production)
+
+- **Chris's direction:** finish and ship; then marketing and revenue. Only confirmed legal duties, real security/ops risks and launch essentials. Optional items are in the backlog at the end of `docs/legal/RELEASE-PLAN.md` (branch `findpitches/direct-submissions`).
+- **Refunds (B2B):** checkout asks business or consumer.
+  - **Consumers** keep the 14-day right (full refund; FindPitches online cancel).
+  - **Business subscribers:** no refunds except billing errors.
+  - Prices, trials and existing customers are unchanged.
+- **Commits:**
+  - FindPitches `55ada3e9` and `4f717caa`: migration `0006_customer_type` (production) / `0007` (staging), docs at draft.3;
+  - PitchList `a8597015`: choice and tick boxes before Stripe, kept in Stripe metadata; contract confirmation in the existing welcome email.
+- **Staging:**
+  - catalogue `e875a14a` (D5; rollback `ed2b766d`), site `0d238fcd` (rollback `9eb94d4e`);
+  - full Phase 2 journey re-run: 37/37, and checkout choice 4/4 (private folder `direct-submissions-phase2-staging-2026-11-25`; the first run's evidence is in `run1-before-compliance/`).
+- **Tests:** V3 630/638 (the 8 baseline failures); PitchList checkout and email 39/39.
+- **Stripe test mode:** not run. It needs an `sk_test_` key from Chris (`staging-subscription-check.mjs`). Production billing refuses test-mode objects by design.
+- **Backups:** `D:\FindPitches-Backups\2026-11-25-direct-phase1\findpitches-release-ready-4f717caa.bundle` and `pitchlist-legal-compliance-a8597015.bundle` (both verified).
+- **Snapshot copy:** the local production snapshot copy in the scratchpad was deleted (authorised).
