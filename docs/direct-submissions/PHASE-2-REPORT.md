@@ -107,9 +107,30 @@ Each content page has 549 to 838 words, distinct guidance and 4 to 7 visible FAQ
 
 ## Tests
 
-- **New:** `tests/findpitches-v3/direct-submissions.test.mjs`, 11 of 11 pass.
+- **New:**
+  - `tests/findpitches-v3/direct-submissions.test.mjs`: 13 of 13 pass. These include the email cap, and an allowlisted free account reaching the admin pages with no subscription or Stripe record.
+  - `tests/findpitches-v3/indexnow.test.mjs`: 5 of 5 pass.
 - **Updated:** three existing tests that expected the old organisers page.
-- **Regression:** catalogue 76/78 and V3 599/610, with exactly the failures already present on production code (see `TECHNICAL-DEBT-TEST-FAILURES.md`). Billing, authentication and subscription tests all pass.
+- **Regression:** catalogue 76/78 and V3 609/617, with exactly the failures already present on production code (see `TECHNICAL-DEBT-TEST-FAILURES.md`). Billing, authentication and subscription tests all pass.
+
+## Staging verification: complete, 45 of 45 checks passed
+
+Run against the real staging site (`6208a36a`) and the staging catalogue on 25 November. Test data was fictional. Every email was held in the outbox and none was sent; nothing was sent to Infinite Renewables or any real organiser.
+
+| Stage | Result |
+|---|---|
+| Pages, CTAs, redirect, Turnstile CSP | 12/12 |
+| Submit (CSRF, signed form time, Turnstile checked server-side with Cloudflare's test secret), verify (GET changes nothing, POST confirms), approve | 9/9 |
+| Duplicate review | 3/3 (see below) |
+| Publication | 8/8: "published" only once the site served it; "live" email sent once; rich details public; no private or enquiry value in the page or API; link locked for anonymous visitors |
+| Organiser marks filled | 2/2 |
+| Withdrawal | 2/2: reflected on the site; listing page 404 |
+| Reconcile | 1/1: no mismatches |
+| Phase 1 catalogue scenarios on staging (earlier) | 8/8 |
+
+**Duplicate review on real staging data:** the staging catalogue held the test submission as a possible duplicate of the phase 1 test listings in the same town. The administrator saw both matches with their reasons (one strong: title, place and organiser; one possible: title and organiser). Both were marked as different and the listing was approved again. It then went through the normal flow.
+
+Evidence and scripts: `findpitches-private\direct-submissions-phase2-staging-2026-11-25\` (`e2e.mjs`, `e2e-*.json`).
 
 ## Production deployment plan (needs your approval; not done)
 
@@ -126,10 +147,22 @@ Each content page has 549 to 838 words, distinct guidance and 4 to 7 visible FAQ
    - Add the `CATALOGUE` service binding and vars: `V3_DIRECT_SUBMISSIONS=live`, `V3_DIRECT_MAIL=send`, `V3_DIRECT_REPLY_TO`, `TURNSTILE_SITE_KEY`, `V3_ADMIN_EMAILS`.
    - Add secrets `TURNSTILE_SECRET` and `CATALOGUE_DIRECT_TOKEN`.
    - `versions upload --keep-vars` from an LF export, then `compare-versions`, then 10% → 100%.
-6. **IndexNow (Bing, Yandex, Seznam, Naver; not Google):** ships with the same release (`49dff85c`).
+6. **IndexNow (Bing, Yandex, Seznam, Naver; not Google):** ships with the same release (`49dff85c`, extended in `2264943c`).
    - Key `910bdcd49f2ab62fa3c99a8277f7254b` is public and already in the production config. Migration `0004_indexnow.sql` adds one table.
    - After release, check that `https://findpitches.com/910bdcd49f2ab62fa3c99a8277f7254b.txt` returns the key.
-   - The first scheduled run announces about 2,900 pages once; after that, only new listings and new static pages.
+   - **What is announced:**
+     - First, every indexable page once (about 2,900).
+     - Then, from the site's existing inventory change log:
+       - new listings
+       - meaningful public changes, judged by a content fingerprint (title, place, dates, deadline, state, fee, description, facilities)
+       - withdrawn and expired listings, at their last URL, once the live site no longer serves them
+       - static pages whenever a release changes their list.
+   - **Never announced:**
+     - routine source checks, check and freshness dates, days-left and "closing soon"
+     - paid-only fields or internal changes
+     - non-indexable pages (markets that have not launched, the form)
+     - anything outside production.
+   - **Sending:** one deduplicated request per run. Nothing is recorded as announced until the engines accept it; refusals back off and are retried.
    - Outcomes appear in `customer_operation_events` (kind `indexnow`).
 7. **Search engines:** Google Search Console and Bing already have `sitemap.xml` (Chris, 25 November; nothing indexed yet). After release, request indexing of the hub and audience pages in both.
 8. **Verify:**
