@@ -417,3 +417,13 @@ Rules that still hold: show exact resource names before any Cloudflare write; no
 - Staging end to end: pages 12/12 pass, submit/verify/approve 9/9 pass. Delivered to the staging catalogue. Still to finish: the published-live check, organiser filled, withdrawal and reconcile (`e2e.mjs published`, then `manage-filled`, `withdrawn`, `reconcile`).
 - Evidence is in `findpitches-private\direct-submissions-phase2-staging-2026-11-25\`.
 - Production is unchanged apart from phase 1. Nothing from phase 2 is in production.
+
+## Update, 25 November 2026, ~15:05 UTC: direct submissions phase 2 staging state
+
+- Report: `docs/direct-submissions/PHASE-2-REPORT.md` on `findpitches/direct-submissions` (`00f5e507`), backed up to D:.
+- Staging end to end so far, all passing: pages 12/12; submit, verify and approve 9/9; duplicate review 3/3.
+  - The staging catalogue held the test listing as a possible duplicate of the phase 1 test listings in Abergavenny.
+  - The administrator was shown both, with their reasons, marked them as different, and approved again.
+- The re-approved listing is queued (at 15:04Z) for the staging site's next scheduled run.
+- Still to run, one at a time after the scheduled cycles: `node e2e.mjs status` until delivered, `snapshot`, then `published`, `manage-filled`, `withdrawn` and `reconcile`. The script is in `findpitches-private\direct-submissions-phase2-staging-2026-11-25\`.
+- Background polling was stopped by Claude Code for low PC memory; check with single foreground calls instead.
