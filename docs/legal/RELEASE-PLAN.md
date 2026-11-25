@@ -108,3 +108,15 @@ After Release A, and with its own approval.
    - the supply pages and form;
    - one real end-to-end submission by you.
 5. **Rollback:** deploy the Release A version. Then remove `CATALOGUE_DIRECT_TOKEN` from the catalogue to close the pipeline.
+
+## Backlog (optional, not started)
+
+None of these blocks a release.
+
+- **Stripe test-mode run on staging:** needs a test key from Chris (`staging-subscription-check.mjs`). The production billing code refuses test-mode objects by design, so this exercises the staging billing path plus the new checkout steps.
+- **UK subscription rules:** build the reminders in `SUBSCRIPTION-RULES-2027.md` once the regulations are made (expected 1 January 2027).
+- **DMARC:** a monitoring-only record (`p=none`), free.
+- **Professional review** of the liability clauses, when affordable.
+- **Courtesy email to separate enquiry contacts:** assessed as not needed.
+- **EU representatives:** only if Ireland or France launch.
+- **Flaky test:** the intermittent `producer-runner` test (`TECHNICAL-DEBT-TEST-FAILURES.md`).
