@@ -407,3 +407,13 @@ Every listing in a live market is `index,follow`; there is no per-listing switch
 12. Start the `KEEP-FIX` corrections and the missing states and regions.
 
 Rules that still hold: show exact resource names before any Cloudflare write; no production, DNS, Stripe, customer-data or Pi change without Chris's explicit approval; never publish or reject a listing on Chris's behalf without an audit record; never print or commit a secret; do not push this branch to the public repository; no new architecture and no Mycelium work.
+
+## Update, 25 November 2026, ~14:30 UTC: direct submissions phase 2 in staging (in progress)
+
+- Built on branch `findpitches/direct-submissions` (commits `9b3bf9d6`, `fb8bc7be` plus a technical-debt note), backed up to `D:\FindPitches-Backups‚6-11-25-direct-phase1\`.
+- What it covers: the organiser form, email verification, moderation at `/ops/submissions`, durable delivery, the availability lifecycle, rich listing pages, the hub plus 5 supply pages and a US page, site-wide CTAs, the organisers 301, analytics, and legal DRAFTS in `docs/direct-submissions/`.
+- Staging only. Staging site `findpitches-catalogue-staging-site` runs `6208a36a`, with outbox mail (nothing sent), the Turnstile TEST key and the staging catalogue binding. Its previous version `1579a243` is the rollback.
+- Tests: 11/11 phase 2 tests pass, with no new failures against the baseline.
+- Staging end to end: pages 12/12 pass, submit/verify/approve 9/9 pass. Delivered to the staging catalogue. Still to finish: the published-live check, organiser filled, withdrawal and reconcile (`e2e.mjs published`, then `manage-filled`, `withdrawn`, `reconcile`).
+- Evidence is in `findpitches-private\direct-submissions-phase2-staging-2026-11-25\`.
+- Production is unchanged apart from phase 1. Nothing from phase 2 is in production.
