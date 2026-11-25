@@ -1,6 +1,6 @@
 // The customer site never queries the catalogue database. It reads one
 // prebuilt snapshot (a single KV value) of every published listing.
-import { eventKey, day, USABLE_STATES, withoutHost } from './model.mjs';
+import { eventKey, day, USABLE_STATES, withoutHost, DIRECT_ORIGIN, detailsOf } from './model.mjs';
 import { publishedListings, refreshStatuses, prune } from './store.mjs';
 
 export const SNAPSHOT_SCHEMA = 'findpitches-catalogue-snapshot-v1';
@@ -25,6 +25,11 @@ const item = l => ({
   // site only shows states a trader can act on, so it is shown as "enquire".
   application_state: l.review === 'approved' && !USABLE_STATES.includes(l.application_state) ? 'ENQUIRY_AVAILABLE' : l.application_state, sells: l.sells,
   source_url: l.source_url, application_url: l.application_url, checked_at: l.source_checked_at,
+  // Only listings that have them carry these keys, so every other item is
+  // exactly as before. `details.restricted` is subscriber-only: the site maps it
+  // into its paid fields (customer-read.mapListing) and never renders it publicly.
+  ...(detailsOf(l) ? { details: detailsOf(l) } : {}),
+  ...(l.origin === DIRECT_ORIGIN ? { provenance: 'organiser', revision: l.origin_revision ?? 0 } : {}),
 });
 
 // One entry per opportunity. Several application forms for the same event

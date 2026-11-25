@@ -8,11 +8,17 @@
 //   POST /snapshot  operator forces a rebuild
 //   GET  /status    operator counts and health
 //   GET  /health    public liveness (no listing data)
-import { upsertMany, setReview, status } from './store.mjs';
+//
+// The direct pipeline (organisers' own submissions, delivered by the customer
+// site with its own token) also has, for that token only:
+//   GET  /direct/status?ids=…   where its listings stand, and whether the site serves the latest change
+//   POST /direct/candidates     listings a submission may duplicate (read-only)
+//   GET  /direct/flags          discovered listings that may duplicate a direct one
+import { upsertMany, setReview, status, directStatus, duplicateFlags, candidatesFor } from './store.mjs';
 import { runChecks } from './freshness.mjs';
 import { buildSnapshot, storeSnapshot, recordSnapshot } from './snapshot.mjs';
-import { mk1Uk, mk1International, producerRecord, siteOpportunity, v3Entity } from './importers.mjs';
-import { sha256 } from './model.mjs';
+import { mk1Uk, mk1International, producerRecord, siteOpportunity, v3Entity, directRecord } from './importers.mjs';
+import { sha256, DIRECT_ORIGIN } from './model.mjs';
 
 // 100 records keeps one request (about four database queries per new record)
 // well inside D1's limit of 1,000 queries per invocation.
@@ -48,7 +54,7 @@ const IMPORTERS = {
 // recorded on a listing comes from the token, not from the payload. A pipeline
 // whose secret is not set cannot deliver. Adding a pipeline is one line here
 // and one secret; nothing else in the catalogue knows which pipelines exist.
-const PIPELINES = [['producer', 'CATALOGUE_INGEST_TOKEN'], ['mycelium', 'CATALOGUE_MYCELIUM_TOKEN']];
+const PIPELINES = [['producer', 'CATALOGUE_INGEST_TOKEN'], ['mycelium', 'CATALOGUE_MYCELIUM_TOKEN'], [DIRECT_ORIGIN, 'CATALOGUE_DIRECT_TOKEN']];
 async function pipelineOf(request, env) {
   for (const [origin, secret] of PIPELINES) if (await authorised(request, env[secret])) return origin;
   return null;
@@ -60,11 +66,15 @@ async function pipelineOf(request, env) {
 async function ingest(db, origin, records, now) {
   // A record whose fields cannot even be read (wrong types) is counted with
   // the input that is not a record; it never fails the request.
-  const mapped = records.map(r => { if (!r || typeof r !== 'object' || Array.isArray(r)) return null; try { return producerRecord(r, origin); } catch { return null; } }).filter(Boolean);
+  const map = origin === DIRECT_ORIGIN ? directRecord : r => producerRecord(r, origin);
+  const mapped = records.map(r => { if (!r || typeof r !== 'object' || Array.isArray(r)) return null; try { return map(r); } catch { return null; } }).filter(Boolean);
   const malformed = records.length - mapped.length;
-  const summary = await upsertMany(db, mapped, now);
+  // The direct pipeline is told what happened to each record; the discovery
+  // pipelines' receipts are unchanged.
+  const results = origin === DIRECT_ORIGIN ? [] : null;
+  const summary = await upsertMany(db, mapped, now, { results });
   const not_listed = Object.fromEntries(Object.entries(summary).filter(([k]) => k.startsWith('rejected:')).map(([k, v]) => [k.slice(9), v]));
-  const inserted = summary.inserted ?? 0, changed = summary.changed ?? 0;
+  const inserted = summary.inserted ?? 0, changed = (summary.changed ?? 0) + (summary.claimed ?? 0);
   // Delivery heartbeat for monitoring, one small row per pipeline. Written when
   // something arrived or every ten minutes, not on every batch.
   const key = 'ingest:' + origin, had = JSON.parse((await db.prepare('SELECT value FROM catalogue_meta WHERE key=?').bind(key).first())?.value ?? '{}');
@@ -72,7 +82,7 @@ async function ingest(db, origin, records, now) {
     const next = { last_at: now, last_new_at: inserted ? now : had.last_new_at ?? null, last_change_at: inserted || changed ? now : had.last_change_at ?? null };
     await db.prepare('INSERT INTO catalogue_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key, JSON.stringify(next)).run();
   }
-  return { summary, malformed, not_listed, inserted, changed };
+  return { summary, malformed, not_listed, inserted, changed, results };
 }
 
 export async function rebuild(env, now) {
@@ -103,7 +113,25 @@ export default {
         const origin = await pipelineOf(request, env);
         if (!origin) return json({ error: 'unauthorised' }, 401);
         const { records } = await readRecords(request), result = await ingest(db, origin, records, now);
-        return json({ accepted: result.summary, malformed: result.malformed });
+        return json({ accepted: result.summary, malformed: result.malformed, ...(result.results ? { results: result.results } : {}) });
+      }
+      if (url.pathname.startsWith('/direct/')) {
+        // The direct pipeline's own token only: not another pipeline's, not the operator's.
+        if (!await authorised(request, env.CATALOGUE_DIRECT_TOKEN)) return json({ error: 'unauthorised' }, 401);
+        if (url.pathname === '/direct/status' && request.method === 'GET') {
+          const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean);
+          if (!ids.length || ids.length > 100 || ids.some(id => !/^ent_[a-f0-9]{32}$/.test(id))) return json({ error: 'invalid_ids' }, 400);
+          return json({ listings: await directStatus(db, ids) });
+        }
+        if (url.pathname === '/direct/candidates' && request.method === 'POST') {
+          const { records } = await readRecords(request);
+          if (records.length !== 1) return json({ error: 'one_record_expected' }, 400);
+          let candidate;
+          try { candidate = directRecord(records[0]); } catch { return json({ error: 'malformed_record' }, 400); }
+          return json(await candidatesFor(db, candidate));
+        }
+        if (url.pathname === '/direct/flags' && request.method === 'GET') return json({ flags: await duplicateFlags(db) });
+        return json({ error: 'not_found' }, 404);
       }
       // The existing producer delivery client (operations/findpitches-v3/producer-delivery.mjs)
       // can be pointed here unchanged: same routes, same receipt shape. The
@@ -112,6 +140,8 @@ export default {
       if (['/imports', '/rechecks', '/rechecks/ack'].includes(url.pathname)) {
         const origin = await pipelineOf(request, env);
         if (!origin) return json({ error: 'unauthorised' }, 401);
+        // The discovery pipelines' delivery-client routes; the direct pipeline uses /ingest.
+        if (origin === DIRECT_ORIGIN) return json({ error: 'not_found' }, 404);
         if (url.pathname === '/rechecks' && request.method === 'GET') return json({ requests: [], next_cursor: null });
         if (url.pathname === '/rechecks/ack' && request.method === 'POST') return json({ acknowledged: 0 });
         if (url.pathname === '/imports' && request.method === 'POST') {

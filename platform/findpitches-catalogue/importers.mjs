@@ -6,10 +6,66 @@
 //                             this is the ongoing feed
 //   siteOpportunity           records already in the site's opportunity shape
 //   v3Entity                  rows exported from the V3 database (migration)
+//   directRecord              an organiser's own submission, approved by an administrator
+//                             (findpitches-direct-v1, delivered by the customer site)
 import { siteType, siteSells, cleanOrganiser } from '../../web/findpitches-v3-web/contract/reference/map-producer-record.mjs';
+import { DIRECT_ORIGIN } from './model.mjs';
 
 const noon = date => (/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') ? date + 'T12:00:00.000Z' : null);
 const dateOrNull = value => (/^\d{4}-\d{2}-\d{2}/.test(value ?? '') ? value.slice(0, 10) : null);
+
+// One directly submitted opportunity, as the customer site delivers it once an
+// administrator has approved it, edited it, or its organiser has confirmed,
+// filled or withdrawn it. Every delivery carries the submission's revision; the
+// catalogue applies a revision once and ignores repeats and older ones
+// (store.upsertDirect). Everything here is re-validated by model.normalise.
+//
+//   schema          "findpitches-direct-v1"
+//   submission_id   the private submission's id (never shown)        -> origin_ref
+//   revision        positive integer, increased on every change      -> origin_revision
+//   listing_id      the listing to write: derived from the submission
+//                   (direct.directListingId), or an existing listing the
+//                   administrator chose to take over (keeps its URL)
+//   distinct_from   listing ids the administrator confirmed are different opportunities
+//   availability    available | filled | withdrawn | unconfirmed | rejected
+//   confirmed_at    when the organiser last confirmed (or the administrator approved)
+//   arrangement     permanent | recurring | temporary | one_off
+//   country, title, type, organiser, location, locality, region, region_code,
+//   lat, lng (administrator-entered), event_start, event_end, application_deadline,
+//   sells, website, application_url, verified_email
+//   details         description, rent_text, free_pitch, trading, busiest_times,
+//                   facilities {electricity, water, toilets, other}, requirements,
+//                   trader_types, photos
+//   contact         {name, email, phone}: the enquiry contact the organiser chose
+//                   to give traders. Subscriber-only.
+export const DIRECT_SCHEMA = 'findpitches-direct-v1';
+export function directRecord(rec) {
+  if (rec.schema !== DIRECT_SCHEMA) throw new Error('unknown_direct_schema');
+  const d = rec.details && typeof rec.details === 'object' && !Array.isArray(rec.details) ? rec.details : {};
+  const usable = rec.availability === 'available', deadline = dateOrNull(rec.application_deadline);
+  const lat = Number(rec.lat), lng = Number(rec.lng), placed = rec.lat != null && rec.lng != null && Number.isFinite(lat) && Number.isFinite(lng);
+  return {
+    id: rec.listing_id, country: rec.country, title: rec.title, type: rec.type,
+    organiser: rec.organiser, organiser_type: rec.organiser_type === 'council' ? 'council' : null,
+    location: rec.location, locality: rec.locality, region: rec.region, region_code: rec.region_code,
+    lat: placed ? lat : null, lng: placed ? lng : null, coordinate_precision: placed ? 'venue' : null,
+    event_start: dateOrNull(rec.event_start), event_end: dateOrNull(rec.event_end), application_deadline: deadline,
+    recurring: rec.arrangement === 'recurring',
+    // "Enquire with the organiser", or "Taking applications" until a stated deadline.
+    application_state: usable ? (deadline ? 'OPEN_NOW' : 'ENQUIRY_AVAILABLE') : 'HISTORICAL',
+    sells: Array.isArray(rec.sells) ? rec.sells : [],
+    source_url: rec.website ?? rec.application_url ?? null, application_url: rec.application_url ?? rec.website ?? null,
+    source_checked_at: rec.confirmed_at,
+    origin: DIRECT_ORIGIN, origin_ref: rec.submission_id, origin_revision: rec.revision,
+    details: {
+      ...d, arrangement: rec.arrangement,
+      provenance: { kind: 'organiser', verified_email: rec.verified_email === true },
+      availability: { status: rec.availability, confirmed_at: rec.confirmed_at },
+      restricted: { contact: rec.contact, application_url: rec.application_url },
+    },
+    distinct_from: Array.isArray(rec.distinct_from) ? rec.distinct_from.filter(id => /^ent_[a-f0-9]{32}$/.test(id ?? '')) : [],
+  };
+}
 
 const MK1_TYPES = {
   street_trading_pitch: 'street_trading', food_festival: 'food_festival', market: 'market', farmers_market: 'market',

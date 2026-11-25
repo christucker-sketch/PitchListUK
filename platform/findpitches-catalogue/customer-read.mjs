@@ -13,10 +13,23 @@ const memo = new WeakMap(); // KV binding -> {fetched_at, snapshot, rows: Map<to
 
 const unavailable = () => Object.assign(new Error('service_unavailable'), { code: 'service_unavailable', status: 503 });
 
+// The public part of a listing's optional details. The description and the
+// rent fill the site's existing `notes` and `fee.text`; `restricted` (the
+// enquiry contact) never appears here: it goes only into the paid fields.
+const PUBLIC_DETAILS = ['free_pitch', 'arrangement', 'trading', 'busiest_times', 'facilities', 'requirements', 'trader_types', 'photos', 'availability'];
+const publicDetails = details => {
+  const out = Object.fromEntries(PUBLIC_DETAILS.filter(k => details[k] !== undefined && details[k] !== null).map(k => [k, k === 'availability' ? { status: details.availability.status ?? null, confirmed_at: details.availability.confirmed_at ?? null } : details[k]]));
+  return Object.keys(out).length ? out : null;
+};
+
 // One snapshot item -> the opportunity object the site renders. Returns null
 // when the listing should not be shown today.
 export function mapListing(item, today, { regionOf, typeLabel, pathOf }) {
-  if (!/^ent_[a-f0-9]{32}$/.test(item.id ?? '') || !item.title || !publicUrl(item.application_url)) return null;
+  // An organiser's own listing may have no web page: traders then enquire through
+  // the contact details the organiser gave (shown to subscribers only).
+  const direct = item.provenance === 'organiser', details = item.details && typeof item.details === 'object' ? item.details : null;
+  const contact = direct && (details?.restricted?.contact?.email || details?.restricted?.contact?.phone) ? details.restricted.contact : null;
+  if (!/^ent_[a-f0-9]{32}$/.test(item.id ?? '') || !item.title || !(publicUrl(item.application_url) || contact)) return null;
   today = lapseDay(item.country, today);
   // A recurring market's last known date may have passed; the market itself has not ended.
   const lapsed = item.kind !== 'dated' && (item.event_end ?? item.event_start ?? '9999') < today;
@@ -26,7 +39,7 @@ export function mapListing(item, today, { regionOf, typeLabel, pathOf }) {
     location: item.location, locality: item.locality, region: item.region,
     event_start: item.event_start, event_end: item.event_end, application_deadline: item.application_deadline,
     application_state: item.application_state, recurring: item.kind !== 'dated',
-    source_url: publicUrl(item.source_url), application_url: item.application_url, last_checked: item.checked_at,
+    source_url: publicUrl(item.source_url), application_url: publicUrl(item.application_url) ? item.application_url : null, last_checked: item.checked_at,
   }, today);
   if (['ended', 'closed', 'unknown'].includes(row.application.status)) return null;
   row.type = item.type ?? null; row.sells = item.sells ?? []; row.kind = item.kind;
@@ -42,6 +55,19 @@ export function mapListing(item, today, { regionOf, typeLabel, pathOf }) {
   row.type_label = typeLabel(row.type); row.canonical_path = pathOf(row.market, row.id); row.distance_km = null;
   // The catalogue has no expiring proofs; the inventory change log still wants a value.
   row._proof = { expires_at: '9999-12-31T00:00:00.000Z', revision: 1, verification_id: null };
+  // Optional richer information, only on listings that have it.
+  if (details) {
+    if (details.description) row.notes = details.description;
+    if (details.rent_text) row.fee = { ...row.fee, text: details.rent_text };
+    const shown = publicDetails(details);
+    if (shown) row.details = shown;
+  }
+  if (direct) {
+    row.provenance = 'organiser';
+    if (contact) row._restricted.contact = { name: contact.name ?? null, email: contact.email ?? null, phone: contact.phone ?? null };
+    // Not public (present() drops _proof): lets the direct pipeline see which revision the site serves.
+    row._proof.revision = Number.isSafeInteger(item.revision) ? item.revision : 1;
+  }
   return row;
 }
 

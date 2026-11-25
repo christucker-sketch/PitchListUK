@@ -2,7 +2,8 @@
 //
 // Every operation updates a listing row in place. Re-delivering or re-checking
 // an unchanged opportunity writes at most one small UPDATE and never adds rows.
-import { normalise, contentHash, decide, nextCheck, sha256, addDays, CONTENT_FIELDS, RECHECK_DAYS, USABLE_STATES, HISTORICAL_ORIGINS, sameTitle } from './model.mjs';
+import { normalise, contentHash, decide, nextCheck, sha256, addDays, CONTENT_FIELDS, RECHECK_DAYS, USABLE_STATES, HISTORICAL_ORIGINS, sameTitle, DIRECT_ORIGIN, detailsOf } from './model.mjs';
+import { directListingId, duplicateCandidates } from './direct.mjs';
 
 const q = (db, sql, ...values) => db.prepare(sql).bind(...values);
 const HOUR = 3600000;
@@ -19,8 +20,11 @@ const historical = origin => HISTORICAL_ORIGINS.includes(origin);
 // Dated listings that ended this long ago are pruned, so they are not stored either.
 const KEEP_ENDED_DAYS = 180;
 
-const row = listing => ({ ...listing, sells: JSON.stringify(listing.sells ?? []) });
-const unrow = r => (r ? { ...r, sells: JSON.parse(r.sells ?? '[]') } : null);
+const row = listing => ({ ...listing, sells: JSON.stringify(listing.sells ?? []), ...('details' in listing ? { details: listing.details == null ? null : typeof listing.details === 'string' ? listing.details : JSON.stringify(listing.details) } : {}) });
+const unrow = r => (r ? { ...r, sells: JSON.parse(r.sells ?? '[]'), ...(typeof r.details === 'string' ? { details: detailsOf(r) } : {}) } : null);
+// Direct listings are never source-checked; a far-future check date also keeps
+// an earlier catalogue version (after a rollback) from checking them.
+const NEVER = '9999-12-31T00:00:00.000Z';
 
 async function logEvent(db, id, kind, detail, now) {
   await q(db, 'INSERT INTO listing_events(listing_id,kind,detail,at) VALUES (?,?,?,?)', id, kind, detail ?? null, now).run();
@@ -37,11 +41,11 @@ async function findExisting(db, listing, requestedId) {
   if (listing.origin_ref) {
     const byOrigin = await q(db, 'SELECT * FROM listings WHERE origin=? AND origin_ref=? LIMIT 1', listing.origin, listing.origin_ref).first();
     if (byOrigin) return byOrigin;
-    // A re-run of a historical import finds the listing a live pipeline has since taken over.
-    if (HISTORICAL_ORIGINS.includes(listing.origin)) {
-      const adopted = await q(db, 'SELECT * FROM listings WHERE imported_from=? LIMIT 1', listing.origin + ':' + listing.origin_ref).first();
-      if (adopted) return adopted;
-    }
+    // A re-run of a historical import finds the listing a live pipeline has since taken over,
+    // and a discovery pipeline finds the listing an organiser's own submission took over
+    // from it (upsertDirect), which it then cannot change.
+    const adopted = await q(db, 'SELECT * FROM listings WHERE imported_from=? LIMIT 1', listing.origin + ':' + listing.origin_ref).first();
+    if (adopted) return adopted;
   }
   const candidates = (await q(db, 'SELECT * FROM listings WHERE url_key=?', listing.url_key).all()).results;
   if (!candidates.length) return null;
@@ -64,7 +68,9 @@ export async function upsertListing(db, candidate, now) {
     await recordRejection(db, candidate, rejected, now);
     // If this pipeline's earlier, valid version of the record is listed, the
     // listing must not stay up on the strength of a record that is now refused.
-    if (typeof candidate.origin === 'string' && typeof candidate.origin_ref === 'string') {
+    // (Not for a direct listing: a refused update is reported to the administrator,
+    // and the organiser's approved listing stays as it was.)
+    if (typeof candidate.origin === 'string' && typeof candidate.origin_ref === 'string' && candidate.origin !== DIRECT_ORIGIN) {
       const owned = await q(db, "SELECT id FROM listings WHERE origin=? AND origin_ref=? AND status='published' LIMIT 1", candidate.origin, candidate.origin_ref).first();
       if (owned) {
         await q(db, "UPDATE listings SET application_state='UNKNOWN',status='suppressed',status_reason='not_open_to_traders',last_changed_at=? WHERE id=?", now, owned.id).run();
@@ -73,8 +79,13 @@ export async function upsertListing(db, candidate, now) {
     }
     return { id: null, outcome: 'rejected:' + rejected };
   }
+  if (listing.origin === DIRECT_ORIGIN) return upsertDirect(db, listing, candidate, now);
   const requestedId = ID.test(candidate.id ?? '') ? candidate.id : null;
   const existing = unrow(await findExisting(db, listing, requestedId));
+  // An organiser's own approved listing is changed only by its own submission
+  // (or by an operator). A discovered record of the same opportunity, including
+  // the record of a listing the submission took over, changes nothing.
+  if (existing && existing.origin === DIRECT_ORIGIN) return { id: existing.id, outcome: 'superseded' };
 
   if (!existing) {
     let id = requestedId ?? 'ent_' + (await sha256(listing.url_key + '|' + listing.title_key)).slice(0, 32);
@@ -91,12 +102,21 @@ export async function upsertListing(db, candidate, now) {
     // it again and the next snapshot deletes it again.
     if (listing.kind === 'dated' && ['event_ended', 'deadline_passed'].includes(verdict.reason) && (listing.event_end ?? listing.event_start ?? listing.application_deadline) < addDays(now, -KEEP_ENDED_DAYS).slice(0, 10))
       return { id: null, outcome: 'expired' };
+    // The organiser already advertises this opportunity directly: a strong match
+    // is not listed a second time (it stays on the refusal list, with the listing
+    // it duplicates); a possible match is listed and flagged for the administrator.
+    const twin = await directTwin(db, listing);
+    if (twin?.level === 'strong') {
+      await recordRejection(db, candidate, 'duplicate_of_direct:' + twin.id, now);
+      return { id: null, outcome: 'rejected:duplicate_of_direct' };
+    }
     await q(db, `INSERT INTO listings (id,url_key,title_key,country,kind,type,title,organiser,organiser_type,location,locality,region,region_code,lat,lng,coordinate_precision,event_start,event_end,application_deadline,application_state,source_url,application_url,source_host,sells,origin,origin_ref,review,status,status_reason,content_hash,first_seen_at,last_seen_at,last_changed_at,source_checked_at,next_check_at,discovery_source,discovery_detail)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'auto',?,?,?,?,?,?,?,?,?,?)`,
       id, listing.url_key, listing.title_key, listing.country, listing.kind, listing.type, listing.title, listing.organiser, listing.organiser_type, listing.location, listing.locality, listing.region, listing.region_code, listing.lat, listing.lng, listing.coordinate_precision, listing.event_start, listing.event_end, listing.application_deadline, listing.application_state, listing.source_url, listing.application_url, listing.source_host, JSON.stringify(listing.sells), listing.origin, listing.origin_ref,
       verdict.publish ? 'published' : 'suppressed', verdict.reason, await contentHash(listing), now, now, now, seen, due < now ? now : due, listing.discovery_source, listing.discovery_detail).run();
     // A record that was refused earlier and is now listable no longer counts as refused.
     if (listing.origin_ref) await q(db, 'DELETE FROM ingest_rejections WHERE key=?', listing.origin + '|' + listing.origin_ref).run();
+    if (twin) await flagDuplicate(db, id, twin, now);
     return { id, outcome: 'inserted', published: verdict.publish, reason: verdict.reason };
   }
 
@@ -196,6 +216,119 @@ export async function upsertListing(db, candidate, now) {
   return { id: existing.id, outcome: changed ? 'changed' : 'refreshed', published: verdict.publish, reason: verdict.reason };
 }
 
+// ---------------------------------------------------------------------------
+// Directly submitted opportunities (origin "direct", see importers.directRecord).
+//
+// The submission's revision orders its deliveries: a repeat writes nothing, an
+// older revision is ignored, a newer one is applied. The record owns its listing
+// completely (an emptied field is emptied); nothing else can change it except an
+// operator review. A submission publishes either under its own listing id or,
+// when the administrator chose it, by taking over an existing listing: that
+// keeps the listing's id, URL and identity keys, so the pipeline that found it
+// keeps matching it and is then ignored. A new listing is not published over a
+// strong duplicate the administrator has not ruled on (outcome needs_review).
+async function upsertDirect(db, listing, candidate, now) {
+  const ref = listing.origin_ref, revision = listing.origin_revision, derived = await directListingId(ref);
+  const requested = ID.test(candidate.id ?? '') ? candidate.id : derived;
+  const own = unrow(await q(db, 'SELECT * FROM listings WHERE origin=? AND origin_ref=? LIMIT 1', DIRECT_ORIGIN, ref).first());
+  const refuse = async (reason, id = own?.id ?? null) => { await recordRejection(db, candidate, reason, now); return { id, outcome: 'rejected:' + reason, revision }; };
+  if (own) {
+    if (requested !== own.id) return refuse('direct_listing_mismatch');
+    const held = own.origin_revision ?? 0;
+    if (revision < held) return { id: own.id, outcome: 'older_ignored', status: own.status, reason: own.status_reason, revision: held };
+    if (revision === held) {
+      // The same revision again (a retry after a timeout): applied once already.
+      if (await contentHash(listing) === own.content_hash) return { id: own.id, outcome: 'unchanged', status: own.status, reason: own.status_reason, revision };
+      return refuse('revision_conflict');
+    }
+    return writeDirect(db, own, listing, now, false);
+  }
+  if (requested !== derived) {
+    const target = unrow(await q(db, 'SELECT * FROM listings WHERE id=?', requested).first());
+    if (!target) return refuse('unknown_listing');
+    if (target.origin === DIRECT_ORIGIN) return refuse('listing_held_by_another_submission');
+    if (target.country !== listing.country) return refuse('listing_in_another_country');
+    return writeDirect(db, target, listing, now, true);
+  }
+  if (await q(db, 'SELECT 1 AS x FROM listings WHERE id=?', derived).first()) return refuse('listing_id_taken');
+  const pool = (await q(db, "SELECT * FROM listings WHERE country=? AND NOT (status='suppressed' AND status_reason IN ('event_ended','deadline_passed','operator_rejected'))", listing.country).all()).results.map(unrow);
+  const candidates = duplicateCandidates({ ...listing, id: derived }, pool, { exclude: candidate.distinct_from ?? [] });
+  if (candidates.some(c => c.level === 'strong')) {
+    await recordRejection(db, candidate, 'needs_review:possible_duplicate', now);
+    return { id: null, outcome: 'needs_review', revision, candidates };
+  }
+  const verdict = decide({ ...listing, id: derived, review: 'auto', check_failures: 0, last_check_result: null }, now), status = verdict.publish ? 'published' : 'suppressed';
+  await q(db, `INSERT INTO listings (id,url_key,title_key,country,kind,type,title,organiser,organiser_type,location,locality,region,region_code,lat,lng,coordinate_precision,event_start,event_end,application_deadline,application_state,source_url,application_url,source_host,sells,origin,origin_ref,origin_revision,details,review,status,status_reason,content_hash,first_seen_at,last_seen_at,last_changed_at,source_checked_at,next_check_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'auto',?,?,?,?,?,?,?,?)`,
+    derived, listing.url_key, listing.title_key, listing.country, listing.kind, listing.type, listing.title, listing.organiser, listing.organiser_type, listing.location, listing.locality, listing.region, listing.region_code, listing.lat, listing.lng, listing.coordinate_precision, listing.event_start, listing.event_end, listing.application_deadline, listing.application_state, listing.source_url, listing.application_url, listing.source_host, JSON.stringify(listing.sells), DIRECT_ORIGIN, ref, revision, listing.details == null ? null : JSON.stringify(listing.details),
+    status, verdict.reason, await contentHash(listing), now, now, now, listing.source_checked_at, NEVER).run();
+  await logEvent(db, derived, status, verdict.reason ?? 'direct', now);
+  await q(db, 'DELETE FROM ingest_rejections WHERE key=?', DIRECT_ORIGIN + '|' + ref).run();
+  return { id: derived, outcome: 'inserted', status, reason: verdict.reason, revision, candidates };
+}
+
+// Apply a direct record to its own listing, or take an existing listing over.
+async function writeDirect(db, existing, listing, now, takeover) {
+  const merged = { ...existing, origin: DIRECT_ORIGIN, origin_ref: listing.origin_ref, origin_revision: listing.origin_revision, details: listing.details,
+    source_checked_at: listing.source_checked_at, check_failures: 0, last_check_result: null };
+  for (const field of CONTENT_FIELDS) merged[field] = listing[field] ?? (field === 'sells' ? [] : null);
+  const hash = await contentHash(merged), changed = hash !== existing.content_hash;
+  const verdict = decide(merged, now), status = verdict.publish ? 'published' : 'suppressed';
+  // Identity keys stay as they are: for a listing taken over they are what the
+  // discovering pipeline matches, and it must keep matching it (and be ignored).
+  await q(db, `UPDATE listings SET origin=?,origin_ref=?,origin_revision=?,imported_from=?,imported_title=?,kind=?,type=?,title=?,organiser=?,organiser_type=?,location=?,locality=?,region=?,region_code=?,lat=?,lng=?,coordinate_precision=?,event_start=?,event_end=?,application_deadline=?,application_state=?,source_url=?,application_url=?,source_host=?,sells=?,details=?,
+      content_hash=?,last_seen_at=?,last_changed_at=?,source_checked_at=?,next_check_at=?,check_failures=0,last_check_result=NULL,status=?,status_reason=? WHERE id=?`,
+    DIRECT_ORIGIN, listing.origin_ref, listing.origin_revision,
+    takeover ? existing.origin + ':' + (existing.origin_ref ?? '') : existing.imported_from ?? null, takeover ? existing.imported_title ?? existing.title : existing.imported_title ?? null,
+    merged.kind, merged.type, merged.title, merged.organiser, merged.organiser_type, merged.location, merged.locality, merged.region, merged.region_code, merged.lat, merged.lng, merged.coordinate_precision, merged.event_start, merged.event_end, merged.application_deadline, merged.application_state, merged.source_url, merged.application_url, listing.source_host ?? null, JSON.stringify(merged.sells),
+    merged.details == null ? null : JSON.stringify(merged.details), hash, now, changed ? now : existing.last_changed_at, merged.source_checked_at, NEVER, status, verdict.reason, existing.id).run();
+  if (takeover) await logEvent(db, existing.id, 'adopted', `${existing.origin}:${existing.origin_ref ?? ''}${existing.imported_from ? ' (from ' + existing.imported_from + ')' : ''} -> ${DIRECT_ORIGIN}`, now);
+  if (status !== existing.status) await logEvent(db, existing.id, status, verdict.reason, now);
+  else if (changed) await logEvent(db, existing.id, 'changed', null, now);
+  await q(db, 'DELETE FROM ingest_rejections WHERE key=?', DIRECT_ORIGIN + '|' + listing.origin_ref).run();
+  return { id: existing.id, outcome: takeover ? 'claimed' : changed ? 'changed' : 'refreshed', status, reason: verdict.reason, revision: listing.origin_revision };
+}
+
+// The direct listing a newly discovered record would duplicate, if any.
+async function directTwin(db, listing) {
+  const rows = (await q(db, 'SELECT * FROM listings WHERE origin=? AND country=?', DIRECT_ORIGIN, listing.country).all()).results;
+  return rows.length ? duplicateCandidates(listing, rows.map(unrow))[0] ?? null : null;
+}
+
+// A discovered listing that may duplicate a direct one, for the administrator.
+async function flagDuplicate(db, id, twin, now) {
+  await q(db, 'INSERT INTO catalogue_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'duplicate-flag:' + id,
+    JSON.stringify({ listing_id: id, direct_id: twin.id, level: twin.level, reasons: twin.reasons, flagged_at: now })).run();
+}
+
+// For the direct pipeline: where its listings stand, and whether the stored
+// snapshot (what the site serves) reflects their latest change yet.
+export async function directStatus(db, ids) {
+  const built = (await q(db, "SELECT value FROM catalogue_meta WHERE key='snapshot_built_at'").first())?.value ?? null;
+  const out = [];
+  for (const id of ids) {
+    const r = await q(db, 'SELECT id,origin,origin_ref,origin_revision,status,status_reason,content_hash,last_changed_at FROM listings WHERE id=?', id).first();
+    if (!r) { out.push({ id, found: false }); continue; }
+    if (r.origin !== DIRECT_ORIGIN) { out.push({ id, found: true, origin: r.origin, status: r.status }); continue; }
+    const current = Boolean(built && built >= r.last_changed_at);
+    out.push({ id, found: true, origin: r.origin, submission_id: r.origin_ref, revision: r.origin_revision, status: r.status, reason: r.status_reason, last_changed_at: r.last_changed_at,
+      snapshot_built_at: built, published_live: current && r.status === 'published', withdrawn_live: current && r.status === 'suppressed' });
+  }
+  return out;
+}
+
+export async function duplicateFlags(db) {
+  return (await q(db, "SELECT value FROM catalogue_meta WHERE key LIKE 'duplicate-flag:%' ORDER BY key").all()).results.map(r => JSON.parse(r.value));
+}
+
+// The listings an administrator should look at before publishing a submission.
+export async function candidatesFor(db, candidate) {
+  const { listing, rejected } = normalise(candidate);
+  if (rejected) return { rejected };
+  const pool = (await q(db, "SELECT * FROM listings WHERE country=? AND NOT (status='suppressed' AND status_reason IN ('event_ended','deadline_passed','operator_rejected')) AND NOT (origin=? AND origin_ref=?)", listing.country, DIRECT_ORIGIN, listing.origin_ref).all()).results.map(unrow);
+  return { candidates: duplicateCandidates({ ...listing, id: ID.test(candidate.id ?? '') ? candidate.id : null }, pool, { exclude: candidate.distinct_from ?? [] }) };
+}
+
 // A candidate that cannot be listed at all is kept with its reason: one row
 // per record, touched at most once a day however often it is re-delivered.
 const rejectionKey = async c => (c.origin ?? 'unknown') + '|' + (c.origin_ref ?? 'h:' + (await sha256([c.title ?? null, c.source_url ?? null, c.application_url ?? null])).slice(0, 32));
@@ -208,7 +341,9 @@ async function recordRejection(db, candidate, reason, now) {
     key, candidate.origin ?? 'unknown', candidate.origin_ref ?? null, reason, short(candidate.title, 300), short(candidate.source_url ?? candidate.application_url, 500), short(candidate.country, 8), now, now).run();
 }
 
-export async function upsertMany(db, candidates, now) {
+// `results`, when given, receives one entry per record (the direct pipeline's
+// delivery client needs to know what happened to each record).
+export async function upsertMany(db, candidates, now, { results = null } = {}) {
   const summary = { total: 0 };
   for (const candidate of candidates) {
     let result;
@@ -221,12 +356,14 @@ export async function upsertMany(db, candidates, now) {
     }
     summary.total++;
     summary[result.outcome] = (summary[result.outcome] ?? 0) + 1;
+    if (results) results.push({ submission_id: typeof candidate?.origin_ref === 'string' ? candidate.origin_ref : null, ...result });
   }
   return summary;
 }
 
 // Listings whose source should be looked at now. Ended events and operator
-// rejections are never rechecked.
+// rejections are never rechecked, and neither are directly submitted
+// opportunities: a working website does not prove a pitch is still available.
 // Order: published listings first; among them, listings published in the last
 // two weeks that we have never looked at ourselves (a newly discovered form
 // may already be closed or in draft), then the one whose last sighting is oldest,
@@ -234,7 +371,7 @@ export async function upsertMany(db, candidates, now) {
 // a historical load thousands of listings are due at once, and the order then
 // decides which listings survive; withheld listings follow once those are done.
 export async function dueListings(db, now, limit = 20) {
-  const result = await q(db, `SELECT * FROM listings WHERE next_check_at<=? AND review<>'rejected'
+  const result = await q(db, `SELECT * FROM listings WHERE next_check_at<=? AND review<>'rejected' AND origin<>'direct'
       AND (status='published' OR status_reason IN ('source_gone','stale_unchecked','source_says_closed','wrong_country','never_checked'))
     ORDER BY (status='published') DESC, (status='published' AND last_check_at IS NULL AND first_seen_at>?) DESC, COALESCE(source_checked_at,''), next_check_at, id LIMIT ?`, now, addDays(now, -14), limit).all();
   return result.results.map(unrow);
