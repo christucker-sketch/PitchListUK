@@ -7,7 +7,12 @@
 //   node operations/findpitches-catalogue/production/compare-versions.mjs <live.json> <new.json> <expected KV namespace id>
 import fs from 'node:fs';
 
-const [liveFile, nextFile, namespace] = process.argv.slice(2);
+// Later releases name the bindings they add: --expect NAME,NAME,… replaces the
+// original cutover's CATALOGUE_KV,CATALOGUE_SOURCE (whose checks then still apply if
+// those names are listed). Example, compliance release (25 November 2026):
+//   --expect INDEXNOW_KEY,TURNSTILE_SITE_KEY,V3_ADMIN_EMAILS,V3_DIRECT_MAIL,V3_RATE_LIMIT_SECRET
+const args = process.argv.slice(2), ei = args.indexOf('--expect'), expected = (ei >= 0 ? args.splice(ei, 2)[1] : 'CATALOGUE_KV,CATALOGUE_SOURCE').split(',').map(s => s.trim()).filter(Boolean).sort();
+const [liveFile, nextFile, namespace] = args;
 if (!liveFile || !nextFile || !/^[a-f0-9]{32}$/.test(namespace ?? '')) { console.error('usage: compare-versions.mjs <live.json> <new.json> <KV namespace id>'); process.exit(2); }
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
 const live = read(liveFile), next = read(nextFile);
@@ -23,7 +28,7 @@ for (const [name, binding] of a) {
   if (binding.type === 'plain_text' && other.text !== binding.text) problems.push('value changed: ' + name);
 }
 const added = [...b.keys()].filter(name => !a.has(name)).sort();
-if (added.join(',') !== 'CATALOGUE_KV,CATALOGUE_SOURCE') problems.push('added bindings are [' + added.join(', ') + '], expected [CATALOGUE_KV, CATALOGUE_SOURCE]');
+if (added.join(',') !== expected.join(',')) problems.push('added bindings are [' + added.join(', ') + '], expected [' + expected.join(', ') + ']');
 const kv = b.get('CATALOGUE_KV'), source = b.get('CATALOGUE_SOURCE');
 if (kv && (kv.type !== 'kv_namespace' || (kv.namespace_id ?? kv.id) !== namespace)) problems.push('CATALOGUE_KV does not point at ' + namespace);
 if (source && (source.type !== 'plain_text' || source.text !== 'snapshot')) problems.push('CATALOGUE_SOURCE is not "snapshot"');
@@ -36,5 +41,5 @@ const runtime = v => JSON.stringify([v.resources?.script_runtime?.compatibility_
 if (runtime(live) !== runtime(next)) problems.push('runtime settings differ (compatibility date or flags, limits, assets handling): live ' + runtime(live) + ' / new ' + runtime(next));
 
 console.log(JSON.stringify({ live_version: live.id, new_version: next.id, bindings_live: a.size, bindings_new: b.size, added, problems }, null, 2));
-if (problems.length) { console.error('DO NOT DEPLOY: the new version is not the live configuration plus the two catalogue additions.'); process.exit(1); }
-console.log('OK: the new version is the live configuration plus CATALOGUE_KV and CATALOGUE_SOURCE=snapshot.');
+if (problems.length) { console.error('DO NOT DEPLOY: the new version is not the live configuration plus exactly the expected additions.'); process.exit(1); }
+console.log('OK: the new version is the live configuration plus exactly: ' + expected.join(', ') + '.');

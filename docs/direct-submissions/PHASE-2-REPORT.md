@@ -177,3 +177,11 @@ Evidence and scripts: `findpitches-private\direct-submissions-phase2-staging-202
    - Leak checks.
 
 **Rollback:** `versions deploy d940ed14…@100%` for the site. The new tables sit unused, and removing the catalogue's direct secret closes the pipeline.
+
+## Update, 25 November 2026 (evening): compliance work and release split
+
+Phase 2 now sits behind the `V3_DIRECT_SUBMISSIONS` switch. With it off, the site is today's site. The compliance fixes can therefore ship first (Release A), and Phase 2 with IndexNow follows (Release B).
+
+- **Status, tests and open items:** `docs/legal/COMPLIANCE-REPORT.md`.
+- **Steps and rollback:** `docs/legal/RELEASE-PLAN.md`.
+- **Staging:** site `9eb94d4e` (migrations 0005 and 0006 applied); previous version `c0907dea`.

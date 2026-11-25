@@ -50,6 +50,13 @@
     // IndexNow (Bing, Yandex, Seznam, Naver). Public by design: served at
     // https://findpitches.com/<key>.txt so the engines can verify ownership.
     // Generated 25 November 2026; active with the next approved site release.
-    "INDEXNOW_KEY": "910bdcd49f2ab62fa3c99a8277f7254b"
+    "INDEXNOW_KEY": "910bdcd49f2ab62fa3c99a8277f7254b",
+    // Compliance release (NOT yet approved for production): subscription contract
+    // confirmations, 14-day cancellation acknowledgements and case notifications are
+    // sent through SMTP2GO (within V3_DIRECT_MAIL_MONTHLY_CAP, default 700 a month).
+    // Organiser mail stays dormant while V3_DIRECT_SUBMISSIONS is absent (Phase 2 off;
+    // IndexNow is also off until then). Secrets set on the uploaded version only:
+    // V3_RATE_LIMIT_SECRET (new random, 32+ characters) and V3_ADMIN_EMAILS.
+    "V3_DIRECT_MAIL": "send"
   }
 }

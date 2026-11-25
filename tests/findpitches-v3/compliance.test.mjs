@@ -224,3 +224,27 @@ test('report notifications survive mail failures (retried, never lost) and respe
   assert.deepEqual(sent.sort(), [BUSINESS.email.hello, BUSINESS.email.listings].sort(), 'each case reaches the right address in the end');
   for (const id of [a.reference, b.reference]) assert.ok(one(db, 'SELECT notified_at FROM customer_inbox WHERE id=?', id).notified_at);
 });
+
+// ---------------------------------------------------------------- data protection requests
+test('data protection requests: find and export what we hold, delete an account (anonymise when records must be kept), dry run by default', async t => {
+  const { find, deleteAccount } = await import('../../operations/findpitches-v3/data-request.mjs');
+  const e = env(t), db = e.V3_CUSTOMER_DB, now = new Date().toISOString(), q = sql => db.sqlite.prepare(sql).all();
+  const free = customer(db, 'free@example.org'), paid = customer(db, 'paid@example.org');
+  db.sqlite.prepare('INSERT INTO saved_opportunities VALUES (?,?,?)').run(free.id, 'ent_' + 'a'.repeat(32), now);
+  db.sqlite.prepare('INSERT INTO customer_sessions VALUES (?,?,?,NULL,?)').run('s1', free.id, at(now, 7), now);
+  await recordAcceptance(db, paid, { accept_terms: true, start_now: true }, now); subscription(db, paid, { now });
+  await createInboxItem(e, new Request('https://findpitches.com/x', { headers: { 'CF-Connecting-IP': '192.0.2.9' } }), 'listing_report', { opportunity_id: 'ent_' + 'b'.repeat(32), reason: 'other', reply_email: 'free@example.org' }, now);
+  const f = await find(q, 'Free@Example.org');
+  assert.equal(f.account.email, 'free@example.org'); assert.equal(f.saved_opportunities.length, 1); assert.equal(f.sessions, 1); assert.equal(f.messages_and_cases.length, 1);
+  const dry = await deleteAccount(q, 'free@example.org');
+  assert.equal(dry.applied, false); assert.ok(one(db, 'SELECT 1 FROM customers WHERE id=?', free.id), 'dry run changes nothing');
+  await deleteAccount(q, 'free@example.org', { apply: true });
+  assert.equal(one(db, 'SELECT 1 FROM customers WHERE id=?', free.id), undefined);
+  assert.equal(one(db, 'SELECT COUNT(*) AS n FROM customer_sessions WHERE customer_id=?', free.id).n, 0);
+  const r = await deleteAccount(q, 'paid@example.org', { apply: true });
+  assert.deepEqual(r.kept, ['Stripe references and subscription status', 'what was agreed at checkout']);
+  const row = one(db, 'SELECT * FROM customers WHERE id=?', paid.id);
+  assert.match(row.email, /^deleted\+.+@invalid\.invalid$/); assert.equal(row.profile_json, '{}');
+  assert.equal(one(db, 'SELECT COUNT(*) AS n FROM terms_acceptances WHERE customer_id=?', paid.id).n, 1, 'agreement record kept');
+  await assert.rejects(find(q, "x' OR 1=1 --"), /not an email address/);
+});
