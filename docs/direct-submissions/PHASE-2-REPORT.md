@@ -135,7 +135,12 @@ Evidence and scripts: `findpitches-private\direct-submissions-phase2-staging-202
 ## Production deployment plan (needs your approval; not done)
 
 1. **Prerequisites:**
-   - Legal texts approved and published as pages.
+   - Legal texts approved and published as pages. **Drafted 25 November** in `docs/legal/` and staged as draft pages (`b08b2943`, staging site `c0907dea`, 28/28 checks; previous staging version `6208a36a`). Before launch, `docs/legal/COMPLIANCE-REPORT.md` section 11 needs:
+     - Chris's identity details and approval of the texts;
+     - the ICO self-assessment;
+     - decisions on D2, D3 and D5;
+     - listing reports reaching the administrator (D15);
+     - recommended: the Online Safety Act records.
    - Turnstile widget created: **done.** Site key `0x4AAAAAAGSosCiw90LqsJ2N` is in `production/wrangler.site.jsonc` (`5fe0a4af`). The secret is held back until deployment and then set with `versions secret put` on the uploaded version, never `secret put`, which would deploy at once.
    - `listings@findpitches.com` routing rule: **done** on 25 November, rule `17854a5c…`, forwarding to Chris's mailbox.
    - SMTP2GO limit checked: **1,000 emails a month** (Chris, 25 November), shared with subscribers' sign-in links. The direct workflow stops at `V3_DIRECT_MAIL_MONTHLY_CAP` (default 700) so sign-in always has room. Capped lifecycle emails are retried, never counted as sent (`8aa3205d`, `12e5754a`). Expected use: about 4 emails per submission, plus about 6 a year per live listing.
