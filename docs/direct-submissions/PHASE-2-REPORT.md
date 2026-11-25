@@ -117,7 +117,7 @@ Each content page has 549 to 838 words, distinct guidance and 4 to 7 visible FAQ
    - Legal texts approved and published as pages.
    - Turnstile widget created: **done.** Site key `0x4AAAAAAGSosCiw90LqsJ2N` is in `production/wrangler.site.jsonc` (`5fe0a4af`). The secret is held back until deployment and then set with `versions secret put` on the uploaded version, never `secret put`, which would deploy at once.
    - `listings@findpitches.com` routing rule: **done** on 25 November, rule `17854a5c…`, forwarding to Chris's mailbox.
-   - SMTP2GO limit checked.
+   - SMTP2GO limit checked: **1,000 emails a month** (Chris, 25 November), shared with subscribers' sign-in links. The direct workflow stops at `V3_DIRECT_MAIL_MONTHLY_CAP` (default 700) so sign-in always has room. Capped lifecycle emails are retried, never counted as sent (`8aa3205d`, `12e5754a`). Expected use: about 4 emails per submission, plus about 6 a year per live listing.
    - Administrator email confirmed.
 2. **Backups:** D1 restore points for the customer DB and the catalogue; repository bundle.
 3. **Catalogue:** `wrangler secret put CATALOGUE_DIRECT_TOKEN` (new random value). This opens the direct pipeline to that token only.
