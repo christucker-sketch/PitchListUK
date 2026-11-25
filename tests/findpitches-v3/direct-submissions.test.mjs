@@ -394,7 +394,7 @@ test('email stays inside the shared SMTP2GO allowance, and a held-back confirmat
   assert.equal((await sendDirectMail(s.env, { to: 'a@example.org', template: 'verify', vars: { name: 'x', title: 'x', link: 'x' }, now })).status, 'sent'); // 2 of 2
   assert.equal((await sendDirectMail(s.env, { to: 'b@example.org', template: 'verify', vars: { name: 'x', title: 'x', link: 'x' }, now })).status, 'blocked');
   assert.equal(outbox(s, 'verify').detail, 'monthly_cap');
-  assert.ok(outbox(s, 'verify').body_text.includes('Confirm'), 'outside production the text is kept for the administrator');
+  assert.match(outbox(s, 'verify').body_text, /confirm your email address/, 'outside production the text is kept for the administrator');
   // A published listing whose confirmation is capped: not marked as sent, so it is retried, and never paused for silence.
   const id = onlySub(s).id;
   s.db.sqlite.prepare("UPDATE direct_submissions SET status='published', published_at=?, next_confirmation_at=?, verified_at=? WHERE id=?").run(now, now, now, id);
