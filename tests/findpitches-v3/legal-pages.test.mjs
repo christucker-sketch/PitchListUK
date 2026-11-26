@@ -49,7 +49,9 @@ test('today\'s site serves the privacy notice and terms only; with direct submis
       assert.equal(status, 200, state + ' ' + path);
       assert.ok(html.includes(`data-legal-version="${LEGAL_VERSIONS[state][path.slice(1, -1)]}"`) && read(file).includes('data-page="legal"'), path);
       assert.ok(html.includes(`version ${LEGAL_VERSIONS[state][path.slice(1, -1)]}`), state + ' version on ' + path);
-      assert.match(html, /Draft for review – not yet in force/);
+      // A published version carries no draft banner; a draft (the organiser documents until Release B) always does.
+      if (/draft/.test(LEGAL_VERSIONS[state][path.slice(1, -1)])) assert.match(html, /Draft for review – not yet in force/, state + ' ' + path);
+      else assert.doesNotMatch(html, /Draft for review|not yet in force/, state + ' ' + path + ' is published');
       assert.ok(html.includes(BUSINESS.legal_name) && html.includes(ADDRESS_LINE), 'identity and address on ' + path);
       assert.ok(!/DISCREPANCY|COMPLIANCE-REPORT|<!--|\{\{|TO COMPLETE|to complete:/.test(html), path + ' leaks a note or placeholder');
       for (const m of html.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? []) assert.ok(ALLOWED_EMAILS.includes(m), path + ': ' + m);

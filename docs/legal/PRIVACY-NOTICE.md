@@ -2,10 +2,10 @@
 id: privacy
 path: /privacy/
 title: Privacy notice
-version: 1.0-draft.3
-version_live: 1.1-draft.3
-status: draft for review – not published
-effective:
+version: 1.0
+version_live: 1.1
+status: published
+effective: 26 November 2026
 ---
 # Privacy notice
 
