@@ -61,7 +61,7 @@
     const params = Object.assign(query(), { sort:S.sort||undefined, month:S.month||undefined, page:S.page, page_size:PAGE });
     let r; const my = (search.seq = (search.seq||0)+1);
     try { r = await api.opportunities.search(params); }
-    catch(e){ busy=false; $('#list').removeAttribute('aria-busy'); $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>Search didn’t work</h2><p class="muted">${esc(e.message)}. Try again in a moment.</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; }
+    catch(e){ busy=false; $('#list').removeAttribute('aria-busy'); if(e.code==='postcode_not_found'||e.code==='postcode_lookup_unavailable'){ $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>${e.code==='postcode_not_found'?translateUI('Postcode not found'):translateUI('Postcode search unavailable')}</h2><p class="muted">${esc(e.message)}</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; } $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>Search didn’t work</h2><p class="muted">${esc(e.message)}. Try again in a moment.</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; }
     if (my !== search.seq) return; // a newer search replaced this one
     busy=false; $('#list').removeAttribute('aria-busy');
     const prevCount = shown.length;
@@ -83,7 +83,7 @@
     $('#sum').innerHTML = sum;
     const h=$('#lochint'), dn = t => U.draftNote(t,{inline:true});
     const draft = CAN.geocoder==='draft_postcode_areas' ? dn(translateUI('distance is measured from the postcode area centre.')) : CAN.geocoder==='draft_zip_to_state' ? dn(translateUI('ZIP Codes match to their state until listings are geocoded.')) : '';
-    if (loc.kind==='point') h.innerHTML = uiHTML`Searching from <b>${esc(loc.label)}</b>${draft}`;
+    if (loc.kind==='point') h.innerHTML = uiHTML`Searching from <b>${esc(loc.label)}</b>${draft}`+(CAN.geocoder==='postcode'?uiHTML` <span class="muted">${translateUI('Distances are approximate: a straight line to the listing’s town or postcode.')}</span>`:'');
     else if (loc.kind==='region') h.innerHTML = uiHTML`Showing <b>${esc(loc.label)}</b>${CAN.radius?'':translateUI(". {0} listings are grouped by {1} for now.",[esc(C.name),esc(C.region_label.singular)])}${draft}`;
     else if (loc.kind==='unresolved') h.innerHTML = uiHTML`Showing listings whose location includes “<b>${esc(loc.label)}</b>”.`;
     else if (loc.kind==='unknown') h.innerHTML = uiHTML`<div class="notice warn" role="alert">We couldn’t find “${esc(loc.query)}”, so this shows all of ${esc(C.the)}. Try a ${esc(C.postal.label_mid)} like ${esc(C.postal.example)}${CAN.radius?translateUI(' or a town name'):translateUI(' or a ')+esc(C.region_label.singular)+' name'}.</div>`;
@@ -176,14 +176,14 @@
       const groups=new Map();pts.forEach(p=>{const key=p.lat+','+p.lng;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(p);});
       groups.forEach(group=>{ const p=group.find(p=>ids.has(p.id))||group[0], visible=group.some(p=>ids.has(p.id)),[x,y]=projUK(p.lat,p.lng),c=document.createElementNS(NS,'circle');
         c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',(group.length>1?10:visible?6:3.8)/z);c.style.strokeWidth=1.4/z;
-        c.setAttribute('class','pin'+(p.type==='sport'?' sport':'')+(visible?'':' dim')+(group.some(p=>p.id===selected)?' hot':''));c.dataset.id=p.id;c.dataset.ids=group.map(p=>p.id).join(',');c.dataset.n=group.length>1?translateUI("{0} opportunities at this venue",[group.length]):p.title;
+        c.setAttribute('class','pin'+(p.type==='sport'?' sport':'')+(p.approximate?' approx':'')+(visible?'':' dim')+(group.some(p=>p.id===selected)?' hot':''));c.dataset.id=p.id;c.dataset.ids=group.map(p=>p.id).join(',');c.dataset.n=group.length>1?translateUI(p.approximate?"{0} opportunities in this town":"{0} opportunities at this venue",[group.length]):p.title;
         c.setAttribute('tabindex','0');c.setAttribute('role','button');c.setAttribute('aria-label',c.dataset.n);svg.appendChild(c);
         if(group.length>1){const label=document.createElementNS(NS,'text');label.setAttribute('x',x);label.setAttribute('y',y+3.2/z);label.setAttribute('text-anchor','middle');label.setAttribute('font-size',9/z);label.setAttribute('fill','#fff');label.setAttribute('font-weight','700');label.setAttribute('pointer-events','none');label.setAttribute('aria-hidden','true');label.textContent=group.length;svg.appendChild(label);}
       });
-      $('#mapTitle').innerHTML=uiHTML`<b>${esc(loc.kind==='point'?loc.label:C.name)}</b>${pts.length&&loc.kind!=='point'?uiHTML` <button id="mapExtent" type="button" class="btn btn-line btn-sm">${ukWhole?translateUI('Show venues'):translateUI('Whole UK')}</button>`:''}`; $('#mapCount').textContent=translateUI("{0} listings at {1} {2}",[pts.length,groups.size,groups.size===1?translateUI('venue'):translateUI('venues')]);
+      $('#mapTitle').innerHTML=uiHTML`<b>${esc(loc.kind==='point'?loc.label:C.name)}</b>${pts.length&&loc.kind!=='point'?uiHTML` <button id="mapExtent" type="button" class="btn btn-line btn-sm">${ukWhole?translateUI('Show venues'):translateUI('Whole UK')}</button>`:''}`; $('#mapCount').textContent=translateUI("{0} listings at {1} {2}",[pts.length,groups.size,groups.size===1?translateUI('place'):translateUI('places')]);
       const extent=$('#mapExtent');if(extent)extent.onclick=()=>{ukWhole=!ukWhole;renderMap();};
       const unpinned=Math.max(0,r.total-pts.length);
-      $('#mapNote').innerHTML=pts.length?uiHTML`<span class="legend"><span><i></i>Listing</span><span><i class="sp"></i>Sports event</span></span> Numbered pins have several opportunities. Select a pin to choose one.${unpinned?translateUI(" {0} {1} no verified coordinates and {2} in the list.",[unpinned,unpinned===1?translateUI('listing has'):translateUI('listings have'),unpinned===1?translateUI('remains'):translateUI('remain')]):''}`:translateUI("No verified coordinates are available for these {0} listings yet. All results remain in the list; we do not guess map positions.",[r.total]);
+      $('#mapNote').innerHTML=pts.length?uiHTML`<span class="legend"><span><i></i>Listing</span><span><i class="sp"></i>Sports event</span>${pts.some(p=>p.approximate)?uiHTML`<span><i class="ap"></i>${translateUI('Town or postcode (approximate)')}</span>`:''}</span> Numbered pins have several opportunities. Select a pin to choose one.${unpinned?translateUI(" {0} {1} no town or postcode location and {2} in the list.",[unpinned,unpinned===1?translateUI('listing has'):translateUI('listings have'),unpinned===1?translateUI('remains'):translateUI('remain')]):''}`:translateUI("None of these {0} listings has a town or postcode location yet. All results remain in the list; we do not guess map positions.",[r.total]);
       svg.setAttribute('aria-label',translateUI("Map of {0} listings{1}. The list has every result.",[pts.length,loc.kind==='point'?' around '+loc.label:'']));
     } else if (MAP==='us'){
       const M=G.us; svg.setAttribute('viewBox',`0 0 ${M.W} ${M.H}`);
@@ -199,7 +199,7 @@
       const groups=new Map();pts.forEach(p=>{const key=p.lat+','+p.lng;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(p);});
       groups.forEach(group=>{const p=group.find(p=>ids.has(p.id))||group[0],visible=group.some(p=>ids.has(p.id)),[x,y]=project(p),c=document.createElementNS(NS,'circle');
         c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',(group.length>1?10:visible?6:3.8)/z);c.style.strokeWidth=1.4/z;
-        c.setAttribute('class','pin'+(p.type==='sport'?' sport':'')+(visible?'':' dim')+(group.some(p=>p.id===selected)?' hot':''));c.dataset.id=p.id;c.dataset.ids=group.map(p=>p.id).join(',');c.dataset.n=group.length>1?translateUI("{0} opportunities at this address",[group.length]):p.title;
+        c.setAttribute('class','pin'+(p.type==='sport'?' sport':'')+(p.approximate?' approx':'')+(visible?'':' dim')+(group.some(p=>p.id===selected)?' hot':''));c.dataset.id=p.id;c.dataset.ids=group.map(p=>p.id).join(',');c.dataset.n=group.length>1?translateUI("{0} opportunities at this address",[group.length]):p.title;
         c.setAttribute('tabindex','0');c.setAttribute('role','button');c.setAttribute('aria-label',c.dataset.n);svg.appendChild(c);
         if(group.length>1){const label=document.createElementNS(NS,'text');label.setAttribute('x',x);label.setAttribute('y',y+3.2/z);label.setAttribute('text-anchor','middle');label.setAttribute('font-size',9/z);label.setAttribute('fill','#fff');label.setAttribute('font-weight','700');label.setAttribute('pointer-events','none');label.setAttribute('aria-hidden','true');label.textContent=group.length;svg.appendChild(label);}
       });

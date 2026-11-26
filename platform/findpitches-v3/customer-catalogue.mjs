@@ -6,6 +6,7 @@ import {routes} from '../../web/findpitches-v3-web/server/seo-edge.mjs';
 import {budgetDay} from './serper-usage.mjs';
 import {publicHttps,hash} from './contract.mjs';
 import {customerError,stmt} from './customer-security.mjs';
+import {distanceKm} from './uk-postcode.mjs';
 import {validVenueCoordinates} from './source-coordinates.mjs';
 import {validAddressCoordinates} from './address-coordinates.mjs';
 import {USABLE_ROUTE_POLICY,USABLE_ROUTE_TYPES} from './usable-route.mjs';
@@ -123,49 +124,68 @@ export function regions(market,rows) {
   for(const row of rows)if(row.market===market)for(const region of ancestors(market,row.location.region_id))counts.set(region.id,(counts.get(region.id)??0)+1);
   return allRegions(market).map(r=>({...r,code:r.code??null,opportunity_count:counts.get(r.id)??0}));
 }
-export function markets(rows) {return MARKETS.map(m=>({...m,opportunity_count:rows.filter(o=>o.market===m.code).length,search:{radius:false,region:allRegions(m.code).length>0,geocoder:'none'}}));}
+// UK postcodes are searchable by distance (uk-postcode.mjs); every other market as before.
+export const RADIUS_MARKETS=['GB'];
+export function markets(rows) {return MARKETS.map(m=>({...m,opportunity_count:rows.filter(o=>o.market===m.code).length,search:{radius:RADIUS_MARKETS.includes(m.code),region:allRegions(m.code).length>0,geocoder:RADIUS_MARKETS.includes(m.code)?'postcode':'none'}}));}
+// Locations a distance or a map pin may use: a venue or address, or the town or
+// postcode a listing names. Never a county, region or country centre ('area', 'region').
+export const PLACED=['venue','address','postcode','town','place'];
+const placed=o=>PLACED.includes(o.location.precision)&&Number.isFinite(o.location.lat)&&Number.isFinite(o.location.lng)&&Math.abs(o.location.lat)<90&&Math.abs(o.location.lng)<=180;
+const approximate=o=>!['venue','address'].includes(o.location.precision);
 export function resolveLocation(market,q) {
   marketOf(market);if(!q)return {kind:'none',label:null};if(typeof q!=='string'||q.length>200)throw customerError('validation');
   const match=allRegions(market).find(r=>[r.id,r.name,r.slug,r.code].some(x=>x&&norm(x)===norm(q)));
   return match?{kind:'region',label:match.name,region_id:match.id,region_code:match.code??null}:{kind:'unresolved',label:q};
 }
 const csv=value=>Array.isArray(value)?value:typeof value==='string'?value.split(',').filter(Boolean):[];
-function searchSelection(rows,p,now) {
-  const market=marketOf(p.market),location=resolveLocation(market.code,p.region??p.q),today=budgetDay(now);
+// `point` is the customer's resolved postcode (uk-postcode.resolvePostcode), passed
+// by the caller: never taken from the request itself.
+function searchSelection(rows,p,now,point=null) {
+  const market=marketOf(p.market),location=point??resolveLocation(market.code,p.region??p.q),today=budgetDay(now);
   for(const k of ['q_text','q','region','month','when','sort'])if(p[k]!==undefined&&(typeof p[k]!=='string'||p[k].length>200))throw customerError('validation');
-  if(p.radius_km&&p.radius_km!=='any'||p.sort==='nearest')throw customerError('radius_unavailable',400);
+  const radius=p.radius_km===undefined||p.radius_km===null||p.radius_km===''||p.radius_km==='any'?null:Number(p.radius_km);
+  if(radius!==null&&!(radius>0&&radius<=2000))throw customerError('validation');
+  if((radius!==null||p.sort==='nearest')&&!point)throw customerError('radius_unavailable',400);
   if(p.region&&location.kind!=='region')throw customerError('validation');
   let list=rows.filter(o=>o.market===market.code);
-  if(location.kind==='region')list=list.filter(o=>ancestors(o.market,o.location.region_id).some(r=>r.id===location.region_id));
+  // Straight-line distance from the postcode to each placed listing; within a radius
+  // only those, so a listing without a town or postcode is never shown as "nearby".
+  const distance=new Map();
+  if(point){for(const o of list)if(placed(o))distance.set(o.id,distanceKm(point,{lat:o.location.lat,lng:o.location.lng}));if(radius!==null)list=list.filter(o=>distance.get(o.id)<=radius);}
+  else if(location.kind==='region')list=list.filter(o=>ancestors(o.market,o.location.region_id).some(r=>r.id===location.region_id));
   else if(p.q)list=list.filter(o=>norm(o.location.label).includes(norm(p.q)));
   if(p.q_text)list=list.filter(o=>norm([o.title,o.location.label,o.organiser.name].join(' ')).includes(norm(p.q_text)));
   if(p.sells)list=list.filter(o=>o.sells.includes(p.sells));
   if(csv(p.organiser_types).length)list=list.filter(o=>csv(p.organiser_types).includes(o.organiser.type));
   if(p.month){if(!/^\d{4}-\d{2}$/.test(p.month))throw customerError('validation');list=list.filter(o=>o.dates.start?.slice(0,7)===p.month);}
   if(p.when){const end=new Date(today+'T12:00:00Z');if(['30','90'].includes(p.when)){end.setUTCDate(end.getUTCDate()+Number(p.when));list=list.filter(o=>o.dates.start&&o.dates.start<=end.toISOString().slice(0,10)&&(o.dates.end??o.dates.start)>=today);}else if(p.when==='xmas')list=list.filter(o=>o.dates.start?.slice(0,4)===today.slice(0,4)&&['11','12'].includes(o.dates.start.slice(5,7)));else if(/^20\d{2}$/.test(p.when))list=list.filter(o=>o.dates.start?.slice(0,4)===p.when);else throw customerError('validation');}
-  return {market,location,today,list};
+  return {market,location,today,list,distance};
 }
 function typedSelection(list,p) {const selected=csv(p.types);return selected.length?list.filter(o=>selected.includes(o.type)):list;}
-function searchOptions(p) {
-  const sort=p.sort??'soonest';if(!['soonest','recently_checked','az'].includes(sort))throw customerError('validation');
+function searchOptions(p,point=null) {
+  const sort=p.sort??(point?'nearest':'soonest');if(!['soonest','recently_checked','az',...(point?['nearest']:[])].includes(sort))throw customerError('validation');
   const page=Number(p.page??1),size=Number(p.page_size??25);if(!Number.isInteger(page)||page<1||page>100000||!Number.isInteger(size)||size<1||size>100)throw customerError('validation');
   return {sort,page,size};
 }
 // Identical selection and request validation, without sorting, presentation,
 // facets or map payloads. Counts never depend on the requested page or access.
-export function countSearch(rows,p,now) {
-  const {list}=searchSelection(rows,p,now),selected=typedSelection(list,p);searchOptions(p);return selected.length;
+export function countSearch(rows,p,now,point=null) {
+  const {list}=searchSelection(rows,p,now,point),selected=typedSelection(list,p);searchOptions(p,point);return selected.length;
 }
-export function search(rows,p,access,now) {
-  const {market,location,today,list:selection}=searchSelection(rows,p,now);
+export function search(rows,p,access,now,point=null) {
+  const {market,location,today,list:selection,distance}=searchSelection(rows,p,now,point);
   let list=selection;
   const counts=(items,key)=>{const out={};for(const item of items){const value=key(item);if(value)out[value]=(out[value]??0)+1;}return out;};
   const facets={types:counts(list,o=>o.type),unclassified_types:list.filter(o=>!o.type).length,months:counts(list,o=>o.dates.start?.slice(0,7)),undated:list.filter(o=>!o.dates.start).length,regions:Object.fromEntries(regions(market.code,list).map(r=>[r.id,r.opportunity_count]))};
   list=typedSelection(list,p);
-  const {sort,page,size}=searchOptions(p);
-  list.sort((a,b)=>(sort==='az'?a.title.localeCompare(b.title):sort==='recently_checked'?String(b.checked.last_checked??'').localeCompare(a.checked.last_checked??''):String(a.dates.start??'9999').localeCompare(b.dates.start??'9999'))||a.id.localeCompare(b.id));
-  const map_points=list.filter(o=>['venue','address'].includes(o.location.precision)&&Number.isFinite(o.location.lat)&&Number.isFinite(o.location.lng)&&Math.abs(o.location.lat)<90&&Math.abs(o.location.lng)<=180).map(o=>({id:o.id,title:o.title,type:o.type,lat:o.location.lat,lng:o.location.lng,precision:o.location.precision,start:o.dates.start,end:o.dates.end}));
-  return {market:market.code,market_status:market.launch_status,coverage:rows.some(o=>o.market===market.code)?'available':'none',location,total:list.length,page,page_size:size,sort,next_start:list.map(o=>o.dates.start).filter(d=>d&&d>=today).sort()[0]??null,results:list.slice((page-1)*size,page*size).map(o=>present(o,access)),facets,map_points};
+  const {sort,page,size}=searchOptions(p,point);
+  const soonest=(a,b)=>String(a.dates.start??'9999').localeCompare(b.dates.start??'9999');
+  // Nearest first: listings without a town or postcode (only with "any distance") last.
+  list.sort((a,b)=>(sort==='az'?a.title.localeCompare(b.title):sort==='recently_checked'?String(b.checked.last_checked??'').localeCompare(a.checked.last_checked??''):sort==='nearest'?(distance.get(a.id)??Infinity)-(distance.get(b.id)??Infinity)||soonest(a,b):soonest(a,b))||a.id.localeCompare(b.id));
+  // The map shows exactly the listings a distance can be measured to, from the same data.
+  const map_points=list.filter(placed).map(o=>({id:o.id,title:o.title,type:o.type,lat:o.location.lat,lng:o.location.lng,precision:o.location.precision,approximate:approximate(o),start:o.dates.start,end:o.dates.end}));
+  const shown=o=>point?{...present(o,access),distance_km:distance.has(o.id)?Math.round(distance.get(o.id)*10)/10:null}:present(o,access);
+  return {market:market.code,market_status:market.launch_status,coverage:rows.some(o=>o.market===market.code)?'available':'none',location,total:list.length,page,page_size:size,sort,next_start:list.map(o=>o.dates.start).filter(d=>d&&d>=today).sort()[0]??null,results:list.slice((page-1)*size,page*size).map(shown),facets,map_points};
 }
 export function upcoming(rows,{market=null,type=null,limit=10}={},now) {
   if(market)marketOf(market);if(!Number.isInteger(limit)||limit<1||limit>100)throw customerError('validation');

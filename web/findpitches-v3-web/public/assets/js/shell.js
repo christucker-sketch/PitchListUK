@@ -151,7 +151,7 @@
     if (o.dates && o.dates.start) { const d = new Date(o.dates.start + 'T12:00:00Z'); dt = uiHTML`<div class="date ${sp ? 'sport' : ''}" aria-hidden="true"><b>${d.getUTCDate()}</b><span>${fmt(o.dates.start, cc, { month: 'short' })}${o.dates.start.slice(0, 4) !== TODAY.slice(0, 4) ? ' ’' + o.dates.start.slice(2, 4) : ''}</span></div>`; }
     else dt = uiHTML`<div class="date ong" aria-hidden="true"><span>${o.dates && o.dates.recurring ? translateUI('Regular') : translateUI('No date')}</span></div>`;
     let dist = '';
-    if (o.distance_km != null) dist = ['place','venue','address'].includes(o.location.precision) ? uiHTML` · <b>${units.fmt(o.distance_km, cc)}</b>` : uiHTML` · <span class="muted">${esc(o.location.region_name || o.location.region || 'area')}-wide listing</span>`;
+    if (o.distance_km != null) dist = ['place','venue','address','town','postcode'].includes(o.location.precision) ? uiHTML` · <b>${['venue','address'].includes(o.location.precision)?'':translateUI('about ')}${units.fmt(o.distance_km, cc)}</b>` : uiHTML` · <span class="muted">${esc(o.location.region_name || o.location.region || 'area')}-wide listing</span>`;
     const wl = offeringList(o); const wantsTxt = wl.length ? translateUI('Wants ') + listJoin(wl.slice(0, 3)) + (wl.length > 3 ? translateUI(' and more') : '') : '';
     const past = st.cls === 'ended';
     return uiHTML`<article class="ocard${past ? ' past' : ''}" data-id="${esc(o.id)}">${dt}
@@ -275,7 +275,7 @@
     const cc = o.market, m = state.m(cc), st = appStatus(o, cc);
     const wants = offeringList(o);
     let where = esc(o.location.label);
-    if (o.distance_km != null && ['place','venue','address'].includes(o.location.precision)) where += uiHTML`<br><small class="muted">${units.fmt(o.distance_km, cc)} from ${esc(opts.from || translateUI('your search'))}</small>`;
+    if (o.distance_km != null && ['place','venue','address','town','postcode'].includes(o.location.precision)) where += uiHTML`<br><small class="muted">${['venue','address'].includes(o.location.precision)?'':translateUI('about ')}${units.fmt(o.distance_km, cc)} ${translateUI('in a straight line from')} ${esc(opts.from || translateUI('your search'))}</small>`;
     else if (o.location.precision === 'address') where += uiHTML`<br><small class="muted">Street address verified; map position is approximate</small>`;
     else if (o.location.precision === 'venue') where += uiHTML`<br><small class="muted">Venue coordinates verified</small>`;
     else if (o.location.precision && o.location.precision !== 'place') where += uiHTML`<br><small class="muted">Area-wide listing: exact site given by the organiser</small>`;
