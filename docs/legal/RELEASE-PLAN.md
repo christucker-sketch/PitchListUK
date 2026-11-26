@@ -1,6 +1,11 @@
 # Release plan: compliance first, then Phase 2
 
-**Prepared 25 November 2026. Nothing here has been run in production; each release needs Chris's explicit approval.**
+**Prepared 25 November 2026; each release needs Chris's explicit approval.**
+
+**Status (26 November 2026):**
+
+- **Release A: live.** Version `1e03920a-fe42-41ac-b710-cf514d81581d` has run at 100% since 13:36 UTC. It was built from an LF export of `a3ace5c7` (this branch), with migrations 0003–0006 applied. Evidence is in `findpitches-private/release-a-2026-11-26/`.
+- **PitchList release and Release B:** not run.
 
 The code has one switch, `V3_DIRECT_SUBMISSIONS`. While it is absent, the site behaves as it does today:
 
@@ -107,7 +112,7 @@ After Release A, and with its own approval.
    - the IndexNow key file, and the first IndexNow run of about 2,577 addresses (one request; simulated on the production snapshot on 25 November);
    - the supply pages and form;
    - one real end-to-end submission by you.
-5. **Rollback:** deploy the Release A version. Then remove `CATALOGUE_DIRECT_TOKEN` from the catalogue to close the pipeline.
+5. **Rollback:** deploy the Release A version (`1e03920a-fe42-41ac-b710-cf514d81581d`). Then remove `CATALOGUE_DIRECT_TOKEN` from the catalogue to close the pipeline.
 
 ## Backlog (optional, not started)
 
