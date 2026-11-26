@@ -4,6 +4,32 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 26 November 2026, 12:01 UTC: rate-limit fix live
+
+Approved by Chris ("approve production deploy"). Customer site only. This supersedes the customer-site version and rollback in the 11:04 update below.
+
+- **Problem** (OpenClaw audit): every non-asset request shared one 120-a-minute allowance per IP. Page views, crawling, a shared network or a page's own API calls could use it up. After that, pages and pricing were refused with raw JSON and no `Retry-After`.
+- **Fix:** commit `a22371b8` on this branch, a cherry-pick of `50403baf` from `findpitches/fix-rate-limit`. Only `customer-worker.mjs` and `customer-security.mjs` changed, plus the test `tests/findpitches-v3/rate-limit.test.mjs`.
+  - Allowances per IP:
+    - page views (GET or HEAD outside `/api`, `/ops`, `/preview` and `/assets`, including the sitemap and robots.txt): 300 a minute;
+    - the API and all writes: 120 a minute, as before, but no longer used up by page views;
+    - `GET /api/v3/billing/plans`: its own 120 a minute.
+  - Login, sign-in link, checkout and billing limits are unchanged. There is no user-agent exemption.
+  - Every 429 carries `Retry-After`: a small noindex HTML page for a browser navigating, the existing JSON for scripts.
+- **Customer site:** Worker `findpitches-v3-customer-production` now runs **`70ef207e-024b-49e1-b640-c66e087197b8`** at 100% (since 12:01:08Z). It was uploaded from this worktree at `a22371b8`.
+- **Gates before the switch:**
+  - no site files changed;
+  - the Worker bundle went from 374.67 to 376.36 KiB, server code only;
+  - all 21 bindings and the runtime settings are identical.
+- **Checks after the switch:**
+  - 15 baseline paths, including pricing and a listing, return the same status as before;
+  - normal pages carry no `Retry-After`;
+  - the Pro-fix files are unchanged.
+  - The 429 responses themselves were verified on staging (real runtime) and in the tests; they were not triggered in production.
+- **Rollback:** `npx wrangler@4 versions deploy "bdf5c55b-1ab0-4738-b9ce-c5440e9994f4@100%" --name findpitches-v3-customer-production --yes` (back to the Pro fix alone). There is no data change to undo.
+- **Release A** already carries this fix (`ddcdb681`). Its rollback target is now `70ef207e` (`8e002e1b`).
+- **Evidence:** `findpitches-private/rate-limit-release-2026-11-26/`.
+
 ## Update, 26 November 2026, 11:04 UTC: Pro availability fix live on listing pages
 
 Approved by Chris ("deploy"). Customer site only. This supersedes the customer-site version and rollback in the 20 November update.
