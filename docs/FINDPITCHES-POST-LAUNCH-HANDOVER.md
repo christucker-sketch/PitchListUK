@@ -4,6 +4,50 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 26 November 2026, 13:36 UTC: Release A live (published privacy notice and terms); homepage wording and static caching fixed
+
+Approved by Chris: "lets get those 3 ticked off". He confirmed the privacy notice and terms are approved for publication with effective date 26 November 2026, and that the hello@findpitches.com inbound test arrived. This supersedes the customer-site version and rollback in the earlier 26 November updates.
+
+**The production source has moved.** Release A was built from branch `findpitches/direct-submissions` (worktree `PitchListUK-direct`), commit `a3ace5c7`, not from this branch.
+- Future customer-site fixes must be built on that branch.
+- Production's static files are now LF, because Release A was uploaded from an LF export. Deploy from LF exports again.
+
+- **13:18 UTC, two audit fixes:** version `c5db8ee6`, from `00d207e7` on this branch.
+  - The homepage describes search as it works: "Place or county/state" and "Town or county/state". The "ME15 6" example, the postcode, distance and "near you" claims, and the FAQ's "postcode or ZIP Code" wording are gone. The ZIP country switch is unchanged.
+  - Static files now carry one `Cache-Control` (`public, max-age=0, must-revalidate`, with an ETag), not "…, private, no-store". Pages and the API keep `private, no-store`.
+  - Gates: 3 changed assets, a small Worker change, identical settings. Evidence: `findpitches-private/copy-cache-release-2026-11-26/`.
+- **13:36 UTC, Release A:** version **`1e03920a-fe42-41ac-b710-cf514d81581d`** at 100%, from an LF export of `a3ace5c7`.
+  - It contains everything above (Pro fix, rate limits, wording, caching) plus the compliance release in `docs/legal/RELEASE-PLAN.md`:
+    - privacy notice and terms 1.0, effective 26 November 2026, at `/privacy/` and `/terms/`, linked from the footer;
+    - the business-or-consumer choice and tick boxes before checkout;
+    - contract confirmation emails;
+    - the 14-day cancellation for consumers only;
+    - the `/ops/inbox` reports inbox;
+    - keyed rate limits and retention.
+  - Phase 2 is off (`V3_DIRECT_SUBMISSIONS` absent). The organiser documents remain drafts (1.0-draft.2) and are not served.
+  - Before it:
+    - D1 bookmark `00003a3a-00000000-0000512f-01b1ccdd3110bcce099e574862fdb87c`;
+    - migrations 0003–0006 applied to `findpitches-v3-customer-production` (all additive);
+    - secrets `V3_RATE_LIMIT_SECRET` (new random value, held in `findpitches-private/release-a-2026-11-26/production-secrets.env`) and `V3_ADMIN_EMAILS` set on the version only.
+  - `compare-versions`: exactly the five expected new bindings.
+  - The first switch to 100% (13:34) rolled itself back because the script's own baseline comparison mixed CRLF and LF. The statuses were identical, and every other check passed. The same verified version was switched again at 13:36 with that comparison fixed.
+  - Checks after the switch:
+    - `/privacy/` and `/terms/` are 200, version 1.0, no draft banner, with identity and `hello@`;
+    - `/organiser-privacy/`, `/submission-terms/` and `/advertise-a-pitch/` are 404;
+    - the 15 baseline paths return the same status as before;
+    - footer links, the Pro fix, the pricing choice, the homepage wording and static caching are all present;
+    - new rate-limit counters are keyed (`k1:`).
+- **Rollback:** `npx wrangler@4 versions deploy "c5db8ee6-7293-4c8b-8d48-54fb3506fbda@100%" --name findpitches-v3-customer-production --yes`. That returns to all four fixes, without the compliance release. The migrations stay: they are additive, and the older code ignores them.
+- **Left to Chris:**
+  - email the existing subscriber (template in `RELEASE-PLAN.md`);
+  - check pricing ("Try Pro": summary, choice, tick boxes; stop at Stripe);
+  - submit one test report and check `/ops/inbox` and the `listings@` email;
+  - Stripe public details;
+  - the ICO self-assessment.
+- **Within the hour:** `customer_operation_events` should show `retention`.
+- **Next releases, each needing approval:** PitchList (the same published documents on pitchlist.uk), then Release B.
+- **Evidence:** `findpitches-private/release-a-2026-11-26/`.
+
 ## Update, 26 November 2026, 12:01 UTC: rate-limit fix live
 
 Approved by Chris ("approve production deploy"). Customer site only. This supersedes the customer-site version and rollback in the 11:04 update below.
