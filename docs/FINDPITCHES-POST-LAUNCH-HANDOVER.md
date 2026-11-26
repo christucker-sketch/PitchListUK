@@ -4,6 +4,125 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 26 November 2026, 23:15 UTC: UK postcode search live on FindPitches and PitchList; town-level locations in the catalogue
+
+Approved by Chris ("Approved for production deployment"). He approved:
+- all 12 unsupported coordinate corrections, keeping the listings;
+- the narrower region-wide rule: genuine venue and town points kept, generic region and county centres never used for distance or the map;
+- the documented deploy order, with a verified restore point first;
+- a browser check, and district fallbacks marked as approximate origins.
+
+The approval also said: no other development, and nothing on Mycelium or Release B. This supersedes the customer-site version, the catalogue version and the PitchList deployment in the 16:00 update below.
+
+**1. Catalogue (19:38 UTC):** Worker `findpitches-catalogue` runs **`7d3f882b-1049-4bf4-a381-f3b6df9a41a6`**, from an LF export of `2dd77684` (branch `findpitches/catalogue-towns` = live source `d58a4fb2` + the town step). The only new setting is `CATALOGUE_TOWNS_ENABLED=true`.
+- **Before:**
+  - D1 bookmark `00000b4a-00000000-0000512f-ec0bb382a73bd085031f779f97fa5763` (19:37 UTC; time travel confirmed active).
+  - Every listing's coordinates and content hash were saved (`coordinates-before.json`, 9,062 rows), checksum-verified on D:.
+- **What it does:** on the existing 30-minute schedule, it reads each published UK listing once:
+  - a postcode in its text first;
+  - otherwise an Ordnance Survey Open Names settlement through postcodes.io, confirmed by county or region, or unambiguous on its own (cities, towns, villages, suburbs).
+  - It stores the town or postcode point in the listing's own coordinate fields, so it survives rebuilds and reaches PitchList through the hourly export.
+  - Each answer is cached in `catalogue_meta` (`geo:place:` / `geo:postcode:`), so no name is looked up twice. There are at most 40 lookups and 100 listings a run.
+  - Every change logs a `geo` listing event that keeps the previous coordinates (`was`).
+- **Fill (20:00–22:30 UTC, six runs):** all 582 UK listings read, **0 differences from the dry run, listing by listing**.
+
+  | Precision | Before | After |
+  |---|---|---|
+  | town | 0 | 302 |
+  | postcode | 0 | 28 |
+  | place | 40 | 20 |
+  | area | 69 | 74 |
+  | region | 1 | 1 |
+  | none | 472 | 157 |
+
+  - **Outcomes:** town 302, postcode 28, no location 91, county only 66, region-wide 75, ambiguous 10, unresolved 9, conflict 1.
+  - **Corrections:** the 7 unsupported FindPitches points were cleared and generic region-centre points became `area`.
+  - **No collateral change:** 343 coordinates changed, all on published UK listings and each with its log entry. No venue or address point changed, and no listing was added or removed.
+- **Rollback:**
+  - `npx wrangler@4 versions deploy "e3462897-a658-4cf1-bc40-52c03373b8ee@100%" --name findpitches-catalogue --yes`, or switch the step off with `CATALOGUE_TOWNS_ENABLED=false`. Points already written stay; older site and PitchList code ignore them.
+  - To put the older coordinates back exactly, `findpitches-private\uk-postcode-geo-2026-11-26\restore-older-coordinates.mjs <LF export of 2dd77684>` writes the SQL from the change log. It was tested on real data and reproduces the saved coordinates and hashes exactly. Applying it is a production data change: bookmark first, Chris decides.
+
+**2. FindPitches site (22:52 UTC):** version **`c794f34a-aeed-4cd4-84c1-09daa928e590`** at 100%, from an LF export of `c3bb115f` (branch `findpitches/uk-postcode-search` = production source `37aa9e40` + postcode search).
+- **Release:** no binding or setting changed (`compare-versions` clean). Four static files changed: `finder.js`, `shell.js`, `finder.html`, `index.html`.
+- **What it does:**
+  - **UK postcode as the origin:** typed in the place box, it becomes the search origin. Any spacing or case is accepted; a partial postcode, or a full one postcodes.io doesn't know, uses its district centre.
+  - **Results:** a radius filter, nearest first by default, with "about N mi" straight-line distances.
+  - **Map:** the same placed listings, drawn as lighter approximate pins under a "Town or postcode (approximate)" legend, with the radius circle.
+  - **District fallback:** it says "CM1 1HE wasn't found, so this searches from the centre of the CM1 postcode district, an approximate starting point".
+  - **Errors:** an unknown postcode gives 400 `postcode_not_found`; an unreachable lookup gives 503 `postcode_lookup_unavailable`.
+  - **Homepage:** the UK box reads "Postcode or town" with the distance selector.
+- **Incident during release:** the first upload, `5fdbeaa3`, was at 100% from 22:36:25 to 22:40:37 UTC, when I rolled it back to `b0143abb`.
+  - **What broke:** the finder always sends its distance (default 50 mi) for a market with radius search, so every UK search without a postcode (county, town, keyword, empty) was refused with "Search didn't work". The browser check found it.
+  - **Fix:** `c9dc38d7`. Without a postcode, the UK ignores the distance and nearest-first, exactly as before; other markets still refuse them. A test that fails on `5fdbeaa3` and passes now was added.
+  - **Second upload:** `bcc158ba`, the fixed code, was at 100% for about a minute (22:48:18–22:49:11) and rolled itself back. That was caused by a fault in my check script (`curl | grep -q` under `pipefail`), not the site; the script now downloads before checking.
+  - **Third upload:** `c794f34a` passed every gate.
+- **Rollback:** `npx wrangler@4 versions deploy "b0143abb-56cb-46de-b8d0-136fef2419f0@100%" --name findpitches-v3-customer-production --yes`. That is the export release without postcode search; the hourly export keeps running.
+
+**3. PitchList (22:37 UTC):** Pages deployment **`73086fb3`** of `pitchlistuk`, from an LF export of `9d7a589d` (branch `pitchlist/uk-postcode-towns` = live release `6c7e31e3` + this change). Same bindings.
+- **Distance points:** town and postcode points from FindPitches now count for distance search, recorded as `findpitches-town` and `findpitches-postcode`. Region-wide points never count within a radius.
+- **Corrections:** 12 unsupported PitchList coordinates are removed (OPP-00702, 00533, 00532, 00560, 00739, 00740, 00510, 00635, 00714, 00657, 00193, 00251); the listings stay.
+- **Wording:**
+  - distances read "About N miles from searched postcode (straight line, town-level location)";
+  - the district fallback gives the same approximate-origin notice as FindPitches;
+  - an unknown postcode (400) and an unreachable lookup (503) are told apart.
+- **Script:** `database.js?v=20261126-1`.
+- **Rollback:** Pages → pitchlistuk → Deployments → `d704c995`, or redeploy an LF export of `6c7e31e3`. The deploy script does that automatically on a failed check.
+
+**4. Verified live (23:07 UTC), anonymous only:**
+- **Representative searches:** every one equals the dry-run forecast exactly on both sites. FindPitches answered `radius_unavailable` before.
+
+  | Postcode | FindPitches 25 / 50 mi | PitchList before → after, 25 / 50 mi |
+  |---|---|---|
+  | ME15 6DA | 62 / 126 | 1 / 24 → 62 / 132 |
+  | TN8 5JT | 41 / 143 | 22 / 26 → 46 / 151 |
+  | CT1 2EH | 22 / 80 | 2 / 4 → 23 / 83 |
+  | BN1 1EE | 19 / 88 | 2 / 23 → 20 / 94 |
+  | RH12 1HR | 43 / 102 | 4 / 26 → 46 / 110 |
+  | TN34 1QR | 29 / 76 | 0 / 5 → 29 / 79 |
+  | CM1 1HE (not a real postcode; CM1 district) | 34 / 95 | 0 / 27 → 34 / 104 |
+  | CO1 1JN | 26 / 65 | 0 / 10 → 26 / 69 |
+  | SS1 1AA | 47 / 91 | 1 / 24 → 47 / 98 |
+
+- **Coverage:**
+  - FindPitches distance search and map: 0 → 350 of 582 UK listings.
+  - PitchList distance search: 79 → **379** of 703, per an offline replay of the live export with PitchList's own rules.
+- **Unchanged:**
+  - **FindPitches:**
+    - its 582 UK listing IDs are identical (hash `a885bb87…`);
+    - 10 non-postcode searches (Kent 49, Essex 35, West Sussex 4, Brighton 9, London 20, Wales 13, "market" 314, festivals 8, food 133, all 582) give identical results, totals and filter counts, and now also show map pins;
+    - those searches give the same results when the finder's distance is sent;
+    - the 16 baseline paths return the same statuses, and anonymous pages show 0 paid fields.
+  - **PitchList:**
+    - it serves 703, and both its old and new code give identical IDs on the live export;
+    - Kent 52, Essex 37, "market" 528, "food" 270 and category 33 are identical;
+    - its 7 pages return the same statuses, and previews are locked.
+  - **Accounts and billing:** sign-in-only routes (alerts, saved) still answer 401 to anonymous visitors, the plans endpoint and pricing answer, and the Pro fix is present. No subscriber data was read.
+- **Browser check** (headless Chrome, throwaway profile, desktop and 390 px phone; screenshots in the evidence folder):
+  - homepage "Postcode or town" with the distance selector;
+  - ME15 6DA within 25 mi: 62 results, nearest first, "about 4 mi", "about 14 mi" and so on;
+  - map: 8 approximate pins (4 numbered), radius circle and legend; a pin opens its listing;
+  - CM1 1HE and "ME15 6" show the approximate district origin, and ZZ9 9ZZ shows "Postcode not found";
+  - Kent, Maidstone and the empty finder behave as before;
+  - no horizontal scroll at phone width, and no page errors.
+  - PitchList: distance wording, the district notice and phone width all correct.
+- **Hourly sync keeps running:** 20:00 `updated=14`, 21:00 `updated=114`, 22:00 `updated=140`, 23:00 `updated=75`. Together that is 343, exactly the catalogue's changes.
+- **Tests:**
+  - catalogue 83/85 and site 661/669: only the failures that already exist on the live code;
+  - PitchList 513/515: the same 2 as the live release.
+
+**Left to note:**
+- **Pre-existing PitchList defect, not fixed (out of scope):** submitting an unknown postcode through the form leaves "Searching…" on screen, because `runSearch()` from the form submit has no `.catch`. The API message is right but never shown. Live did the same before this release. It is a one-line fix if wanted.
+- **Cosmetic:** PitchList prints "About 1 miles" for one mile.
+- **Not placed:** 232 FindPitches UK listings have no point:
+  - 91 without a location;
+  - 66 county-only and 75 region-wide, by design;
+  - 10 ambiguous, 9 unresolved and 1 conflict.
+
+  They are still found by county, keyword and Any distance.
+- **Northern Ireland:** town names can't be matched (Open Names covers Great Britain); Northern Ireland postcodes in a listing's text are used.
+- **Shared pins:** listings in one town share one numbered pin.
+- **Evidence:** `findpitches-private\uk-postcode-geo-2026-11-26\deploy\` (captures, logs, browser screenshots, `compare-live.json`, `verify-catalogue-complete.json`). Backups: `D:\FindPitches-Backups\2026-11-26-uk-postcode-search\` (`uk-postcode-search-live.bundle`, restore point, evidence; checksums verified).
+
 ## Update, 26 November 2026, 16:00 UTC: FindPitches → PitchList UK catalogue sync live; PitchList legal release live
 
 Approved by Chris: "Approved to deploy the FindPitches → PitchList UK catalogue synchronisation". The conditions were:
