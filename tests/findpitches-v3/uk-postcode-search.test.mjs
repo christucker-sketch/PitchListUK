@@ -4,6 +4,7 @@
 // No network: postcodes.io answers are fixtures.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { postcodeCandidates, looksLikePostcode, resolvePostcode, distanceKm } from '../../platform/findpitches-v3/uk-postcode.mjs';
 import { search, countSearch, markets } from '../../platform/findpitches-v3/customer-catalogue.mjs';
 import worker from '../../platform/findpitches-v3/customer-worker.mjs';
@@ -123,4 +124,14 @@ test('the API: a postcode finds nearby listings with distances and map points; e
   // A county or town name searches as before (no lookup at all).
   const kent = await api(t, '/opportunities?market=GB&q=Kent', async () => { throw new Error('no lookup expected'); });
   assert.deepEqual([kent.status, kent.body.location.kind, kent.body.total], [200, 'region', 3]);
+});
+
+test('a postcode that falls back to its district is shown as an approximate origin', async t => {
+  const r = await api(t, '/opportunities?market=GB&q=ME15%209ZZ&radius_km=40');
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.location.label, r.body.location.precision, r.body.location.query], ['ME15', 'postcode_district', 'ME15 9ZZ']);
+  const finder = fs.readFileSync(new URL('../../web/findpitches-v3-web/public/assets/js/pages/finder.js', import.meta.url), 'utf8');
+  assert.match(finder, /loc.precision==='postcode_district'/);
+  assert.match(finder, /wasn’t found, so this searches from/);
+  assert.match(finder, /postcode district, an approximate starting point/);
 });

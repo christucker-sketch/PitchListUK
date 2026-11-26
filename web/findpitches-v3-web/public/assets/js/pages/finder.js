@@ -83,7 +83,10 @@
     $('#sum').innerHTML = sum;
     const h=$('#lochint'), dn = t => U.draftNote(t,{inline:true});
     const draft = CAN.geocoder==='draft_postcode_areas' ? dn(translateUI('distance is measured from the postcode area centre.')) : CAN.geocoder==='draft_zip_to_state' ? dn(translateUI('ZIP Codes match to their state until listings are geocoded.')) : '';
-    if (loc.kind==='point') h.innerHTML = uiHTML`Searching from <b>${esc(loc.label)}</b>${draft}`+(CAN.geocoder==='postcode'?uiHTML` <span class="muted">${translateUI('Distances are approximate: a straight line to the listing’s town or postcode.')}</span>`:'');
+    // A district origin (a partial postcode, or a full one that was not found) is the district's centre, so it says so.
+    const typed = String(loc.query||'').toUpperCase().replace(/[^A-Z0-9]/g,''), notFound = /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(typed);
+    if (loc.kind==='point' && loc.precision==='postcode_district') h.innerHTML = (notFound ? uiHTML`<b>${esc(loc.query)}</b> wasn’t found, so this searches from` : uiHTML`Searching from`)+uiHTML` the centre of the <b>${esc(loc.label)}</b> postcode district, an approximate starting point. <span class="muted">${translateUI('Distances are approximate: a straight line to the listing’s town or postcode.')}</span>`;
+    else if (loc.kind==='point') h.innerHTML = uiHTML`Searching from <b>${esc(loc.label)}</b>${draft}`+(CAN.geocoder==='postcode'?uiHTML` <span class="muted">${translateUI('Distances are approximate: a straight line to the listing’s town or postcode.')}</span>`:'');
     else if (loc.kind==='region') h.innerHTML = uiHTML`Showing <b>${esc(loc.label)}</b>${CAN.radius?'':translateUI(". {0} listings are grouped by {1} for now.",[esc(C.name),esc(C.region_label.singular)])}${draft}`;
     else if (loc.kind==='unresolved') h.innerHTML = uiHTML`Showing listings whose location includes “<b>${esc(loc.label)}</b>”.`;
     else if (loc.kind==='unknown') h.innerHTML = uiHTML`<div class="notice warn" role="alert">We couldn’t find “${esc(loc.query)}”, so this shows all of ${esc(C.the)}. Try a ${esc(C.postal.label_mid)} like ${esc(C.postal.example)}${CAN.radius?translateUI(' or a town name'):translateUI(' or a ')+esc(C.region_label.singular)+' name'}.</div>`;
