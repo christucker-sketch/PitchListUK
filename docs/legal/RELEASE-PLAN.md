@@ -70,7 +70,7 @@ Email the one existing subscriber (template below). Do not record an acceptance 
 
 ### Rollback
 
-- **Code:** `wrangler versions deploy bdf5c55b-1ab0-4738-b9ce-c5440e9994f4@100%`, the production version since 26 November (the Pro availability fix). Do not roll back to the older `d940ed14`: that would also remove the fix.
+- **Code:** `wrangler versions deploy 70ef207e-024b-49e1-b640-c66e087197b8@100%`, the production version since 26 November 12:01 UTC (the Pro availability fix and the rate-limit fix). Do not roll back to the older `bdf5c55b` or `d940ed14`: that would also remove those fixes.
 - **Data:** the new tables and columns stay, unused, so nothing needs to be undone. If needed, the D1 bookmark restores the database.
 
 ## PitchList release
