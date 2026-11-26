@@ -4,6 +4,36 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 26 November 2026, 11:04 UTC: Pro availability fix live on listing pages
+
+Approved by Chris ("deploy"). Customer site only. This supersedes the customer-site version and rollback in the 20 November update.
+
+- **Problem** (OpenClaw production audit, 26 Nov): listing pages sometimes said "Pro isn't available in the UK yet".
+  - The apply box was drawn before the plans had loaded, and was never redrawn.
+  - A failed plans request (for example a 429) was treated as "no Pro".
+- **Fix:** commit `b2340deb` on `findpitches/fix-pro-availability`, fast-forwarded into this branch.
+  - `shell.js`: `state.proStatus` distinguishes loading, failed, yes and no.
+  - `pages/opportunity.js`: redraws the apply box and the phone button when `FP.plansReady` settles.
+  - `locales.js`: French and German for the two new lines.
+  - Test: `tests/findpitches-v3/pro-availability.test.mjs` (7/7).
+  - Unchanged: pricing, plans, checkout, Stripe, rate limiting and all Worker code.
+- **Customer site:** Worker `findpitches-v3-customer-production` now runs **`bdf5c55b-1ab0-4738-b9ce-c5440e9994f4`** at 100% (since 11:03:41Z). It was uploaded from this worktree at `b2340deb`, and the version message names the commit.
+- **Gates before the switch:**
+  - exactly three changed assets;
+  - the Worker bundle (374.67 KiB) is identical to `d940ed14`'s;
+  - all 21 bindings and the runtime settings are identical.
+- **Checks after the switch:**
+  - the three files are served byte for byte as committed;
+  - 14 baseline paths return the same status as before;
+  - `/health` reports `production_public`.
+- **Line endings:** this worktree's scripts are CRLF, and production has served them that way since October. Uploading from here kept the change to three files. An LF export would have rewritten the line endings of nearly every asset.
+- **Rollback:** `npx wrangler@4 versions deploy "d940ed14-419f-4000-90f5-6fb70a0a0bca@100%" --name findpitches-v3-customer-production --yes` returns to the crawler-page version.
+- **Release A must carry this fix.** `findpitches/direct-submissions` changes the same `applyPanel`.
+  - Merging gives one conflict in `shell.js`, and the organiser-listing branch there needs the same four states.
+  - Deploying Release A as currently built would bring the bug back.
+- **Still open, not part of this fix:** rate limiting (120 non-asset requests a minute per IP) can still make the plans fail under heavy load. Visitors now see "We couldn't load the Pro details just now" with Try again.
+- **Evidence:** `findpitches-private/pro-availability-hotfix-2026-11-26/`.
+
 ## Update, 25 November 2026, 13:05 UTC: direct submissions phase 1 LIVE in the catalogue (dormant)
 
 Approved by Chris. Catalogue only.
