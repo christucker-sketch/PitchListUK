@@ -303,7 +303,7 @@ test('browser assets preserve defaults, recovery guidance, hidden state and gene
   assert.match(sourceJs, /matches for this search/);
   assert.match(sourceJs, /opportunities tracked UK-wide/);
   assert.match(sourceJs, /postcodeNotice = resolution\?\.fallback_used/);
-  assert.match(sourceJs, /wasn’t recognised; showing results from the/);
+  assert.match(sourceJs, /wasn’t found, so this searches from the centre of the \$\{resolution\.resolved\} postcode district, an approximate starting point\./);
   assert.match(sourceJs, /postcode-resolution-notice[\s\S]+?\$\{esc\(/);
   assert.match(sourceCss, /\[hidden\]\{display:none!important\}/);
   // The legal release changed database.js (checkout choice and tick boxes) and bumped its cache version.

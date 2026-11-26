@@ -429,7 +429,7 @@ function renderMetrics(data) {
     : '';
   const resolution = data.postcode_resolution;
   const postcodeNotice = resolution?.fallback_used
-    ? `<small class="postcode-resolution-notice">${esc(`${resolution.requested} wasn’t recognised; showing results from the ${resolution.resolved} area.`)}</small>`
+    ? `<small class="postcode-resolution-notice">${esc(`${/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(resolution.requested) ? resolution.requested.slice(0, -3) + ' ' + resolution.requested.slice(-3) : resolution.requested} wasn’t found, so this searches from the centre of the ${resolution.resolved} postcode district, an approximate starting point.`)}</small>`
     : '';
   metricsEl.innerHTML = `
     <article><b>${esc(data.count)}</b><span>matching opportunities</span></article>
