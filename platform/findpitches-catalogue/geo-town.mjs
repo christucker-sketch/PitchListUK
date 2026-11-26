@@ -237,7 +237,7 @@ export async function assignTowns(db, now, { fetcher = fetch, maxLookups = 40, m
         .bind(next.lat, next.lng, next.coordinate_precision, await contentHash(listing), now, row.id).run();
       if (next.coordinate_precision === 'area') summary.region_wide++; else if (next.lat === null) summary.cleared++; else summary.placed++;
     }
-    const detail = { key: k, outcome: r.outcome, ...(r.label ? { place: r.label, source: r.source, by: r.by ?? null } : {}), ...(moved ? { precision: next.coordinate_precision } : {}) };
+    const detail = { key: k, outcome: r.outcome, ...(r.label ? { place: r.label, source: r.source, by: r.by ?? null } : {}), ...(moved ? { precision: next.coordinate_precision, was: [row.lat ?? null, row.lng ?? null, row.coordinate_precision ?? null] } : {}) };
     await db.prepare('INSERT INTO listing_events(listing_id,kind,detail,at) VALUES (?,?,?,?)').bind(row.id, 'geo', JSON.stringify(detail), now).run();
     summary.read++; writes++;
   }
