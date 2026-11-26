@@ -28,9 +28,10 @@ Approved by Chris ("deploy"). Customer site only. This supersedes the customer-s
   - `/health` reports `production_public`.
 - **Line endings:** this worktree's scripts are CRLF, and production has served them that way since October. Uploading from here kept the change to three files. An LF export would have rewritten the line endings of nearly every asset.
 - **Rollback:** `npx wrangler@4 versions deploy "d940ed14-419f-4000-90f5-6fb70a0a0bca@100%" --name findpitches-v3-customer-production --yes` returns to the crawler-page version.
-- **Release A must carry this fix.** `findpitches/direct-submissions` changes the same `applyPanel`.
-  - Merging gives one conflict in `shell.js`, and the organiser-listing branch there needs the same four states.
-  - Deploying Release A as currently built would bring the bug back.
+- **Release A now carries this fix** (approved by Chris, 26 Nov): commit `3baad65b` on `findpitches/direct-submissions`, cherry-picked from `b2340deb`.
+  - The one `shell.js` conflict is resolved: the organiser-listing branch uses the same four states, and a test covers it.
+  - Release A's rollback in `docs/legal/RELEASE-PLAN.md` is now `bdf5c55b`. Rolling back to `d940ed14` would remove the fix.
+  - Release A itself is still not deployed.
 - **Still open, not part of this fix:** rate limiting (120 non-asset requests a minute per IP) can still make the plans fail under heavy load. Visitors now see "We couldn't load the Pro details just now" with Try again.
 - **Evidence:** `findpitches-private/pro-availability-hotfix-2026-11-26/`.
 
