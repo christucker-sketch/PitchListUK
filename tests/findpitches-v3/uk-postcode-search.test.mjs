@@ -134,7 +134,7 @@ test('the API: a postcode finds nearby listings with distances and map points; e
   // A county or town name searches as before (no lookup at all).
   const kent = await api(t, '/opportunities?market=GB&q=Kent', async () => { throw new Error('no lookup expected'); });
   assert.deepEqual([kent.status, kent.body.location.kind, kent.body.total], [200, 'region', 3]);
-  // ...also with the distance the finder always sends (the live regression of 26 November, 22:38-22:47 UTC).
+  // ...also with the distance the finder always sends (the live regression of 26 November, 22:36-22:40 UTC, release 5fdbeaa3, rolled back).
   for (const path of ['/opportunities?market=GB&q=Kent&radius_km=80.5', '/opportunities?market=GB&radius_km=80.5&sort=nearest', '/opportunities?market=GB&q=Faversham&radius_km=40.2']) {
     const r = await api(t, path, async () => { throw new Error('no lookup expected'); });
     assert.equal(r.status, 200, path);
