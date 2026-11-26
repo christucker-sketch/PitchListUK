@@ -1,8 +1,9 @@
 // One-way export of FindPitches' UK listings to PitchList UK (pitchlist.uk).
 //
 // Once an hour the customer site's scheduled run reads the catalogue exactly as findpitches.com serves it (same
-// snapshot, same publication and date rules) and writes the UK listings into PitchList's KV namespace (binding
-// PITCHLIST_KV, key findpitches:uk:catalogue). PitchList reads that value and merges it with its own listings
+// snapshot, same publication and date rules) and writes the UK listings into a KV namespace used for nothing else,
+// findpitches-pitchlist-catalogue (binding PITCHLIST_CATALOGUE_KV, key findpitches:uk:catalogue). FindPitches has no
+// access to PitchList's access tokens or other data. PitchList reads that value and merges it with its own listings
 // (pitchlist functions/_lib/findpitches-catalogue.mjs). Nothing flows back: PitchList never writes to FindPitches.
 //
 // Safety: an unavailable or stale catalogue (readCatalogue refuses it), fewer than MIN_ROWS UK listings, or a drop
@@ -58,7 +59,7 @@ export async function planExport(previous, served, now, catalogueAsOf) {
 
 // The scheduled run. Never throws; every outcome is logged as customer_operation_events kind 'pitchlist_export'.
 export async function pitchListExportTick(env, now = new Date().toISOString()) {
-  const kv = env.PITCHLIST_KV, db = env.V3_CUSTOMER_DB, note = outcome => db ? noteCustomerEvent(db, 'pitchlist_export', outcome, now).catch(() => {}) : null;
+  const kv = env.PITCHLIST_CATALOGUE_KV, db = env.V3_CUSTOMER_DB, note = outcome => db ? noteCustomerEvent(db, 'pitchlist_export', outcome, now).catch(() => {}) : null;
   if (!kv) return { outcome: 'disabled' };
   let catalogue;
   try { catalogue = await readCatalogue(env, now, { market: 'GB' }); } catch { await note('upstream_unavailable'); return { outcome: 'upstream_unavailable' }; }

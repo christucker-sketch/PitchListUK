@@ -20,7 +20,7 @@ function env(snap, stored = null) {
   return {
     puts, kv,
     CATALOGUE_SOURCE: 'snapshot', CATALOGUE_KV: { get: async () => (typeof snap === 'function' ? snap() : snap) },
-    PITCHLIST_KV: { get: async (k, o) => { const v = kv.get(k); return v == null ? null : o?.type === 'json' ? JSON.parse(v) : v; }, put: async (k, v) => { puts.push(k); kv.set(k, v); } }
+    PITCHLIST_CATALOGUE_KV: { get: async (k, o) => { const v = kv.get(k); return v == null ? null : o?.type === 'json' ? JSON.parse(v) : v; }, put: async (k, v) => { puts.push(k); kv.set(k, v); } }
   };
 }
 const written = e => JSON.parse(e.kv.get(PITCHLIST_EXPORT_KEY));
@@ -88,16 +88,16 @@ test('the scheduled run: production only, with the binding, once an hour', async
   const runs = [];
   const ctx = { waitUntil: p => runs.push(p) };
   const base = { V3_CUSTOMER_MODE: 'production_public', CATALOGUE_SOURCE: 'snapshot', CATALOGUE_KV: { get: async () => snapshot(ukAndUs(120)) } };
-  const kv = env(snapshot(ukAndUs(120))).PITCHLIST_KV;
+  const kv = env(snapshot(ukAndUs(120))).PITCHLIST_CATALOGUE_KV;
   const at = async (iso, e) => { const real = Date; global.Date = class extends real { constructor(...a) { super(...(a.length ? a : [iso])); } static now() { return real.parse(iso); } }; try { await worker.scheduled({}, e, ctx); } finally { global.Date = real; } await Promise.allSettled(runs.splice(0)); };  // the site's other jobs need a database this test does not give
   const puts = [];
   const spy = { get: kv.get, put: async (k, v) => { puts.push(k); return kv.put(k, v); } };
-  await at('2026-11-26T15:10:00.000Z', { ...base, PITCHLIST_KV: spy });
+  await at('2026-11-26T15:10:00.000Z', { ...base, PITCHLIST_CATALOGUE_KV: spy });
   assert.equal(puts.length, 0, 'not at :10');
-  await at('2026-11-26T16:01:00.000Z', { ...base, V3_CUSTOMER_MODE: 'restricted_shadow_preview', PITCHLIST_KV: spy });
+  await at('2026-11-26T16:01:00.000Z', { ...base, V3_CUSTOMER_MODE: 'restricted_shadow_preview', PITCHLIST_CATALOGUE_KV: spy });
   assert.equal(puts.length, 0, 'not on staging');
   await at('2026-11-26T16:01:00.000Z', base);
   assert.equal(puts.length, 0, 'not without the binding');
-  await at('2026-11-26T16:01:00.000Z', { ...base, PITCHLIST_KV: spy });
+  await at('2026-11-26T16:01:00.000Z', { ...base, PITCHLIST_CATALOGUE_KV: spy });
   assert.deepEqual(puts, [PITCHLIST_EXPORT_KEY], 'on the hour in production');
 });

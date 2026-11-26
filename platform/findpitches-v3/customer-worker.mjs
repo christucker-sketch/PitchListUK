@@ -322,8 +322,8 @@ export default {
   },
   async scheduled(_event,env,ctx) {
     // PitchList UK: once an hour, the UK listings this site serves are exported one way to PitchList (pitchlist-export.mjs).
-    // Only where the PITCHLIST_KV binding exists; a failed run leaves PitchList's last good copy in place.
-    if(production(env)&&env.PITCHLIST_KV){const t=new Date().toISOString();if(new Date(t).getUTCMinutes()<5)ctx.waitUntil(pitchListExportTick(env,t).catch(()=>{}));}
+    // Only where the PITCHLIST_CATALOGUE_KV binding exists; a failed run leaves PitchList's last good copy in place.
+    if(production(env)&&env.PITCHLIST_CATALOGUE_KV){const t=new Date().toISOString();if(new Date(t).getUTCMinutes()<5)ctx.waitUntil(pitchListExportTick(env,t).catch(()=>{}));}
     // Compliance jobs (customer-compliance.mjs): stored work, so a missed run is caught up by the next.
     if(env.V3_CUSTOMER_DB&&(production(env)||env.V3_CUSTOMER_MODE==='restricted_shadow_preview')){const t=new Date().toISOString();
       ctx.waitUntil((async()=>{if(new Date(t).getUTCMinutes()<5)await retentionTick(env,t);await inboxNotifyTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inbox_notify','failed'));await billingNoticeTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'billing_notice','failed'));})());}

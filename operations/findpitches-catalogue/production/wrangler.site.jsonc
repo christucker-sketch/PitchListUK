@@ -38,9 +38,9 @@
   "services": [{ "binding": "V3_READY_API", "service": "findpitches-v3-api-shadow" }],
   "kv_namespaces": [
     { "binding": "CATALOGUE_KV", "id": "2f3e2a3406f8410c881743c5265de28f" },
-    // PitchList UK's existing namespace (Pages project pitchlistuk, binding PITCHLIST_ACCESS_KV there). The site reads and
-    // writes one key only, findpitches:uk:catalogue, once an hour (pitchlist-export.mjs); it never touches PitchList's other keys.
-    { "binding": "PITCHLIST_KV", "id": "58a00aa2b7a34071ba9de8783810d92e" }
+    // findpitches-pitchlist-catalogue: a namespace used only for the hourly UK export to PitchList UK
+    // (pitchlist-export.mjs, key findpitches:uk:catalogue). PitchList reads it; it holds no customer data.
+    { "binding": "PITCHLIST_CATALOGUE_KV", "id": "abef86d0078c4b0cad1028e79c0e6c16" }
   ],
   "vars": {
     "CATALOGUE_SOURCE": "snapshot",
