@@ -49,6 +49,8 @@
     m(code) { const c = R.marketOf(code) || this.market; return this.markets.find(x => x.code === c) || this.markets[0]; },
     get live() { return this.markets.filter(m => m.launch_status === 'live'); },
     proIn(code) { return !!(this.proBuyable && this.proBuyable[R.marketOf(code) || this.market]); },
+    // 'yes' or 'no' once the plans have answered; 'loading' until then; 'failed' if they couldn't be loaded (never shown as "not available").
+    proStatus(code) { const v = this.proBuyable && this.proBuyable[R.marketOf(code) || this.market]; return v === true ? 'yes' : v === false ? 'no' : this.plansSettled ? 'failed' : 'loading'; },
     get proAvailable() { return this.proIn(this.market); },
     get entitled() { return !!(this.session && this.session.signed_in && ['trial', 'pro'].includes(this.session.access.tier)); }
   };
@@ -301,10 +303,13 @@
         <p class="ab-small">You apply directly with ${org}. FindPitches checks listings but doesn’t take applications or guarantee a place.</p>
         ${o.access.source_url && o.access.source_url !== o.access.application_url ? uiHTML`<p class="ab-small"><a href="${esc(o.access.source_url)}" target="_blank" rel="noopener" data-source="${esc(o.id)}">View the original listing on ${esc(o.access.source_domain || translateUI('the organiser’s site'))}<span class="sr"> (opens in a new tab)</span></a></p>` : ''}</div>`;
     }
+    const pro = state.proStatus(o.market);
     return uiHTML`<div class="applybox locked">${lead}
-      ${state.proIn(o.market) ? uiHTML`<div class="ab-lock"><p><b>Where to apply is part of Pro.</b> Everything else on this listing is free. Pro shows the organiser’s application page for this and every listing${o.access.source_domain_hint ? uiHTML` (this one is on a <b>${esc(o.access.source_domain_hint)}</b> site)` : ''}.</p>
+      ${pro === 'yes' ? uiHTML`<div class="ab-lock"><p><b>Where to apply is part of Pro.</b> Everything else on this listing is free. Pro shows the organiser’s application page for this and every listing${o.access.source_domain_hint ? uiHTML` (this one is on a <b>${esc(o.access.source_domain_hint)}</b> site)` : ''}.</p>
       <button type="button" class="btn btn-flag ab-cta" data-unlock="apply" data-for-market="${esc(o.market)}">${s.signed_in ? proActionLabel() : translateUI('See where to apply')}</button></div>`
-      : uiHTML`<p class="ab-small">Where to apply is part of Pro, which isn’t available in ${esc(state.m(o.market).the)} yet. Everything else on this listing is free.</p>`}</div>`;
+      : pro === 'no' ? uiHTML`<p class="ab-small">Where to apply is part of Pro, which isn’t available in ${esc(state.m(o.market).the)} yet. Everything else on this listing is free.</p>`
+      : pro === 'failed' ? uiHTML`<p class="ab-small"><b>Where to apply is part of Pro.</b> We couldn’t load the Pro details just now.</p><button type="button" class="btn btn-line ab-cta" data-reload>Try again</button>`
+      : uiHTML`<p class="ab-small"><b>Where to apply is part of Pro.</b> Everything else on this listing is free.</p>`}</div>`;
   }
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-apply]'); if (a) track('application_clicked', { id: a.dataset.apply });
@@ -446,8 +451,13 @@
       // Can Pro be bought in this country right now? (No price is ever invented: unpriced or not-yet-open markets say so.)
       const live = markets.filter(m => m.launch_status === 'live');
       state.proBuyable = {};
-      // Optional upgrade controls must not delay search/listing rendering.
-      FP.plansReady=Promise.all(live.map(m => api().billing.plans({ market: m.code }).catch(() => []))).then(plans=>{live.forEach((m, i) => { const pro = plans[i].find(p => p.id !== 'free'); state.proBuyable[m.code] = !!(pro && pro.price != null&&pro.checkout_enabled!==false); });const globalPlan=plans.flat().find(p=>p.id!=='free'&&p.scope==='global'&&p.price!=null&&p.checkout_enabled!==false);if(globalPlan)state.markets.forEach(m=>{state.proBuyable[m.code]=true;});renderHeader();});
+      // Optional upgrade controls must not delay search/listing rendering: pages redraw their Pro parts when FP.plansReady settles.
+      // A country whose plans couldn't be loaded stays unknown (proStatus 'failed'), never "not available".
+      FP.plansReady=Promise.all(live.map(m => api().billing.plans({ market: m.code }).catch(() => null))).then(plans=>{live.forEach((m, i) => { if (!plans[i]) return; const pro = plans[i].find(p => p.id !== 'free'); state.proBuyable[m.code] = !!(pro && pro.price != null&&pro.checkout_enabled!==false); });const answered=plans.filter(Boolean),globalPlan=answered.flat().find(p=>p.id!=='free'&&p.scope==='global'&&p.price!=null&&p.checkout_enabled!==false);
+        // A global plan is in every answer, so any answer also settles the countries that aren't open yet.
+        if(globalPlan)state.markets.forEach(m=>{state.proBuyable[m.code]=true;});
+        else if(answered.length||!live.length)state.markets.forEach(m=>{if(m.launch_status!=='live')state.proBuyable[m.code]=false;});
+        state.plansSettled=true;renderHeader();});
     } catch (e) {
       if (REAL && !state.markets.length) {
         // The site can't work without the market list (backend or config problem). Say so plainly and

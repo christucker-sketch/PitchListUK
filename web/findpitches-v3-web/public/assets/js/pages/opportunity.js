@@ -25,15 +25,16 @@
   const crumbs=[['Home','index.html',R.SITE+'/'],[C.name,R.href.seo(R.marketPath(cc)),R.abs(R.marketPath(cc))]].concat((o.region_path||[]).map(rg=>[rg.name,R.href.seo(R.marketPath(cc)+rg.slug+'/'),R.abs(R.marketPath(cc)+rg.slug+'/')]));
 
     // Phones: put the apply action next to the title so it isn't below the fold. Same handlers as the main panel.
+  const lockedCta=()=>st.proIn(cc) ? uiHTML`<button type="button" class="btn btn-flag" data-unlock="apply" data-for-market="${esc(cc)}">See where to apply</button>` : '';
   const mcta = as.cls==='ended' ? '' : !o.access.locked ? (o.access.application_url?uiHTML`<a class="btn btn-turf" href="${esc(o.access.application_action_url||o.access.application_url)}" ${o.application?.route_type==='trader_phone'?'':'target="_blank" rel="noopener"'} data-apply="${esc(o.id)}">${FP.i18n.applicationLabel(o.application?.route_type)}${o.application?.route_type==='trader_phone'?'':uiHTML`<span class="sr"> (opens in a new tab)</span> ↗`}</a>`:'')
-    : st.proIn(cc) ? uiHTML`<button type="button" class="btn btn-flag" data-unlock="apply" data-for-market="${esc(cc)}">See where to apply</button>` : '';
+    : lockedCta();
   P.innerHTML=uiHTML`
   <section class="phead ohead"><div class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb">${crumbs.map(([n,h],i)=>i?uiHTML`<span><a href="${h}">${esc(n)}</a></span>`:uiHTML`<a href="${h}">${esc(n)}</a>`).join('')}<span aria-current="page">${esc(o.title)}</span></nav>
     <div class="tags"><span class="ty ${sp?'sport':''}">${esc(translateUI(o.type_label))}</span>${as.short?uiHTML`<span class="status ${as.cls}"><i aria-hidden="true"></i>${esc(as.short)}</span>`:''}<span class="fresh ${f.cls}"><i aria-hidden="true"></i>${esc(f.long)}</span></div>
     <h1>${esc(o.title)}</h1>
     <p class="where">${esc(o.location.label)} · ${esc(when(o,cc))}</p>
-    ${mcta?uiHTML`<div class="m-cta">${mcta}</div>`:''}
+    ${mcta||(o.access.locked&&as.cls!=='ended')?uiHTML`<div class="m-cta"${mcta?'':' hidden'}>${mcta}</div>`:''}
     ${as.cls==='ended'?uiHTML`<div class="notice warn" style="margin-top:16px">This event has finished. We keep the listing so you can plan for next time. Similar listings that are still open are below.</div>`:''}
   </div></section>
   <div class="wrap section o-main"><div class="olay">
@@ -59,6 +60,8 @@
       ${o.source_title&&o.source_title!==o.title?uiHTML`<p class="meta" style="margin-top:28px">Organiser’s title: “${esc(o.source_title)}”</p>`:''}
     </div>
   </div></div>`;
+  // Whether Pro can be bought may arrive after the listing: redraw the Pro parts once it is known.
+  if(o.access.locked&&as.cls!=='ended'&&!st.plansSettled)FP.plansReady?.then(()=>{ const box=P.querySelector('.applybox'); if(box)box.outerHTML=applyPanel(o); const m=P.querySelector('.m-cta'); if(m){ m.innerHTML=lockedCta(); m.hidden=!m.innerHTML; } });
 
   /* mini map (presentation asset per market; none for markets without an outline) */
   const mm=document.getElementById('mm'), capEl=document.getElementById('mmcap');
