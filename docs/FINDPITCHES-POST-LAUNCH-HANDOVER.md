@@ -33,6 +33,12 @@ Approved by Chris ("deploy"). Customer site only. This supersedes the customer-s
   - Release A's rollback in `docs/legal/RELEASE-PLAN.md` is now `bdf5c55b`. Rolling back to `d940ed14` would remove the fix.
   - Release A itself is still not deployed.
 - **Still open, not part of this fix:** rate limiting (120 non-asset requests a minute per IP) can still make the plans fail under heavy load. Visitors now see "We couldn't load the Pro details just now" with Try again.
+- **Rate-limit fix (approved by Chris, built and tested, NOT in production):** commit `50403baf` on `findpitches/fix-rate-limit`, from `7ea4aaaa`.
+  - Allowances per IP: page views (including the sitemap and robots.txt) 300 a minute; the API and all writes 120 a minute, as before but no longer used up by page views; pricing (`GET /api/v3/billing/plans`) 120 a minute.
+  - Every 429 carries `Retry-After`: HTML for a browser navigating, JSON for scripts.
+  - Release A carries it as `ddcdb681`. The limiter keeps its keyed-HMAC identifiers, and the secret is passed to all three allowances.
+  - Staging runs Release A `ddcdb681` as `05a2d43a` (rollback `7d8c77e1`). Its 429 responses were checked on staging.
+  - Production deploy still needs Chris's approval. Rollback would be `bdf5c55b`. Once it is deployed, Release A's rollback target becomes the new version.
 - **Evidence:** `findpitches-private/pro-availability-hotfix-2026-11-26/`.
 
 ## Update, 25 November 2026, 13:05 UTC: direct submissions phase 1 LIVE in the catalogue (dormant)
