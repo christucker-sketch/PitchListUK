@@ -1,3 +1,4 @@
+import { ADDRESS, EMAIL, IDENTITY, LEGAL_NAME, PRIVACY_VERSION, TERMS_VERSION } from './legal-versions.mjs';
 const DEFAULT_ENDPOINT = 'https://api.smtp2go.com/v3/email/send';
 const DEFAULT_TIMEOUT_MS = 8000;
 const MIN_TIMEOUT_MS = 1000;
@@ -121,10 +122,38 @@ export function accessLinkEmail(link) {
   };
 }
 
-export function welcomeEmail(link) {
+const longDate = date => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
+
+// The contract confirmation (Consumer Contracts Regulations 2013, reg. 16), sent with
+// the welcome link. Business subscribers have no 14-day right; a subscription without
+// a recorded choice is treated as a consumer's.
+export function contractConfirmation(details = {}, now = new Date()) {
+  const trialEnd = Number(details.trial_end) > 0 ? new Date(Number(details.trial_end) * 1000) : null;
+  const until = new Date(now.getTime() + 14 * 86400000);
+  const lines = [
+    'Your subscription',
+    `Plan: PitchList UK pitch finder, £4.99 a month. No VAT is added.`,
+    trialEnd ? `Free trial: until ${longDate(trialEnd)}. Your first payment of £4.99 is taken then unless you cancel before.` : 'Your first payment was taken when you subscribed.',
+    'Renewal: it renews automatically every month, and Stripe charges your card, until you cancel.',
+    `Cancelling: at any time with "Manage billing" after signing in, or by email to ${EMAIL}. You keep access until the end of the period you have paid for and are not charged again.`,
+    ''
+  ];
+  if (details.customer_type === 'business') {
+    lines.push('Refunds', `You told us you subscribed for your business or trade, so the consumer 14-day right to cancel does not apply. Payments are not refunded, unless we have made a mistake or the law requires it. If you in fact subscribed for personal use, tell us at ${EMAIL} within 14 days.`);
+  } else {
+    lines.push('Your 14-day right to cancel',
+      `You asked for your subscription to start straight away. You can still cancel within 14 days, until ${longDate(until)}, without giving a reason, and we will refund any payment you have made in full. Tell us by email at ${EMAIL} or by post. You can use this wording, but you do not have to:`,
+      `To ${LEGAL_NAME} (PitchList), ${ADDRESS}, ${EMAIL}: I hereby give notice that I cancel my contract for PitchList, subscribed on ${longDate(now)}. Name: …  Email address used at checkout: …  Date: …`);
+  }
+  lines.push('', `Terms (version ${details.terms_version || TERMS_VERSION}): https://pitchlist.uk/terms`, `Privacy notice (version ${details.privacy_version || PRIVACY_VERSION}): https://pitchlist.uk/privacy`, '', IDENTITY);
+  return lines;
+}
+
+export function welcomeEmail(link, details = null) {
+  const contract = details ? contractConfirmation(details) : [];
   return {
     kind: 'subscriber_welcome',
-    subject: 'Welcome to PitchList UK — your pitch finder is ready',
+    subject: details ? 'Welcome to PitchList UK — your subscription confirmation' : 'Welcome to PitchList UK — your pitch finder is ready',
     text: [
       'Welcome to PitchList UK.',
       '',
@@ -132,12 +161,15 @@ export function welcomeEmail(link) {
       '',
       link,
       '',
-      'The link expires after 30 days. You can manage billing after signing in.'
+      'The link expires after 30 days. You can manage billing after signing in.',
+      ...(contract.length ? ['', 'Please keep this email: it confirms your contract.', '', ...contract] : [])
     ].join('\n'),
     html: emailShell(
       'Your PitchList UK access is ready',
       'Your trial or subscription is active. Open the pitch finder to see source links and application routes.',
-      actionButton(link, 'Open your pitch finder'),
+      actionButton(link, 'Open your pitch finder') + (contract.length
+        ? '<p style="margin:24px 0 8px;line-height:1.6"><b>Please keep this email: it confirms your contract.</b></p>' + contract.filter(Boolean).map(line => `<p style="margin:0 0 10px;line-height:1.5;font-size:14px">${escapeHtml(line)}</p>`).join('')
+        : ''),
       'This link expires after 30 days. You can manage billing after signing in.'
     )
   };

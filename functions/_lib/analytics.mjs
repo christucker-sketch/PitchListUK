@@ -242,11 +242,8 @@ export async function normaliseAnalyticsEvent(context, input = {}) {
   const targetUrl = parsedUrl(targetInput, requestUrl.origin);
   const rawReferrer = input.referrer || request.headers.get('referer') || '';
   const now = new Date();
-  const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '';
-  const ua = request.headers.get('user-agent') || '';
-  const hashSalt = env.PITCHLIST_ANALYTICS_SALT || env.PITCHLIST_WEBHOOK_SECRET || env.STRIPE_WEBHOOK_SECRET || 'pitchlist-analytics-v1';
-  const visitor = await sha256(`${hashSalt}|${ip}|${ua}`).then(hash => hash.slice(0, 24));
-  const analyticsSession = await pseudonymousAnalyticsSession(input, env);
+  // Anonymous statistics (25 November 2026): no visitor code from the IP address and
+  // browser, and no session identifier. Events cannot be linked to a person or to each other.
 
   const event = {
     id: randomId(8),
@@ -258,7 +255,6 @@ export async function normaliseAnalyticsEvent(context, input = {}) {
     page: safeScalar(input.page || input.title || '', 120),
     referrer: safeReferrer(rawReferrer),
     referrer_host: referrerHost(rawReferrer),
-    visitor,
     campaign: campaignFrom(targetUrl, input),
     properties: cleanProperties(input.properties || input.props || {}),
     cf: {
@@ -267,7 +263,6 @@ export async function normaliseAnalyticsEvent(context, input = {}) {
       bot_score: Number.isFinite(Number(request.cf?.botManagement?.score)) ? Number(request.cf.botManagement.score) : null
     }
   };
-  if (analyticsSession) event.analytics_session_id = analyticsSession;
   return event;
 }
 
@@ -403,8 +398,9 @@ export function summariseAnalytics(events = []) {
     if (name === 'checkout_return') summary.totals.checkout_returns += 1;
     if (name === 'link_click') summary.totals.link_clicks += 1;
   }
-  summary.totals.visitors = visitors.size;
-  summary.totals.sessions = sessions.size;
+  // Not collected since anonymous statistics: only older records (kept 45 days) carry them.
+  summary.totals.visitors = visitors.size || null;
+  summary.totals.sessions = sessions.size || null;
   summary.searches = summary.searches.slice(0, 60);
   summary.top_paths = topEntries(summary.top_paths, 20);
   summary.referrers = topEntries(summary.referrers, 20);

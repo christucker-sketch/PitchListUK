@@ -13,11 +13,22 @@ import {
 import { updateVendorBilling } from '../../_lib/vendor-profiles.mjs';
 import { sendTransactionalEmail, welcomeEmail } from '../../_lib/email.mjs';
 
+// What the buyer confirmed at checkout (stored in Stripe metadata) and the trial end.
+function confirmationDetails(session, subscription) {
+  const meta = { ...(session?.metadata || {}), ...(subscription?.metadata || {}) };
+  return {
+    customer_type: meta.customer_type || '',
+    terms_version: meta.terms_version || '',
+    privacy_version: meta.privacy_version || '',
+    trial_end: subscription?.status === 'trialing' ? subscription.trial_end : null
+  };
+}
+
 function welcomeUrl(request, env, token) {
   return `${baseUrlFrom(request, env)}/find-pitches?access_token=${encodeURIComponent(token)}`;
 }
 
-async function sendWelcome(context, session, access) {
+async function sendWelcome(context, session, access, subscription = null) {
   const { env, request } = context;
   if (!session?.id || !subscriptionAllowsAccess(access) || !access.email) return { sent: false, reason: 'not_eligible' };
   const markerKey = `email:welcome:${session.id}`;
@@ -31,7 +42,7 @@ async function sendWelcome(context, session, access) {
     access_source: 'checkout_welcome_email'
   });
   try {
-    const delivery = await sendTransactionalEmail(env, welcomeEmail(welcomeUrl(request, env, token)), {
+    const delivery = await sendTransactionalEmail(env, welcomeEmail(welcomeUrl(request, env, token), confirmationDetails(session, subscription)), {
       to: access.email,
       logger: context.logger || console
     });
@@ -72,7 +83,7 @@ export async function handleCheckoutCompleted(context, session) {
   if (email) await putAccessRecord(env, `stripe:email:${email.toLowerCase()}`, payload);
   const vendorId = session.client_reference_id || session.metadata?.vendor_id || subscription?.metadata?.vendor_id || '';
   if (vendorId) await updateVendorBilling(env, vendorId, access);
-  await sendWelcome(context, session, access);
+  await sendWelcome(context, session, access, subscription);
 }
 
 export async function onRequestPost(context) {

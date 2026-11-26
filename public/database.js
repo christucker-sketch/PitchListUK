@@ -16,6 +16,7 @@ const SHORTLIST_KEY = 'pitchlist_saved_shortlist';
 const ANALYTICS_SESSION_KEY = 'pitchlist_analytics_session_v2';
 const ANALYTICS_SESSION_PATTERN = /^as_[a-f0-9]{32}$/;
 const ANALYTICS_ATTRIBUTION_KEY = 'pitchlist_attribution';
+try { window.localStorage.removeItem(ANALYTICS_ATTRIBUTION_KEY); window.sessionStorage.removeItem(ANALYTICS_SESSION_KEY); } catch { /* storage unavailable */ }
 const ANALYTICS_ATTRIBUTION_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
 const ANALYTICS_CLICK_ID_KEYS = ['gclid', 'fbclid'];
 const ANALYTICS_ATTRIBUTION_ALIASES = {
@@ -133,6 +134,7 @@ function analyticsSafeProperties(value, depth = 0) {
 }
 
 function analyticsAttribution() {
+  // Anonymous statistics: this page's campaign tags only; nothing is stored in the browser.
   const current = {};
   const params = new URLSearchParams(window.location.search);
   for (const key of ANALYTICS_ATTRIBUTION_KEYS) {
@@ -143,54 +145,12 @@ function analyticsAttribution() {
     key,
     params.getAll(key).some(value => String(value).trim().length > 0)
   ]));
-  const hasAttribution = Object.keys(current).length > 0 || ANALYTICS_CLICK_ID_KEYS.some(key => clickPresence[key]);
-  const currentAttribution = { ...current, ...clickPresence };
-  try {
-    if (hasAttribution) {
-      window.localStorage.setItem(ANALYTICS_ATTRIBUTION_KEY, JSON.stringify(currentAttribution));
-      return currentAttribution;
-    }
-    const stored = JSON.parse(window.localStorage.getItem(ANALYTICS_ATTRIBUTION_KEY) || '{}');
-    const storedCampaign = Object.fromEntries(ANALYTICS_ATTRIBUTION_KEYS.map(key => {
-      const alias = ANALYTICS_ATTRIBUTION_ALIASES[key];
-      return [key, analyticsSafeValue(stored[key] ?? (alias ? stored[alias] : ''), 160)];
-    }).filter(([, value]) => value));
-    const storedAttribution = {
-      ...storedCampaign,
-      ...Object.fromEntries(ANALYTICS_CLICK_ID_KEYS.map(key => [key, stored[key] === true]))
-    };
-    window.localStorage.setItem(ANALYTICS_ATTRIBUTION_KEY, JSON.stringify(storedAttribution));
-    return storedAttribution;
-  } catch {
-    return currentAttribution;
-  }
+  return { ...current, ...clickPresence };
 }
 
 function analyticsSessionId() {
-  if (!window.crypto || typeof window.crypto.getRandomValues !== 'function') return '';
-  if (ANALYTICS_SESSION_PATTERN.test(volatileAnalyticsSessionId)) return volatileAnalyticsSessionId;
-  try {
-    const stored = window.sessionStorage.getItem(ANALYTICS_SESSION_KEY) || '';
-    if (ANALYTICS_SESSION_PATTERN.test(stored)) {
-      volatileAnalyticsSessionId = stored;
-      return stored;
-    }
-  } catch {
-    // Storage is optional.
-  }
-  const bytes = new Uint8Array(16);
-  try {
-    window.crypto.getRandomValues(bytes);
-  } catch {
-    return '';
-  }
-  volatileAnalyticsSessionId = `as_${[...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('')}`;
-  try {
-    window.sessionStorage.setItem(ANALYTICS_SESSION_KEY, volatileAnalyticsSessionId);
-  } catch {
-    // Analytics must continue without persistent session storage.
-  }
-  return volatileAnalyticsSessionId;
+  // No identifier: events cannot be linked to each other or to a person.
+  return '';
 }
 
 function trackEvent(event, properties = {}) {
@@ -578,6 +538,22 @@ function renderAccount(data) {
   renderSubscriberControls(account, status);
 }
 
+// Before Stripe: business or consumer, the terms and, for consumers only, the request
+// to start now (Consumer Contracts Regulations 2013, reg. 36). Checked again by the server.
+function checkoutAgreement() {
+  const formData = new FormData(vendorSignup);
+  const customerType = String(formData.get('customer_type') || '');
+  const consumer = customerType === 'consumer';
+  if (!['business', 'consumer'].includes(customerType) || formData.get('accept_terms') !== 'on') return null;
+  if (consumer && formData.get('start_now') !== 'on') return null;
+  return { customer_type: customerType, accept_terms: true, start_now: consumer };
+}
+
+vendorSignup.querySelectorAll('[name="customer_type"]').forEach(input => input.addEventListener('change', () => {
+  const row = document.getElementById('startNowRow');
+  if (row) row.hidden = new FormData(vendorSignup).get('customer_type') !== 'consumer';
+}));
+
 function vendorProfileFromForm() {
   const formData = new FormData(vendorSignup);
   const regions = String(formData.get('regions') || '')
@@ -798,6 +774,10 @@ vendorSignup.addEventListener('submit', async event => {
     if (!vendorProfile.email) {
       throw new Error('Email is required.');
     }
+    const agreement = checkoutAgreement();
+    if (!agreement) {
+      throw new Error('Please choose business or personal use and tick the boxes to continue.');
+    }
     trackEvent('checkout_start', {
       postcode: String(vendorProfile.base_postcode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4),
       email_domain: vendorProfile.email.includes('@') ? vendorProfile.email.split('@').pop().toLowerCase() : ''
@@ -807,7 +787,8 @@ vendorSignup.addEventListener('submit', async event => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         email: vendorProfile.email,
-        vendor_profile: vendorProfile
+        vendor_profile: vendorProfile,
+        ...agreement
       })
     });
     const data = await response.json();

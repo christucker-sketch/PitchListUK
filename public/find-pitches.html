@@ -13,7 +13,7 @@
   <meta property="og:url" content="https://pitchlist.uk/find-pitches" />
   <meta property="og:image" content="https://pitchlist.uk/assets/hero-food-festival.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="/styles.css?v=20260731-4" />
+  <link rel="stylesheet" href="/styles.css?v=20261125-1" />
 </head>
 <body class="database-page">
   <header class="database-shell">
@@ -31,6 +31,14 @@
             <label><span>Email</span><input name="email" type="email" autocomplete="email" required /></label>
             <label><span>Base postcode</span><input name="base_postcode" autocomplete="postal-code" placeholder="CB9 9ED" /></label>
           </div>
+          <p class="checkout-summary">7-day free trial, then £4.99 a month. It renews monthly until you cancel; cancel any time from Manage billing. You are not charged if you cancel during the trial. Payments are not refunded unless we make a mistake or the law requires it; if you subscribe as a consumer, you can also cancel within 14 days for a full refund.</p>
+          <fieldset class="checkout-choice">
+            <legend>I am subscribing</legend>
+            <label class="checkout-check"><input type="radio" name="customer_type" value="business" /> for my business or trade</label>
+            <label class="checkout-check"><input type="radio" name="customer_type" value="consumer" /> for personal use (as a consumer)</label>
+          </fieldset>
+          <label class="checkout-check"><input type="checkbox" name="accept_terms" /> I agree to the <a href="/terms" target="_blank" rel="noopener">terms</a>. The <a href="/privacy" target="_blank" rel="noopener">privacy notice</a> explains how we use your information.</label>
+          <label class="checkout-check" id="startNowRow" hidden><input type="checkbox" name="start_now" /> Please start my subscription now. I understand I can still cancel within 14 days for a full refund.</label>
           <div class="database-actions">
             <button type="submit" id="startTrial">Start free trial</button>
           </div>
@@ -75,8 +83,8 @@
     <section class="cloud-results" id="cloudResults" aria-live="polite"></section>
   </main>
 
-  <script src="/analytics.js?v=20260809-1" defer></script>
-  <script src="/database.js?v=20260820-1"></script>
+  <script src="/analytics.js?v=20261125-1" defer></script>
+  <script src="/database.js?v=20261125-2"></script>
   <footer>
     <strong>PitchList UK</strong>
     <span><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:hello@pitchlist.uk">hello@pitchlist.uk</a></span>

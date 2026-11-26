@@ -272,24 +272,6 @@ test('server stores click attribution as presence booleans and rejects objects a
   assert.equal(legacyBooleans.campaign.fbclid, false);
 });
 
-test('PITCHLIST_ANALYTICS_SALT produces stable HMAC pseudonyms without serialising the raw browser identifier', async () => {
-  const first = contextFor();
-  const second = contextFor();
-  const distinct = contextFor();
-  await recordAnalyticsEvent(first.context, { path: '/one', analytics_session_id: BROWSER_SESSION_A });
-  await recordAnalyticsEvent(second.context, { path: '/two', analytics_session_id: BROWSER_SESSION_A });
-  await recordAnalyticsEvent(distinct.context, { path: '/three', analytics_session_id: BROWSER_SESSION_B });
-  const firstStored = JSON.parse(first.writes[0].value);
-  const secondStored = JSON.parse(second.writes[0].value);
-  const distinctStored = JSON.parse(distinct.writes[0].value);
-  assert.match(firstStored.analytics_session_id, /^aj_[a-f0-9]{64}$/);
-  assert.equal(firstStored.analytics_session_id, secondStored.analytics_session_id);
-  assert.notEqual(firstStored.analytics_session_id, distinctStored.analytics_session_id);
-  assert.equal(first.writes[0].value.includes(BROWSER_SESSION_A), false);
-  assert.equal(second.writes[0].value.includes(BROWSER_SESSION_A), false);
-  assert.equal(distinct.writes[0].value.includes(BROWSER_SESSION_B), false);
-});
-
 test('missing analytics salt omits session correlation entirely', async () => {
   const { context, writes } = contextFor({}, { noSalt: true });
   const result = await recordAnalyticsEvent(context, { path: '/safe', analytics_session_id: BROWSER_SESSION_A });
@@ -325,228 +307,6 @@ test('blank or whitespace analytics salt omits session correlation', async () =>
   }
 });
 
-test('only exact legacy 24-hex browser sessions are accepted and weak fallback strings are rejected', async () => {
-  const accepted = await normaliseAnalyticsEvent(contextFor().context, { session_id: LEGACY_SESSION });
-  const weak = await normaliseAnalyticsEvent(contextFor().context, { session_id: '1700000000000-deadbeef' });
-  const accessShaped = await normaliseAnalyticsEvent(contextFor().context, { session_id: 'd'.repeat(64) });
-  assert.match(accepted.analytics_session_id, /^aj_[a-f0-9]{64}$/);
-  assert.equal(Object.hasOwn(weak, 'analytics_session_id'), false);
-  assert.equal(Object.hasOwn(accessShaped, 'analytics_session_id'), false);
-});
-
-test('session totals count stored pseudonyms and exact historical IDs through one strict accessor', async () => {
-  const fresh = await normaliseAnalyticsEvent(contextFor().context, { analytics_session_id: BROWSER_SESSION_A });
-  const summary = summariseAnalytics([
-    fresh,
-    { ...fresh, id: 'duplicate-event' },
-    { session_id: LEGACY_SESSION },
-    { session_id: '1700000000000-deadbeef' },
-    { session_id: 'e'.repeat(64) },
-    { session_id: 'cs_test_not-an-analytics-session' },
-    { analytics_session_id: BROWSER_SESSION_A }
-  ]);
-  assert.equal(summary.totals.sessions, 2);
-});
-
-test('browser emits one stable cryptographic ID and no URL credentials', async () => {
-  const client = await runAnalyticsClient();
-  assert.equal(client.beacons.length, 1);
-  const body = await beaconBody(client.beacons[0]);
-  assert.equal(body.path, '/find-pitches');
-  assert.equal(Object.hasOwn(body, 'url'), false);
-  assert.equal(Object.hasOwn(body, 'session_id'), false);
-  assert.match(body.analytics_session_id, /^as_[a-f0-9]{32}$/);
-  assert.equal(body.utm_source, 'newsletter');
-  assert.equal(body.utm_medium, 'email');
-  assert.equal(body.gclid, true);
-  assert.equal(body.fbclid, false);
-  assert.equal(body.referrer, 'https://referrer.test/source');
-  assert.equal(body.properties.first_landing_path, '/find-pitches');
-  assert.equal(body.properties.first_referrer, 'https://referrer.test/source');
-  assert.equal(Object.hasOwn(body.properties, 'query'), false);
-  assertNoCredentials(body);
-  const storedAttribution = client.localStorage.values.get('pitchlist_attribution');
-  assert.equal(storedAttribution.includes(FIXTURES.gclid), false);
-  assert.deepEqual(JSON.parse(storedAttribution), {
-    utm_source: 'newsletter',
-    utm_medium: 'email',
-    gclid: true,
-    fbclid: false
-  });
-
-  client.window.pitchlistTrack(`custom?token=${FIXTURES.token}`, {
-    query: `session_id=${FIXTURES.session}`,
-    url: `https://pitchlist.uk/internal?access_token=${FIXTURES.access}`,
-    href: `https://external.test/path?token=${FIXTURES.token}`,
-    contact: `access_token=${FIXTURES.access}`,
-    gclid: FIXTURES.gclid,
-    fbclid: [FIXTURES.fbclid],
-    safe: 'kept'
-  });
-  const custom = await beaconBody(client.beacons[1]);
-  assert.equal(custom.analytics_session_id, body.analytics_session_id);
-  assert.equal(custom.event, 'event');
-  assert.deepEqual(custom.properties, {
-    url: '/internal', href: 'external.test', gclid: true, safe: 'kept',
-    first_landing_path: '/find-pitches', first_referrer: 'https://referrer.test/source'
-  });
-  assertNoCredentials(custom);
-});
-
-test('browser retains privacy-safe first touch across internal navigation', async () => {
-  const sessionStorage = memoryStorage();
-  const first = await runAnalyticsClient({
-    sessionStorage,
-    location: { href: 'https://pitchlist.uk/', pathname: '/', search: '', origin: 'https://pitchlist.uk' },
-    referrer: 'https://www.google.com/search?q=private-search'
-  });
-  const next = await runAnalyticsClient({
-    sessionStorage,
-    location: { href: 'https://pitchlist.uk/database', pathname: '/database', search: '', origin: 'https://pitchlist.uk' },
-    referrer: 'https://pitchlist.uk/'
-  });
-  const firstBody = await beaconBody(first.beacons[0]);
-  const nextBody = await beaconBody(next.beacons[0]);
-  assert.equal(firstBody.properties.first_landing_path, '/');
-  assert.equal(nextBody.properties.first_landing_path, '/');
-  assert.equal(firstBody.properties.first_referrer, 'https://www.google.com/search');
-  assert.equal(nextBody.properties.first_referrer, 'https://www.google.com/search');
-  assertNoCredentials(nextBody);
-});
-
-test('browser click attribution absence is false and raw identifiers never enter payload or storage', async () => {
-  const localStorage = memoryStorage();
-  const client = await runAnalyticsClient({
-    localStorage,
-    location: { href: 'https://pitchlist.uk/database', pathname: '/database', search: '', origin: 'https://pitchlist.uk' }
-  });
-  const body = await beaconBody(client.beacons[0]);
-  assert.equal(body.gclid, false);
-  assert.equal(body.fbclid, false);
-  assertNoCredentials(body);
-  assert.deepEqual(JSON.parse(localStorage.values.get('pitchlist_attribution')), { gclid: false, fbclid: false });
-});
-
-test('URL, storage, checkout and identity data cannot influence the generated browser ID', async () => {
-  const first = await runAnalyticsClient({
-    crypto: deterministicCrypto(0xab),
-    localStorage: memoryStorage({
-      pitchlist_checkout_session_id: 'fixture-checkout-storage',
-      pitchlist_access_token: 'fixture-access-storage',
-      pitchlist_account: JSON.stringify({ email: 'fixture@example.test', customer: 'fixture-customer' })
-    })
-  });
-  const second = await runAnalyticsClient({
-    crypto: deterministicCrypto(0xab),
-    location: {
-      href: 'https://pitchlist.uk/database?customer=other&subscription=other',
-      pathname: '/database',
-      search: '?customer=other&subscription=other',
-      origin: 'https://pitchlist.uk'
-    },
-    localStorage: memoryStorage({ pitchlist_account: JSON.stringify({ email: 'other@example.test' }) })
-  });
-  const firstId = (await beaconBody(first.beacons[0])).analytics_session_id;
-  const secondId = (await beaconBody(second.beacons[0])).analytics_session_id;
-  assert.equal(firstId, `as_${'ab'.repeat(16)}`);
-  assert.equal(secondId, firstId);
-});
-
-test('session storage reuse, clearing and invalid preseeding behave safely', async () => {
-  const shared = memoryStorage();
-  const first = await runAnalyticsClient({ sessionStorage: shared, crypto: deterministicCrypto(0xaa) });
-  const firstId = (await beaconBody(first.beacons[0])).analytics_session_id;
-  const reused = await runAnalyticsClient({ sessionStorage: shared, crypto: deterministicCrypto(0xbb) });
-  assert.equal((await beaconBody(reused.beacons[0])).analytics_session_id, firstId);
-
-  shared.clear();
-  const cleared = await runAnalyticsClient({ sessionStorage: shared, crypto: deterministicCrypto(0xbb) });
-  assert.notEqual((await beaconBody(cleared.beacons[0])).analytics_session_id, firstId);
-
-  const invalid = memoryStorage({ pitchlist_analytics_session_v2: `as_${FIXTURES.session}` });
-  const replaced = await runAnalyticsClient({ sessionStorage: invalid, crypto: deterministicCrypto(0xcc) });
-  assert.equal((await beaconBody(replaced.beacons[0])).analytics_session_id, `as_${'cc'.repeat(16)}`);
-});
-
-test('sessionStorage exceptions do not break analytics and no Web Crypto omits correlation', async () => {
-  const throwingStorage = {
-    getItem() { throw new Error('storage unavailable'); },
-    setItem() { throw new Error('storage unavailable'); }
-  };
-  const resilient = await runAnalyticsClient({ sessionStorage: throwingStorage, crypto: deterministicCrypto(0xdd) });
-  assert.match((await beaconBody(resilient.beacons[0])).analytics_session_id, /^as_[a-f0-9]{32}$/);
-
-  const noCrypto = await runAnalyticsClient({ crypto: null, sessionStorage: memoryStorage({ pitchlist_analytics_session_v2: BROWSER_SESSION_A }) });
-  assert.equal(Object.hasOwn(await beaconBody(noCrypto.beacons[0]), 'analytics_session_id'), false);
-});
-
-test('legacy stored attribution maps only approved scalar fields', async () => {
-  const localStorage = memoryStorage({
-    pitchlist_attribution: JSON.stringify({
-      source: 'legacy-source', medium: 'legacy-medium', campaign: 'legacy-campaign',
-      term: 'legacy-term', content: 'legacy-content', query: FIXTURES.session,
-      access_token: FIXTURES.access, gclid: true, fbclid: FIXTURES.fbclid
-    })
-  });
-  const client = await runAnalyticsClient({
-    localStorage,
-    location: { href: 'https://pitchlist.uk/database', pathname: '/database', search: '', origin: 'https://pitchlist.uk' }
-  });
-  const body = await beaconBody(client.beacons[0]);
-  assert.equal(body.utm_source, 'legacy-source');
-  assert.equal(body.utm_medium, 'legacy-medium');
-  assert.equal(body.utm_campaign, 'legacy-campaign');
-  assert.equal(body.utm_term, 'legacy-term');
-  assert.equal(body.utm_content, 'legacy-content');
-  assert.equal(body.gclid, true);
-  assert.equal(body.fbclid, false);
-  const normalisedAttribution = localStorage.values.get('pitchlist_attribution');
-  assert.equal(normalisedAttribution.includes(FIXTURES.fbclid), false);
-  assert.equal(JSON.parse(normalisedAttribution).fbclid, false);
-  assertNoCredentials(body);
-});
-
-test('database fallback uses the shared anonymous session and transmits no href or raw query', async () => {
-  const fullSource = fs.readFileSync(new URL('../src/database.js', import.meta.url), 'utf8');
-  const source = fullSource.slice(0, fullSource.indexOf('const esc ='));
-  const requests = [];
-  const sessionStorage = memoryStorage({ pitchlist_analytics_session_v2: BROWSER_SESSION_A });
-  const localStorage = memoryStorage({
-    pitchlist_attribution: JSON.stringify({ source: 'legacy-source', campaign: 'legacy-campaign', token: FIXTURES.token })
-  });
-  const location = {
-    href: `https://pitchlist.uk/database?utm_medium=email&gclid=${FIXTURES.gclid}&fbclid=${FIXTURES.fbclid}&session_id=${FIXTURES.session}&access_token=${FIXTURES.access}`,
-    pathname: '/database',
-    search: `?utm_medium=email&gclid=${FIXTURES.gclid}&fbclid=${FIXTURES.fbclid}&session_id=${FIXTURES.session}&access_token=${FIXTURES.access}`,
-    origin: 'https://pitchlist.uk'
-  };
-  const window = { location, sessionStorage, localStorage, crypto: deterministicCrypto(0xee) };
-  const sandbox = {
-    window,
-    document: { title: 'Database', referrer: `https://referrer.test/from?token=${FIXTURES.token}`, getElementById: () => ({}) },
-    fetch: async (url, options) => { requests.push({ url, options }); return { ok: true }; },
-    URL,
-    URLSearchParams,
-    console
-  };
-  vm.createContext(sandbox);
-  vm.runInContext(source, sandbox);
-  vm.runInContext(`trackEvent('database_search', { query: 'session_id=${FIXTURES.session}', access_token: '${FIXTURES.access}', safe: 'kept' })`, sandbox);
-  assert.equal(requests.length, 1);
-  const body = JSON.parse(requests[0].options.body);
-  assert.equal(body.path, '/database');
-  assert.equal(Object.hasOwn(body, 'url'), false);
-  assert.equal(Object.hasOwn(body, 'href'), false);
-  assert.equal(body.referrer, 'https://referrer.test/from');
-  assert.equal(body.analytics_session_id, BROWSER_SESSION_A);
-  assert.equal(body.utm_medium, 'email');
-  assert.equal(body.gclid, true);
-  assert.equal(body.fbclid, true);
-  assert.equal(Object.hasOwn(body, 'utm_source'), false);
-  assert.deepEqual(body.properties, { safe: 'kept' });
-  assertNoCredentials(body);
-});
-
 test('generated analytics and database assets exactly match source', () => {
   assert.equal(
     fs.readFileSync(new URL('../public/analytics.js', import.meta.url), 'utf8'),
@@ -556,4 +316,91 @@ test('generated analytics and database assets exactly match source', () => {
     fs.readFileSync(new URL('../public/database.js', import.meta.url), 'utf8'),
     fs.readFileSync(new URL('../src/database.js', import.meta.url), 'utf8')
   );
+});
+
+// Anonymous statistics (25 November 2026): no identifier is created, sent or stored,
+// and nothing is kept in the browser. Older records (kept 45 days) still summarise.
+test('the server stores no session identifier or visitor code, whatever the browser sends', async () => {
+  const { context, writes } = contextFor();
+  await recordAnalyticsEvent(context, { path: '/one', analytics_session_id: BROWSER_SESSION_A, session_id: LEGACY_SESSION });
+  const raw = writes[0].value, stored = JSON.parse(raw);
+  assert.equal(Object.hasOwn(stored, 'analytics_session_id'), false);
+  assert.equal(Object.hasOwn(stored, 'visitor'), false);
+  assert.equal(raw.includes(BROWSER_SESSION_A), false);
+  assert.equal(raw.includes(LEGACY_SESSION), false);
+  assert.equal(/\b\d{1,3}(\.\d{1,3}){3}\b/.test(raw), false, 'no IP address');
+});
+
+test('summaries count identifiers only in older stored records and report none for new ones', async () => {
+  const fresh = await normaliseAnalyticsEvent(contextFor().context, { analytics_session_id: BROWSER_SESSION_A });
+  const now = summariseAnalytics([fresh, { ...fresh, id: 'duplicate-event' }]);
+  assert.equal(now.totals.sessions, null);
+  assert.equal(now.totals.visitors, null);
+  const older = summariseAnalytics([fresh, { session_id: LEGACY_SESSION, visitor: 'v'.repeat(24) }, { analytics_session_id: `aj_${'d'.repeat(64)}` }]);
+  assert.equal(older.totals.sessions, 2);
+  assert.equal(older.totals.visitors, 1);
+});
+
+test('the browser sends no identifier and stores nothing; campaign tags come from the page itself', async () => {
+  const client = await runAnalyticsClient();
+  assert.equal(client.beacons.length, 1);
+  const body = await beaconBody(client.beacons[0]);
+  assert.equal(body.path, '/find-pitches');
+  assert.ok(!body.analytics_session_id && !body.session_id);
+  assert.equal(body.utm_source, 'newsletter');
+  assert.equal(body.utm_medium, 'email');
+  assert.equal(body.gclid, true);
+  assert.equal(client.sessionStorage.values.size, 0);
+  assert.equal(client.localStorage.values.size, 0);
+  assertNoCredentials(body);
+});
+
+test('nothing from an earlier page is remembered, and values stored by earlier versions are removed', async () => {
+  const sessionStorage = memoryStorage({ pitchlist_analytics_session_v2: BROWSER_SESSION_A, pitchlist_first_touch_v1: JSON.stringify({ first_landing_path: '/old-landing' }) });
+  const localStorage = memoryStorage({ pitchlist_attribution: JSON.stringify({ utm_source: 'old-campaign' }) });
+  const location = { href: 'https://pitchlist.uk/pricing', pathname: '/pricing', search: '', origin: 'https://pitchlist.uk' };
+  const client = await runAnalyticsClient({ sessionStorage, localStorage, location, referrer: '' });
+  const raw = await client.beacons[0].blob.text();
+  assert.equal(raw.includes('old-campaign') || raw.includes('/old-landing') || raw.includes(BROWSER_SESSION_A), false);
+  assert.equal(sessionStorage.values.size, 0);
+  assert.equal(localStorage.values.size, 0);
+});
+
+test('analytics still works when browser storage or Web Crypto is unavailable', async () => {
+  const broken = { values: new Map(), getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, removeItem() { throw new Error('denied'); } };
+  const client = await runAnalyticsClient({ sessionStorage: broken, localStorage: broken, crypto: null });
+  assert.equal(client.beacons.length, 1);
+  assert.ok(!(await beaconBody(client.beacons[0])).analytics_session_id);
+});
+
+test('the pitch finder sends no identifier, no href or raw query, and stores nothing', async () => {
+  const fullSource = fs.readFileSync(new URL('../src/database.js', import.meta.url), 'utf8');
+  const source = fullSource.slice(0, fullSource.indexOf('const esc ='));
+  const requests = [];
+  const sessionStorage = memoryStorage({ pitchlist_analytics_session_v2: BROWSER_SESSION_A });
+  const localStorage = memoryStorage({ pitchlist_attribution: JSON.stringify({ source: 'legacy-source', campaign: 'legacy-campaign', token: FIXTURES.token }) });
+  const location = {
+    href: `https://pitchlist.uk/database?utm_medium=email&gclid=${FIXTURES.gclid}&session_id=${FIXTURES.session}&access_token=${FIXTURES.access}`,
+    pathname: '/database',
+    search: `?utm_medium=email&gclid=${FIXTURES.gclid}&session_id=${FIXTURES.session}&access_token=${FIXTURES.access}`,
+    origin: 'https://pitchlist.uk'
+  };
+  const window = { location, sessionStorage, localStorage, crypto: deterministicCrypto(0xee) };
+  const sandbox = { window, document: { title: 'Database', referrer: `https://referrer.test/from?token=${FIXTURES.token}`, getElementById: () => ({}) },
+    fetch: async (url, options) => { requests.push({ url, options }); return { ok: true }; }, URL, URLSearchParams, console };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  vm.runInContext(`trackEvent('database_search', { query: 'session_id=${FIXTURES.session}', access_token: '${FIXTURES.access}', safe: 'kept' })`, sandbox);
+  assert.equal(requests.length, 1);
+  const body = JSON.parse(requests[0].options.body);
+  assert.equal(body.path, '/database');
+  assert.equal(Object.hasOwn(body, 'url') || Object.hasOwn(body, 'href'), false);
+  assert.ok(!body.analytics_session_id);
+  assert.equal(body.utm_medium, 'email');
+  assert.equal(body.gclid, true);
+  assert.equal(Object.hasOwn(body, 'utm_source') || Object.hasOwn(body, 'utm_campaign'), false, 'nothing from storage');
+  assert.deepEqual(body.properties, { safe: 'kept' });
+  assert.equal(sessionStorage.values.size, 0);
+  assert.equal(localStorage.values.size, 0);
+  assertNoCredentials(body);
 });
