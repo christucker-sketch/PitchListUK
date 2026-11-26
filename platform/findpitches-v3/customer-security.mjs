@@ -26,7 +26,8 @@ export async function requireCsrf(request,env) {
 export async function rateLimit(db,key,{limit=10,seconds=3600,now=new Date().toISOString()}={}) {
   const window=String(Math.floor(Date.parse(now)/1000/seconds)),safeKey=await hash(key);
   const row=await stmt(db,`INSERT INTO customer_rate_limits(key,window,count) VALUES (?,?,1) ON CONFLICT(key) DO UPDATE SET window=excluded.window,count=CASE WHEN customer_rate_limits.window=excluded.window THEN count+1 ELSE 1 END RETURNING count`,safeKey,window).first();
-  if(row.count>limit)throw customerError('rate_limited',429);
+  // retry_after (for the Retry-After header): the seconds left in this fixed window.
+  if(row.count>limit)throw Object.assign(customerError('rate_limited',429),{retry_after:seconds-Math.floor(Date.parse(now)/1000)%seconds});
 }
 export async function readText(request,maxBytes=32768) {
   if(Number(request.headers.get('content-length'))>maxBytes)throw customerError('validation');
