@@ -16,6 +16,7 @@
 //   GET  /direct/flags          discovered listings that may duplicate a direct one
 import { upsertMany, setReview, status, directStatus, duplicateFlags, candidatesFor } from './store.mjs';
 import { runChecks } from './freshness.mjs';
+import { assignTowns } from './geo-town.mjs';
 import { buildSnapshot, storeSnapshot, recordSnapshot } from './snapshot.mjs';
 import { mk1Uk, mk1International, producerRecord, siteOpportunity, v3Entity, directRecord } from './importers.mjs';
 import { sha256, DIRECT_ORIGIN } from './model.mjs';
@@ -181,6 +182,8 @@ export default {
       const now = new Date().toISOString(), limit = Math.min(40, Math.max(1, Number(env.CATALOGUE_CHECK_BATCH ?? 20)));
       // A failure while checking sources must never cost that run's snapshot.
       if (env.CATALOGUE_CHECKS_ENABLED === 'true') { try { await runChecks(env.CATALOGUE_DB, { now, limit, userAgent: env.CATALOGUE_USER_AGENT || undefined }); } catch { /* next run retries */ } }
+      // Town-level locations for UK listings (geo-town.mjs). Never costs the snapshot.
+      if (env.CATALOGUE_TOWNS_ENABLED === 'true') { try { await assignTowns(env.CATALOGUE_DB, now); } catch { /* next run retries */ } }
       await rebuild(env, now);
     })());
   },

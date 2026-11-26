@@ -20,6 +20,9 @@
   "vars": {
     // Source checks on since the cutover of 16 November 2026.
     "CATALOGUE_CHECKS_ENABLED": "true",
-    "CATALOGUE_CHECK_BATCH": "20"
+    "CATALOGUE_CHECK_BATCH": "20",
+    // Town-level locations for UK listings from postcodes.io (Ordnance Survey
+    // Open Names and postcodes), approved 26 November 2026. "false" stops them.
+    "CATALOGUE_TOWNS_ENABLED": "true"
   }
 }
