@@ -4,6 +4,83 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 26 November 2026, 16:00 UTC: FindPitches → PitchList UK catalogue sync live; PitchList legal release live
+
+Approved by Chris: "Approved to deploy the FindPitches → PitchList UK catalogue synchronisation". The conditions were:
+- a dedicated catalogue namespace;
+- the postcode-radius rules unchanged, with no invented coordinates;
+- county and Any distance search kept;
+- no recency-based "high confidence";
+- deployment in the documented order.
+
+This supersedes the customer-site version and rollback in the 13:36 update.
+
+**1. PitchList release (about 14:57 UTC):** Pages deployment **`d704c995`** of project `pitchlistuk`, from an LF export of `6c7e31e3`.
+- That commit is branch `pitchlist/release-2026-11-26` (worktree `PitchListUK-plsync`), which is:
+  - `pitchlist/catalogue-sync`, the reader;
+  - plus `pitchlist/legal-compliance`, with the legal pages rebuilt from the published documents.
+- `/privacy` and `/terms` are version 1.0, effective 26 November 2026, with the business identity and no draft banner.
+- The checkout script loads with the business-or-consumer choice.
+- Until the first export, search served PitchList's own 290 listings, unchanged.
+- **Rollback:** Cloudflare dashboard → Pages → pitchlistuk → Deployments → `7f359dff`. This removes the legal release and the reader together.
+- **Evidence:** `findpitches-private/pitchlist-release-2026-11-26/`.
+
+**2. FindPitches export (15:01 UTC):** customer-site version **`b0143abb-56cb-46de-b8d0-136fef2419f0`** at 100%, from an LF export of `c8bbe3dd` on `findpitches/direct-submissions`.
+- It is Release A plus `platform/findpitches-v3/pitchlist-export.mjs`.
+- `compare-versions`: the live configuration plus exactly one binding, `PITCHLIST_CATALOGUE_KV`. That binding points to the new, dedicated namespace `findpitches-pitchlist-catalogue` (`abef86d0078c4b0cad1028e79c0e6c16`). FindPitches has no access to PitchList's access-token namespace.
+- No static files changed. The 16 baseline paths are unchanged.
+- **How it runs:**
+  - The existing 5-minute cron runs the export once an hour, at hh:00–hh:04.
+  - It reads the same GB snapshot findpitches.com serves, and writes `findpitches:uk:catalogue` (schema `findpitches-pitchlist-export-v1`) only when the content changed.
+  - Each run logs one `pitchlist_export` row in `customer_operation_events`: `exported:…`, `unchanged`, `upstream_unavailable`, `refused_…` or `write_failed`.
+  - A missing, stale or invalid snapshot, fewer than 100 rows, or a drop of half or more leaves the last good export untouched.
+- **How PitchList uses it:**
+  - PitchList reads the export (edge cache 5 minutes) and merges it with its own listings.
+  - FindPitches listings that match a PitchList listing (same application or source link) keep the PitchList `OPP-…` ID and its rating.
+  - Ended listings are dropped at request time.
+  - If the export is missing, older than 7 days, under 100 rows or the wrong schema, PitchList serves its own listings exactly as before.
+- **Coordinates:**
+  - Only coordinates FindPitches proved at venue, address or place level are used.
+  - Otherwise PitchList keeps its own location for a matched listing.
+  - No coordinates are derived, and no county centroid is treated as a location.
+- **Ratings:** FindPitches-only listings have no rating; none is derived from check dates.
+
+**3. First sync (16:00:43 UTC), verified:**
+- **The export:** 582 listings (`exported:582:added=582,…`), from the 16:00:02 snapshot.
+- **pitchlist.uk serves 703 listings**, exactly the number an offline replay of that export against PitchList's listings gives. The 14:00 dry run predicted 702; the extra one is a listing FindPitches added since.
+  - **581 from FindPitches.** 130 of them refresh a PitchList listing under its `OPP-…` ID; 451 are FindPitches-only and unrated.
+  - **122 PitchList-only.**
+  - **Not served:** 34 PitchList listings that have ended. Four undated PitchList IDs (`OPP-00311`, `OPP-00245`, `OPP-00503`, `OPP-00655`) are now served under the ID of the same listing (`ent_7c7c…`, `OPP-00475`, `OPP-00504`, `OPP-00654`).
+  - All other 252 current PitchList IDs are unchanged. Saved shortlists live whole in the visitor's browser, so they are unaffected.
+- **Search source:** "findpitches.com catalogue and PitchList listings", updated 16:00:02 UTC.
+- **Previews:** application and source links are empty and locked on all 50 preview rows. No ended listings are served.
+- **County:** "Kent" returns 52 listings, 200. PitchList's own listings had 7 that mention Kent.
+- **Postcode** (ME15 6DA): Any distance returns 703, 200. Within 50 miles returns 24, all at exact, place or area precision.
+- **Radius coverage:** 79 current listings can be found by postcode radius, the same as before.
+  - One FindPitches-only listing has proved place coordinates.
+  - The two folded-in IDs that had them (`OPP-00311`, `OPP-00245`) are still covered through the listing that replaced them.
+- **Tests on the deployed commits:** FindPitches export 5/5, PitchList reader 5/5. These include: an unavailable, stale, empty, wrong-schema, shrunken or too-small upstream never replaces the last good export.
+- **No other changes:** FindPitches health is `production_public` and the billing plans endpoint answers. PitchList's 7 pages return the same statuses as before.
+
+**Rollback:**
+- **FindPitches:** `npx wrangler@4 versions deploy "1e03920a-fe42-41ac-b710-cf514d81581d@100%" --name findpitches-v3-customer-production --yes`. That is Release A without the export.
+  - The export then stops updating.
+  - PitchList keeps serving the last export until it is 7 days old, still dropping ended listings, then serves its own listings.
+- **PitchList:** Pages → Deployments → `7f359dff`, as above.
+- At 16:03 UTC the command-line Cloudflare sign-in began failing with "Unable to authenticate request" (it worked at 16:02). Both rollback targets were confirmed earlier today from the deployment records. If the command-line rollback fails, run `npx wrangler login` first, or use the dashboard: Workers → findpitches-v3-customer-production → Deployments.
+
+**Limitations:**
+- Most FindPitches listings (484 of 703 served) have no proved coordinates. Postcode-radius search does not find them. County, keyword and Any distance search do.
+- The 451 FindPitches-only listings show no rating.
+- Organiser contact-only listings (Release B) are not in the FindPitches catalogue, so they do not sync.
+- **Left to Chris** (browser checks):
+  - PitchList "Start free trial": the choice and tick box are required, then it opens Stripe's page; stop there.
+  - Browser storage holds no attribution or analytics-session keys.
+  - A search and a checkout click still record anonymous events.
+- **Evidence:** `findpitches-private/pitchlist-sync-2026-11-26/`:
+  - `first-export.json`, `live-verify-result.json`, `live-radius-result.json`;
+  - deployment logs, `compare.txt`, and `PLAN.md` (dry run).
+
 ## Update, 26 November 2026, 13:36 UTC: Release A live (published privacy notice and terms); homepage wording and static caching fixed
 
 Approved by Chris: "lets get those 3 ticked off". He confirmed the privacy notice and terms are approved for publication with effective date 26 November 2026, and that the hello@findpitches.com inbound test arrived. This supersedes the customer-site version and rollback in the earlier 26 November updates.
