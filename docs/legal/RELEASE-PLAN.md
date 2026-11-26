@@ -43,7 +43,7 @@ The compliance fixes work either way. So the existing site's legal gaps can be f
 2. **Database migrations** (additive only): `0003_direct_submissions`, `0004_indexnow`, `0005_compliance` and `0006_customer_type`.
    - Apply them with a config whose `migrations_dir` is `operations/findpitches-v3/customer-production-migrations`, as 0001 and 0002 were.
    - 0003 and 0004 only create empty tables. The live code ignores the new columns, so the migrations can go in before the code.
-3. **Build:** from an LF export of the approved commit (`git -c core.autocrlf=false archive <commit>`).
+3. **Build:** from an LF export of the approved commit (`git -c core.autocrlf=false archive <commit>`). Production's scripts are currently served with CRLF line endings, so expect the upload to list most assets as changed; only their line endings differ, which is harmless.
 4. **Upload:** `wrangler versions upload --keep-vars -c operations/findpitches-catalogue/production/wrangler.site.jsonc`. This adds `V3_DIRECT_MAIL=send`; `TURNSTILE_SITE_KEY` and `INDEXNOW_KEY` are inert while the switch is absent.
 5. **Secrets on that version only** (`wrangler versions secret put`, never `secret put`):
    - `V3_RATE_LIMIT_SECRET`: a new random value, 32 or more characters, held in `findpitches-private`;
@@ -70,7 +70,7 @@ Email the one existing subscriber (template below). Do not record an acceptance 
 
 ### Rollback
 
-- **Code:** `wrangler versions deploy d940ed14@100%` (today's production version).
+- **Code:** `wrangler versions deploy bdf5c55b-1ab0-4738-b9ce-c5440e9994f4@100%`, the production version since 26 November (the Pro availability fix). Do not roll back to the older `d940ed14`: that would also remove the fix.
 - **Data:** the new tables and columns stay, unused, so nothing needs to be undone. If needed, the D1 bookmark restores the database.
 
 ## PitchList release
