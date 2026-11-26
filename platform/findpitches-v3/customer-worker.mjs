@@ -18,6 +18,7 @@ import {LEGAL_PAGES,LEGAL_VERSIONS} from './legal-versions.mjs';
 import {createInboxItem,recordAcceptance,coolingOff,coolingOffCancel,retentionTick,inboxNotifyTick,billingNoticeTick} from './customer-compliance.mjs';
 import {directTick,directEnabled} from './direct-core.mjs';
 import {indexNowKey,indexNowKeyFile,indexNowTick} from './indexnow.mjs';
+import {pitchListExportTick} from './pitchlist-export.mjs';
 import {MARKETS} from '../../web/findpitches-v3-web/server/catalogue-registry.mjs';
 
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -320,6 +321,9 @@ export default {
     }catch(e){try{await recordLiveStripeFailure(db,e,now);await noteCustomerEvent(db,'request',e.code??'internal_error',now);}catch{}return e.code==='rate_limited'&&wantsPage(request,p)?tooManyPage(e):error(e);}
   },
   async scheduled(_event,env,ctx) {
+    // PitchList UK: once an hour, the UK listings this site serves are exported one way to PitchList (pitchlist-export.mjs).
+    // Only where the PITCHLIST_KV binding exists; a failed run leaves PitchList's last good copy in place.
+    if(production(env)&&env.PITCHLIST_KV){const t=new Date().toISOString();if(new Date(t).getUTCMinutes()<5)ctx.waitUntil(pitchListExportTick(env,t).catch(()=>{}));}
     // Compliance jobs (customer-compliance.mjs): stored work, so a missed run is caught up by the next.
     if(env.V3_CUSTOMER_DB&&(production(env)||env.V3_CUSTOMER_MODE==='restricted_shadow_preview')){const t=new Date().toISOString();
       ctx.waitUntil((async()=>{if(new Date(t).getUTCMinutes()<5)await retentionTick(env,t);await inboxNotifyTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inbox_notify','failed'));await billingNoticeTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'billing_notice','failed'));})());}
