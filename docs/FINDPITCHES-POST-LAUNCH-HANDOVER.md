@@ -61,6 +61,8 @@ This supersedes the customer-site version and rollback in the 13:36 update.
   - The two folded-in IDs that had them (`OPP-00311`, `OPP-00245`) are still covered through the listing that replaced them.
 - **Tests on the deployed commits:** FindPitches export 5/5, PitchList reader 5/5. These include: an unavailable, stale, empty, wrong-schema, shrunken or too-small upstream never replaces the last good export.
 - **No other changes:** FindPitches health is `production_public` and the billing plans endpoint answers. PitchList's 7 pages return the same statuses as before.
+- **Hourly runs:** the 17:00 run (17:00:43 UTC) logged `unchanged`: the catalogue had not changed, so nothing was written and the 16:00 export stays. That is two consecutive scheduled runs, and the repeat is idempotent.
+- **Cloudflare sign-in:** the command-line sign-in failure (16:03 UTC) was temporary; it worked again from about 16:45.
 
 **Rollback:**
 - **FindPitches:** `npx wrangler@4 versions deploy "1e03920a-fe42-41ac-b710-cf514d81581d@100%" --name findpitches-v3-customer-production --yes`. That is Release A without the export.
