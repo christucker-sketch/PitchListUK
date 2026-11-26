@@ -35,7 +35,8 @@ test('count-only results preserve dates, filters and total independently of pagi
 
 test('count-only requests reject the same invalid filters and pagination as full search',()=>{
   const invalid=[{market:'XX'},{region:'not-a-region'},{q_text:123},{month:'bad'},{when:'soon'},
-    {radius_km:10},{sort:'nearest'},{sort:'bad'},{page:0},{page_size:101},{q:'x'.repeat(201)}];
+    // A distance or nearest-first without postcode search is refused (the UK ignores them without a postcode).
+    {market:'US',radius_km:10},{market:'US',sort:'nearest'},{sort:'bad'},{page:0},{page_size:101},{q:'x'.repeat(201)}];
   for(const fields of invalid){const q={market:'GB',...fields};let full;
     assert.throws(()=>search(rows,q,null,now),e=>{full=e;return true;});
     assert.throws(()=>countSearch(rows,q,now),e=>e.code===full.code&&e.status===full.status);
