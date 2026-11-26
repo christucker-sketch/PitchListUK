@@ -145,7 +145,9 @@ function searchSelection(rows,p,now,point=null) {
   for(const k of ['q_text','q','region','month','when','sort'])if(p[k]!==undefined&&(typeof p[k]!=='string'||p[k].length>200))throw customerError('validation');
   const radius=p.radius_km===undefined||p.radius_km===null||p.radius_km===''||p.radius_km==='any'?null:Number(p.radius_km);
   if(radius!==null&&!(radius>0&&radius<=2000))throw customerError('validation');
-  if((radius!==null||p.sort==='nearest')&&!point)throw customerError('radius_unavailable',400);
+  // A UK search without a postcode (county, town, keyword or nothing) is exactly as before: the form's distance and
+  // "nearest first" apply only to a postcode, so they are ignored there rather than refused. Other markets still refuse them.
+  if((radius!==null||p.sort==='nearest')&&!point&&!RADIUS_MARKETS.includes(market.code))throw customerError('radius_unavailable',400);
   if(p.region&&location.kind!=='region')throw customerError('validation');
   let list=rows.filter(o=>o.market===market.code);
   // Straight-line distance from the postcode to each placed listing; within a radius
@@ -163,7 +165,7 @@ function searchSelection(rows,p,now,point=null) {
 }
 function typedSelection(list,p) {const selected=csv(p.types);return selected.length?list.filter(o=>selected.includes(o.type)):list;}
 function searchOptions(p,point=null) {
-  const sort=p.sort??(point?'nearest':'soonest');if(!['soonest','recently_checked','az',...(point?['nearest']:[])].includes(sort))throw customerError('validation');
+  const sort=(p.sort==='nearest'&&!point?undefined:p.sort)??(point?'nearest':'soonest');if(!['soonest','recently_checked','az',...(point?['nearest']:[])].includes(sort))throw customerError('validation');
   const page=Number(p.page??1),size=Number(p.page_size??25);if(!Number.isInteger(page)||page<1||page>100000||!Number.isInteger(size)||size<1||size>100)throw customerError('validation');
   return {sort,page,size};
 }

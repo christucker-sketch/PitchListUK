@@ -73,13 +73,23 @@ test('any distance from a postcode: every listing, placed ones nearest first, th
   assert.deepEqual(r.map_points.map(p => p.id).sort(), ['edenbridge', 'faversham', 'maidstone', 'sheffield']);
 });
 
-test('without a postcode, search is exactly as before: county, keyword and region; distance options refused', () => {
+test('without a postcode, a UK search is exactly as before: the form distance and nearest first are ignored, not refused', () => {
   const county = search(ROWS, { market: 'GB', region: 'gb/kent' }, null, NOW);
   assert.equal(county.total, ROWS.length);
   assert.equal(county.results[0].distance_km, undefined);
   assert.equal(search(ROWS, { market: 'GB', q_text: 'faversham' }, null, NOW).total, 1);
-  assert.throws(() => search(ROWS, { market: 'GB', radius_km: '40' }, null, NOW), e => e.code === 'radius_unavailable');
-  assert.throws(() => search(ROWS, { market: 'GB', sort: 'nearest' }, null, NOW), e => e.code === 'radius_unavailable');
+  // The finder always sends its distance (default 50 mi) and may send nearest first: for a county, town, keyword or
+  // empty search they change nothing.
+  const plain = search(ROWS, { market: 'GB', region: 'gb/kent' }, null, NOW), ids = r => r.results.map(o => o.id);
+  for (const extra of [{ radius_km: '80.5' }, { sort: 'nearest' }, { radius_km: '40', sort: 'nearest' }]) {
+    const r = search(ROWS, { market: 'GB', region: 'gb/kent', ...extra }, null, NOW);
+    assert.deepEqual([r.total, r.sort, ids(r), r.results[0].distance_km], [plain.total, plain.sort, ids(plain), undefined]);
+  }
+  assert.equal(search(ROWS, { market: 'GB', radius_km: '80.5' }, null, NOW).total, search(ROWS, { market: 'GB' }, null, NOW).total);
+  assert.equal(countSearch(ROWS, { market: 'GB', q_text: 'faversham', radius_km: '40' }, NOW), 1);
+  // Markets without postcode search still refuse a distance, as before.
+  assert.throws(() => search(ROWS, { market: 'US', radius_km: '40' }, null, NOW), e => e.code === 'radius_unavailable');
+  assert.throws(() => search(ROWS, { market: 'US', sort: 'nearest' }, null, NOW), e => e.code === 'radius_unavailable');
   assert.throws(() => search(ROWS, { market: 'GB', q: 'ME15 6DA', radius_km: '-5' }, null, NOW, ME15), e => e.code === 'validation');
   // Only the UK has postcode search.
   assert.deepEqual(markets([]).filter(m => m.launch_status === 'live').map(m => [m.code, m.search.radius, m.search.geocoder]), [['GB', true, 'postcode'], ['US', false, 'none']]);
@@ -124,6 +134,13 @@ test('the API: a postcode finds nearby listings with distances and map points; e
   // A county or town name searches as before (no lookup at all).
   const kent = await api(t, '/opportunities?market=GB&q=Kent', async () => { throw new Error('no lookup expected'); });
   assert.deepEqual([kent.status, kent.body.location.kind, kent.body.total], [200, 'region', 3]);
+  // ...also with the distance the finder always sends (the live regression of 26 November, 22:38-22:47 UTC).
+  for (const path of ['/opportunities?market=GB&q=Kent&radius_km=80.5', '/opportunities?market=GB&radius_km=80.5&sort=nearest', '/opportunities?market=GB&q=Faversham&radius_km=40.2']) {
+    const r = await api(t, path, async () => { throw new Error('no lookup expected'); });
+    assert.equal(r.status, 200, path);
+  }
+  assert.equal((await api(t, '/opportunities?market=GB&q=Kent&radius_km=80.5')).body.total, 3);
+  assert.equal((await api(t, '/opportunities/count?market=GB&q=Kent&radius_km=80.5')).body.total, 3);
 });
 
 test('a postcode that falls back to its district is shown as an approximate origin', async t => {
