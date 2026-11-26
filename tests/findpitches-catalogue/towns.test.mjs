@@ -118,6 +118,8 @@ test('the catalogue step stores towns once, caches every lookup, and survives re
   assert.equal(calls.filter(u => u.includes('/postcodes/')).length, 1);
   const event = JSON.parse(db.sqlite.prepare("SELECT detail FROM listing_events WHERE listing_id=? AND kind='geo'").get(a.id).detail);
   assert.deepEqual([event.outcome, event.place, event.source, event.precision], ['town', 'Braintree, Essex', 'os-open-names', 'town']);
+  // The previous coordinates are kept, so a rollback can restore each listing exactly.
+  assert.deepEqual(event.was, [null, null, null]);
 
   // The next run (and every rebuild after it) asks nothing and writes nothing.
   const again = [];
