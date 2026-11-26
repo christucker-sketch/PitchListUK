@@ -80,17 +80,19 @@ async function applyLocale(code,opts={}){
   if(st.market!==code){ st.market=code; FP.ui.renderHeader(); }
   const v=m.vocab, map={trader:v.trader, apps:v.apps, traders:v.traders, sport:v.sport, traderPl:v.traders_short, nameThe:m.the};
   document.querySelectorAll('[data-l]').forEach(el=>{ if(map[el.dataset.l]) el.textContent=map[el.dataset.l]; });
-  $('#locLbl').textContent = LIVE ? translateUI('Town, area or keyword') : m.postal.kind==='district' ? translateUI('District or place') : m.search&&m.search.radius ? m.postal.label+translateUI(' or town') : m.postal.label+' or '+m.region_label.singular;
-  if(!opts.keepInput) $('#loc').placeholder='e.g. '+m.postal.example;
+  $('#locLbl').textContent = LIVE ? translateUI('Town, area or keyword') : m.postal.kind==='district' ? translateUI('District or place') : m.search&&m.search.radius ? m.postal.label+translateUI(' or town') : translateUI("Place or {0}",[m.region_label.singular]);
+  // Without radius search, a place or region name is what finds listings (as on the Finder); a postcode does not.
+  const placeholder = m.search&&m.search.radius || m.postal.kind==='district' ? 'e.g. '+m.postal.example : translateUI('Town or ')+m.region_label.singular;
+  if(!opts.keepInput) $('#loc').placeholder=placeholder;
   setRadius(m);
   setFaq(m);
   const intents=CFG.intentsFor(code);
   $('#popular').innerHTML=uiHTML('<span>Popular:</span>')+intents.slice(0,4).map(i=>uiHTML`<a href="${R.href.seo(SEO.pathOf(code,i))}">${esc(i.labels[code])}</a>`).join('');
   if(!opts.keepHint) hintDefault();
   document.querySelectorAll('#clist button').forEach(b=>b.setAttribute('aria-current',String(b.dataset.c===code)));
-  $('#pvLabel').textContent=m.postal.kind==='district'?translateUI('District'):m.postal.label; $('#pvPh').textContent='e.g. '+m.postal.example;
+  $('#pvLabel').textContent=$('#locLbl').textContent; $('#pvPh').textContent=placeholder;
   $('#pvDate').textContent=fmtDate('2026-11-27',code)+(m.date_format==='YYYY-MM-DD'?'':' – '+fmtDate('2026-12-20',code));
-  $('#pvDist').textContent=m.distance_unit==='mi'?'3.8 mi':'6.1 km';
+  $('#pvDist').textContent=({GB:'Maidstone, Kent',US:'Austin, Texas'})[code]||m.name;
   $('#pvFeeL').textContent=cap(v.fee); $('#pvFee').textContent=translateUI("from {0} {1}",[money(EXAMPLE_FEE[code][0],code),EXAMPLE_FEE[code][1]]);
   $('#pvVocab').innerHTML=[[translateUI('You are a'),cap(v.trader)],[translateUI('You pay a'),v.fee],[translateUI('Dates'),m.date_format],[translateUI('Currency'),m.currency]].map(([a,b])=>uiHTML`<div><small>${a}</small><b>${esc(b)}</b></div>`).join('');
   $('#pvFoot').textContent = m.launch_status==='live' ? (m.opportunity_count!=null ? translateUI("Live now · {0} checked listings. The listing above is an example.",[m.opportunity_count]) : translateUI("Live now. The listing above is an example.",[])) : translateUI("Coming soon to {0}: search by {1}, distances in {2}, fees in {3}.",[m.name,m.postal.kind==='district'?translateUI('district (Hong Kong doesn’t use postcodes)'):m.postal.label_mid,m.distance_unit==='km'?'kilometres':'miles',m.currency]);

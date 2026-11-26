@@ -294,7 +294,7 @@ h2{font-family:var(--display);font-weight:700;font-size:clamp(1.9rem,3.8vw,3.1re
 
       <form class="console" id="search" novalidate>
         <div class="grid">
-          <div class="fld"><label for="loc" id="locLbl">Postcode or town</label><input id="loc" autocomplete="postal-code" placeholder="e.g. ME15 6"></div>
+          <div class="fld"><label for="loc" id="locLbl">Place or county</label><input id="loc" autocomplete="address-level2" placeholder="Town or county"></div>
           <div class="fld"><label for="what">What you sell</label>
             <select id="what">
               <option value="all">Anything</option><option value="food">Street food &amp; catering</option><option value="craft">Crafts &amp; makers</option><option value="market">Produce &amp; market goods</option><option value="general">General retail</option><optgroup label="Or browse events"><option value="christmas">Christmas &amp; holiday markets</option><option value="sport">Sports &amp; stadiums</option></optgroup>
@@ -407,16 +407,16 @@ h2{font-family:var(--display);font-weight:700;font-size:clamp(1.9rem,3.8vw,3.1re
   <div class="wrap sec">
     <p class="over">One platform, local markets</p>
     <h2 id="t-lens">Global platform. Local every time.</h2>
-    <p class="sub">A stallholder in Kent and a vendor in Texas don't search the same way. Each country gets its own local search, with the postcodes, distances, currency and words traders there actually use.</p>
+    <p class="sub">A stallholder in Kent and a vendor in Texas don't search the same way. Each country gets its own local search, with the places, currency and words traders there actually use.</p>
     <div class="lens">
       <ul class="clist" id="clist"></ul>
       <div class="preview" aria-live="polite">
         <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
-        <div class="pv-search"><small id="pvLabel">Postcode</small><span id="pvPh">e.g. ME15 6</span></div>
+        <div class="pv-search"><small id="pvLabel">Place or county</small><span id="pvPh">Town or county</span></div>
         <div class="pv-card">
           <span class="t">Christmas market</span>
           <b>Riverside Winter Market</b>
-          <dl><dt>When</dt><dd id="pvDate"></dd><dt>Distance</dt><dd id="pvDist"></dd><dt id="pvFeeL">Pitch fee</dt><dd id="pvFee"></dd></dl>
+          <dl><dt>When</dt><dd id="pvDate"></dd><dt>Where</dt><dd id="pvDist"></dd><dt id="pvFeeL">Pitch fee</dt><dd id="pvFee"></dd></dl>
         </div>
         <div class="vocab" id="pvVocab"></div>
         <p class="pv-foot" id="pvFoot"></p>
@@ -467,7 +467,7 @@ h2{font-family:var(--display);font-weight:700;font-size:clamp(1.9rem,3.8vw,3.1re
     <div>
       <p class="over" style="color:#FFB59E">For organisers, venues &amp; stadiums</p>
       <h2 id="t-org">Fill every pitch with the right traders.</h2>
-      <p class="sub">Put your vendor call in front of traders searching for events like yours, near you. Listing is free and applications come straight to you.</p>
+      <p class="sub">Put your vendor call in front of traders searching for events like yours in your area. Listing is free and applications come straight to you.</p>
       <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:28px"><a class="btn btn-flag" href="organisers.html">List your event</a><a class="btn btn-ghost" href="organisers.html#partners" style="color:#fff">Talk to us about partnerships</a></div>
     </div>
     <div class="aud">
@@ -484,7 +484,7 @@ h2{font-family:var(--display);font-weight:700;font-size:clamp(1.9rem,3.8vw,3.1re
   <div class="wrap sec faq">
     <div><p class="over">Questions</p><h2 id="t-faq">Good to know</h2></div>
     <div>
-      <details open><summary>How do I find events to sell at?</summary><p>Search FindPitches with your postcode or ZIP Code and what you sell. You'll see markets, festivals, shows and sporting events near you that are looking for traders, with dates, location and a direct route to apply.</p></details>
+      <details open><summary>How do I find events to sell at?</summary><p>Search FindPitches by town, county or state and what you sell. You'll see markets, festivals, shows and sporting events in that area that are looking for traders, with dates, location and a direct route to apply.</p></details>
       <details><summary>Do you guarantee I'll get a pitch?</summary><p>No. Organisers choose their traders. Listings are checked against retained event, organiser and application evidence.</p></details>
       <details><summary>Where do the listings come from?</summary><p>Public event, organiser, venue and application sources. Every listing shows when we last checked it.</p></details>
       <details><summary>Do you list sporting events and stadium concessions?</summary><p>Yes. Marathons and race expos, rodeos, racecourses, motorsport and tournaments are all in. Sports is a fast-growing part of FindPitches, especially in the US.</p></details>
