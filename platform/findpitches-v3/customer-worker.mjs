@@ -16,6 +16,9 @@ import {seoPageBody,opportunityBody,opportunityMeta} from './customer-ssr.mjs';
 
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 const headers={'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Strict-Transport-Security':'max-age=31536000','X-Robots-Tag':'noindex, nofollow','Cache-Control':'private, no-store'};
+// Static files keep the asset store's own Cache-Control (browsers cache them and revalidate each use, so a release is
+// picked up at once); 'private, no-store' is for pages and API responses. Adding both gave a contradictory header.
+const {'Cache-Control':_pagesOnly,...assetHeaders}=headers;
 const response=(data,status=200,setCookies=[])=>{const h=new Headers({...headers,'Content-Type':'application/json'});for(const c of setCookies)h.append('Set-Cookie',c);return new Response(JSON.stringify({ok:true,...data}),{status,headers:h});};
 const withRetryAfter=(r,e)=>{if(e.retry_after)r.headers.set('Retry-After',String(e.retry_after));return r;};
 const error=e=>withRetryAfter(response({ok:false,error:e.code??'internal_error',message:({auth_required:'Sign in to continue.',upgrade_required:'Pro is required for this feature.',service_unavailable:'This service is temporarily unavailable.',billing_state_changed:'Billing has changed. Refresh the page before trying again.',billing_review_required:'We could not verify your billing. No change has been confirmed.',csrf_failed:'Refresh the page and try again.',rate_limited:'Please wait before trying again.',not_found:'This opportunity is unavailable.',subscription_exists:'Manage your existing subscription in billing.',checkout_currency_locked:'You already opened Checkout in another currency. Finish it or wait for it to expire before switching.'})[e.code]??'Please check your request and try again.'},e.status??500),e);
@@ -168,7 +171,7 @@ async function html(request,env,now) {
   if(lr.explicit&&(url.pathname==='/lang/'+lang||lang==='en'))return text('',301,{Location:i18n.pathFor(path,lang)+url.search});
   if(path==='/favicon.ico')return text(null,204);
   if(path==='/robots.txt')return text(production(env)&&env.V3_PUBLIC_ENABLED==='true'?ROBOTS_ALLOW+'Disallow: /api/\nDisallow: /ops/\nDisallow: /preview/\nDisallow: /account.html\nDisallow: /billing.html\nDisallow: /saved.html\nDisallow: /alerts.html\nSitemap: https://findpitches.com/sitemap.xml\n':'User-agent: *\nDisallow: /\n',200,{'Content-Type':'text/plain'});
-  if(path.startsWith('/assets/')){const asset=await env.ASSETS.fetch(request);return new Response(asset.body,{status:asset.status,headers:{...Object.fromEntries(asset.headers),...headers}});}
+  if(path.startsWith('/assets/')){const asset=await env.ASSETS.fetch(request);const h=new Headers(asset.headers);for(const [k,v] of Object.entries(assetHeaders))h.set(k,v);if(!h.has('cache-control'))h.set('Cache-Control','private, no-store');return new Response(asset.body,{status:asset.status,headers:h});}
   const sitemap=path==='/sitemap.xml'||/^\/sitemap-[a-z]+\.xml$/.test(path);
   if(sitemap&&!production(env))return text(path==='/sitemap.xml'?'<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></sitemapindex>':seo.sitemapXml([],budgetDay(now)),200,{'Content-Type':'application/xml'});
   if(path==='/crawler/')return text('',301,{Location:i18n.pathFor('/crawler',lang)+url.search});
