@@ -5,7 +5,9 @@
 **Status (26 November 2026):**
 
 - **Release A: live.** Version `1e03920a-fe42-41ac-b710-cf514d81581d` has run at 100% since 13:36 UTC. It was built from an LF export of `a3ace5c7` (this branch), with migrations 0003–0006 applied. Evidence is in `findpitches-private/release-a-2026-11-26/`.
-- **PitchList release and Release B:** not run.
+- **PitchList release: live.** Pages deployment `d704c995` has been production since about 14:57 UTC. It was built from an LF export of `6c7e31e3` (branch `pitchlist/release-2026-11-26`): the legal compliance release, with pages rebuilt from the published documents, plus the reader for the FindPitches catalogue sync. Rollback: Pages → pitchlistuk → Deployments → `7f359dff`. Evidence is in `findpitches-private/pitchlist-release-2026-11-26/`.
+- **FindPitches → PitchList catalogue sync: live.** Customer site `b0143abb-56cb-46de-b8d0-136fef2419f0` has run since 15:01 UTC (`c8bbe3dd`, this branch). It is Release A plus the hourly UK export to the dedicated namespace `findpitches-pitchlist-catalogue`. Rollback: `1e03920a`. Evidence is in `findpitches-private/pitchlist-sync-2026-11-26/`.
+- **Release B:** not run.
 
 The code has one switch, `V3_DIRECT_SUBMISSIONS`. While it is absent, the site behaves as it does today:
 
@@ -112,7 +114,7 @@ After Release A, and with its own approval.
    - the IndexNow key file, and the first IndexNow run of about 2,577 addresses (one request; simulated on the production snapshot on 25 November);
    - the supply pages and form;
    - one real end-to-end submission by you.
-5. **Rollback:** deploy the Release A version (`1e03920a-fe42-41ac-b710-cf514d81581d`). Then remove `CATALOGUE_DIRECT_TOKEN` from the catalogue to close the pipeline.
+5. **Rollback:** deploy the version live before Release B (`b0143abb-56cb-46de-b8d0-136fef2419f0`: Release A plus the PitchList export). Then remove `CATALOGUE_DIRECT_TOKEN` from the catalogue to close the pipeline.
 
 ## Backlog (optional, not started)
 
