@@ -36,7 +36,8 @@ export async function rateLimit(db,key,{limit=10,seconds=3600,now=new Date().toI
   let row=await stmt(db,`INSERT INTO customer_rate_limits(key,window,count,seen_at) VALUES (?,?,1,?) ON CONFLICT(key) DO UPDATE SET window=excluded.window,count=CASE WHEN customer_rate_limits.window=excluded.window THEN count+1 ELSE 1 END,seen_at=excluded.seen_at RETURNING count`,safeKey,window,now).first();
   if(secret&&row.count===1){const old=await stmt(db,'SELECT window,count FROM customer_rate_limits WHERE key=?',legacy).first();
     if(old&&old.window===window&&old.count>0)row=await stmt(db,'UPDATE customer_rate_limits SET count=count+? WHERE key=? RETURNING count',old.count,safeKey).first();}
-  if(row.count>limit)throw customerError('rate_limited',429);
+  // retry_after (for the Retry-After header): the seconds left in this fixed window.
+  if(row.count>limit)throw Object.assign(customerError('rate_limited',429),{retry_after:seconds-Math.floor(Date.parse(now)/1000)%seconds});
 }
 export async function readText(request,maxBytes=32768) {
   if(Number(request.headers.get('content-length'))>maxBytes)throw customerError('validation');

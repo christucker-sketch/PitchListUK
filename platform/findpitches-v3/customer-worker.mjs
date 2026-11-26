@@ -30,8 +30,14 @@ export const SUPPLY_PAGES={'/advertise-a-pitch/':'advertise-a-pitch.html','/adve
 const SUBMIT_PAGE='/advertise-a-pitch/submit/';
 const headers={'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Strict-Transport-Security':'max-age=31536000','X-Robots-Tag':'noindex, nofollow','Cache-Control':'private, no-store'};
 const response=(data,status=200,setCookies=[])=>{const h=new Headers({...headers,'Content-Type':'application/json'});for(const c of setCookies)h.append('Set-Cookie',c);return new Response(JSON.stringify({ok:true,...data}),{status,headers:h});};
-const error=e=>response({ok:false,error:e.code??'internal_error',message:({auth_required:'Sign in to continue.',upgrade_required:'Pro is required for this feature.',service_unavailable:'This service is temporarily unavailable.',billing_state_changed:'Billing has changed. Refresh the page before trying again.',billing_review_required:'We could not verify your billing. No change has been confirmed.',csrf_failed:'Refresh the page and try again.',rate_limited:'Please wait before trying again.',not_found:'This opportunity is unavailable.',subscription_exists:'Manage your existing subscription in billing.',checkout_currency_locked:'You already opened Checkout in another currency. Finish it or wait for it to expire before switching.'})[e.code]??'Please check your request and try again.'},e.status??500);
+const withRetryAfter=(r,e)=>{if(e.retry_after)r.headers.set('Retry-After',String(e.retry_after));return r;};
+const error=e=>withRetryAfter(response({ok:false,error:e.code??'internal_error',message:({auth_required:'Sign in to continue.',upgrade_required:'Pro is required for this feature.',service_unavailable:'This service is temporarily unavailable.',billing_state_changed:'Billing has changed. Refresh the page before trying again.',billing_review_required:'We could not verify your billing. No change has been confirmed.',csrf_failed:'Refresh the page and try again.',rate_limited:'Please wait before trying again.',not_found:'This opportunity is unavailable.',subscription_exists:'Manage your existing subscription in billing.',checkout_currency_locked:'You already opened Checkout in another currency. Finish it or wait for it to expire before switching.'})[e.code]??'Please check your request and try again.'},e.status??500),e);
 const text=(value,status=200,extra={})=>new Response(value,{status,headers:{...headers,...extra}});
+// Page views: GET/HEAD outside the API, operator, preview and asset paths (pages, sitemap.xml, robots.txt).
+const pageView=(request,p)=>['GET','HEAD'].includes(request.method)&&!['/api','/ops','/preview','/assets'].some(prefix=>p===prefix||p.startsWith(prefix+'/'));
+// A browser navigating (a page, or a sign-in link into the API) gets a rate-limit page as HTML; scripts get JSON.
+const wantsPage=(request,p)=>pageView(request,p)||['GET','HEAD'].includes(request.method)&&/text\/html/.test(request.headers.get('accept')??'');
+const tooManyPage=e=>text('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Too many requests | FindPitches</title><link rel="stylesheet" href="/assets/css/fp.css"></head><body><main class="wrap section"><h1>Too many requests</h1><p>A lot of pages were opened from your network in a short time. Please wait a minute, then try again.</p><p><a href="/">Go to the FindPitches home page</a></p></main></body></html>',429,{'Content-Type':'text/html; charset=utf-8','Retry-After':String(e.retry_after??60)});
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const jsonld=value=>JSON.stringify(value).replace(/</g,'\\u003c');
 export const FRONTEND_SOURCE='24ad4b61cfc64b7338d5ab44efa816479ad1a57e7e0740893fb338b39c8b3e05';
@@ -271,7 +277,12 @@ export default {
         if(u.origin==='https://www.findpitches.com'&&['GET','HEAD'].includes(request.method))return text('',301,{Location:'https://findpitches.com'+u.pathname+u.search});
         if(u.origin!==env.V3_PUBLIC_ORIGIN||u.origin!=='https://findpitches.com')throw customerError('forbidden',403);
         if(env.V3_PUBLIC_ENABLED!=='true'&&!(env.V3_ACCOUNT_RECOVERY_ENABLED==='true'&&recoveryPath(i18n.route(p).path)))throw customerError('service_unavailable',503);
-        if(!p.startsWith('/assets/'))await rateLimit(db,'public/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:120,seconds:60,now, secret: rateLimitSecret(env)});
+        // Separate allowances per IP: page views (people browsing, search engines crawling) never use up the one that
+        // protects the API and writes, and pricing has its own, so other API reads can't crowd it out.
+        if(!p.startsWith('/assets/')){const ip=request.headers.get('CF-Connecting-IP')??'local',secret=rateLimitSecret(env);
+          if(pageView(request,p))await rateLimit(db,'page/ip/'+ip,{limit:300,seconds:60,now,secret});
+          else if(p==='/api/v3/billing/plans'&&request.method==='GET')await rateLimit(db,'plans/ip/'+ip,{limit:120,seconds:60,now,secret});
+          else await rateLimit(db,'public/ip/'+ip,{limit:120,seconds:60,now,secret});}
         if(p==='/api/v3/billing/checkout')await rateLimit(db,'checkout/ip/'+(request.headers.get('CF-Connecting-IP')??'local'),{limit:10,now, secret: rateLimitSecret(env)});
       }
       if(p==='/api/v3/session/verify'&&request.method==='GET'){
@@ -303,7 +314,7 @@ export default {
       if(p.startsWith('/api/v3/'))return await api(request,env,now);
       if(request.method!=='GET'&&request.method!=='HEAD')throw customerError('not_found',404);
       return await html(request,env,now);
-    }catch(e){try{await recordLiveStripeFailure(db,e,now);await noteCustomerEvent(db,'request',e.code??'internal_error',now);}catch{}return error(e);}
+    }catch(e){try{await recordLiveStripeFailure(db,e,now);await noteCustomerEvent(db,'request',e.code??'internal_error',now);}catch{}return e.code==='rate_limited'&&wantsPage(request,p)?tooManyPage(e):error(e);}
   },
   async scheduled(_event,env,ctx) {
     // Compliance jobs (customer-compliance.mjs): stored work, so a missed run is caught up by the next.
