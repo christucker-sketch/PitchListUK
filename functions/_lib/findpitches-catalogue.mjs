@@ -29,7 +29,9 @@ const MIN_ROWS = 100, MAX_AGE_MS = 7 * 864e5, FRESH_DAYS = 30;
 const ROUTE = { market: 'market', christmas_market: 'christmas_market', food_festival: 'food_festival', street_trading: 'street_trading_pitch', festival: 'festival', show: 'show', event: 'event', concession: 'concession' };
 const SELLS = { food: 'food vendors', craft: 'craft traders', market: 'market stallholders', general: 'general traders' };
 const ORGANISER = { council: 'local_council' };
-const PRECISION = { venue: 'exact', address: 'exact', place: 'place' };
+// FindPitches' town-level points (a town centre from Ordnance Survey Open Names, or a postcode written in the listing)
+// count as place level, as PitchList's own town points do. County and region centres ('area', 'region') never do.
+const PRECISION = { venue: 'exact', address: 'exact', place: 'place', town: 'place', postcode: 'place' };
 const COORDINATE_FIELDS = ['latitude', 'longitude', 'coordinate_source', 'coordinate_precision', 'coordinate_label', 'area_confidence'];
 
 export const londonDay = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(now);
@@ -90,7 +92,8 @@ export function toPitchListRow(r, today) {
     area_confidence: !coords ? 'region' : precision === 'exact' ? 'exact' : 'inferred',
     latitude: coords ? lat : undefined,
     longitude: coords ? lng : undefined,
-    coordinate_source: coords ? 'findpitches' : '',
+    // Provenance: FindPitches' town centre (Ordnance Survey Open Names), a postcode in the listing, or its older point.
+    coordinate_source: coords ? { town: 'findpitches-town', postcode: 'findpitches-postcode' }[r.location.precision] ?? 'findpitches' : '',
     coordinate_precision: coords ? precision : '',
     coordinate_label: coords ? row.location : ''
   };
@@ -118,7 +121,11 @@ export function mergeCatalogue(payload, legacyRows, today) {
       if (target && !claimed.has(target)) {
         claimed.add(target); target.findpitches_id = target.id; target.id = legacy.id; target.confidence = legacy.confidence || '';
         // PitchList's own location for this listing stays unless FindPitches has proved one at place level or better.
-        if (!target.coordinate_precision && legacy.coordinate_precision) for (const f of COORDINATE_FIELDS) target[f] = legacy[f];
+        // FindPitches' older points were copied from PitchList, so PitchList's own point and label (which tell a venue such
+        // as Borough Market from a London-wide centre) stay, unless FindPitches has a town or postcode from the listing itself.
+        // A hand-placed venue point ('export-place-override') is closer than any town centre and always stays.
+        const ownPoint = ['exact', 'place'].includes(legacy.coordinate_precision) && (target.coordinate_source === 'findpitches' || legacy.coordinate_source === 'export-place-override');
+        if ((!target.coordinate_precision && legacy.coordinate_precision) || ownPoint) for (const f of COORDINATE_FIELDS) target[f] = legacy[f];
         summary.pitchlist_updated++;
       }
       else summary.pitchlist_duplicates++;

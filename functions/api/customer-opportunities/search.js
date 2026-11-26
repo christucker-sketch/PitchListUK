@@ -121,9 +121,12 @@ async function resolveOrigin(value) {
   if (!requested) return null;
   const candidates = postcodeCandidates(requested);
   if (!candidates.length) throw new Error(`Could not resolve postcode/outcode: ${value}`);
+  let unavailable = false;
   for (const [index, candidate] of candidates.entries()) {
     const url = `https://api.postcodes.io/${candidate.type}/${encodeURIComponent(candidate.value)}`;
-    const response = await fetch(url);
+    let response;
+    try { response = await fetch(url); } catch { unavailable = true; continue; }
+    if (response.status >= 500) unavailable = true;
     if (!response.ok) continue;
     const body = await response.json();
     const result = body.result || {};
@@ -140,6 +143,8 @@ async function resolveOrigin(value) {
       };
     }
   }
+  // An unknown postcode and an unreachable lookup are different answers for the customer.
+  if (unavailable) throw Object.assign(new Error('Postcode search is unavailable just now. Search by county or keyword, or try again shortly.'), { code: 'postcode_lookup_unavailable' });
   throw new Error(`Could not resolve postcode/outcode: ${value}`);
 }
 
@@ -363,7 +368,8 @@ export async function onRequestGet(context) {
     try {
       origin = await resolveOrigin(postcode);
     } catch (err) {
-      return json({ error: 'postcode_not_found', message: err.message }, 400);
+      if (err.code === 'postcode_lookup_unavailable') return json({ error: err.code, message: err.message }, 503);
+      return json({ error: 'postcode_not_found', message: 'We could not find that postcode. Check it, or search by county or keyword.' }, 400);
     }
   }
 
@@ -384,10 +390,12 @@ export async function onRequestGet(context) {
   });
   const geographicRows = preparedRows.filter(row => {
     if (confidence && String(row.confidence || '').toLowerCase() !== confidence) return false;
+    // Region-wide points (London, Scotland, Wales...) are never "within" a radius; they stay in Any distance and county search.
     if (origin && radius > 0 && (
       row.distance_miles === null ||
       row.distance_miles > radius ||
-      (!['exact', 'place'].includes(row.coordinate_precision) && !row._broad_area_centroid)
+      !['exact', 'place'].includes(row.coordinate_precision) ||
+      row._broad_area_centroid
     )) return false;
     return true;
   });

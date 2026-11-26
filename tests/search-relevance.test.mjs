@@ -307,6 +307,6 @@ test('browser assets preserve defaults, recovery guidance, hidden state and gene
   assert.match(sourceJs, /postcode-resolution-notice[\s\S]+?\$\{esc\(/);
   assert.match(sourceCss, /\[hidden\]\{display:none!important\}/);
   // The legal release changed database.js (checkout choice and tick boxes) and bumped its cache version.
-  assert.match(sourceHtml, /database\.js\?v=20261125-2/);
-  assert.match(publicHtml, /database\.js\?v=20261125-2/);
+  assert.match(sourceHtml, /database\.js\?v=20261126-1/);
+  assert.match(publicHtml, /database\.js\?v=20261126-1/);
 });

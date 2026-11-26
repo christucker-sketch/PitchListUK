@@ -602,7 +602,7 @@ function renderResults(rows) {
     const isSaved = selected.has(key);
     const preciseDistance = latestData && latestData.postcode_distance_ready && ['exact', 'place'].includes(row.coordinate_precision);
     const distance = row.distance_miles !== null && row.distance_miles !== undefined && preciseDistance
-      ? `${row.distance_miles} miles from searched postcode`
+      ? (row.coordinate_precision === 'exact' ? `${row.distance_miles} miles from searched postcode (straight line)` : `About ${Math.max(1, Math.round(row.distance_miles))} miles from searched postcode (straight line, town-level location)`)
       : latestData && latestData.postcode_distance_ready && row.coordinate_precision === 'area'
         ? `${row.county || row.region || row.coordinate_label} area match`
         : row.distance_miles !== null && row.distance_miles !== undefined && row.coordinate_label

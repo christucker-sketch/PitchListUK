@@ -1678,11 +1678,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: UK private land food truck pitch application",
       "application_url": "https://www.sheffield.gov.uk/sites/default/files/docs/business/licensing/street%20trading%20documents/street%20trading%20main%20documents/standard-street-trading-conditions.docx",
       "source_url": "https://www.sheffield.gov.uk/business/licences-permits-registrations/street-trading-licenses/static-pitch-street-trading",
-      "latitude": 53.3811,
-      "longitude": -1.4701,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "Sheffield"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00740",
@@ -1713,11 +1713,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: South Yorkshire council street trading food vendor application",
       "application_url": "https://www.sheffield.gov.uk/business/licences-permits-registrations/street-trading-licenses/football-ground-street-traders-consent",
       "source_url": "https://www.sheffield.gov.uk/business/licences-permits-registrations/street-trading-licenses",
-      "latitude": 53.3811,
-      "longitude": -1.4701,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "Sheffield"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00439",
@@ -2273,11 +2273,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: Lincolnshire food festival trader application 2026 | Area enrichment 2026-08-18: inferred Lincolnshire",
       "application_url": "https://yorkfoodfest.wufoo.co.uk/forms/york-chocolate-festival-traders-application/",
       "source_url": "https://www.yorkfoodfestival.com/trade/",
-      "latitude": 53.959,
-      "longitude": -1.0815,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "York"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00661",
@@ -3673,11 +3673,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: Edinburgh street food trader application 2026",
       "application_url": "https://edinburgh-street-food.com/guest-trader/",
       "source_url": "https://edinburgh-street-food.com/guest-trader/",
-      "latitude": 55.9533,
-      "longitude": -3.1883,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "Edinburgh"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00385",
@@ -4758,11 +4758,11 @@ export const opportunitySnapshot = {
       "notes": "Manual North East recovery import 2026-08-13: council route for street trading consent outside coastal licence zones, including daily and annual consent fees.",
       "application_url": "https://www.northtyneside.gov.uk/licensing/business-and-street-trading/street-trading/apply-street-trading-consent",
       "source_url": "https://www.northtyneside.gov.uk/licensing/business-and-street-trading/street-trading/apply-street-trading-consent",
-      "latitude": 55.0182,
-      "longitude": -1.4855,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "North Tyneside"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00483",
@@ -4933,11 +4933,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: Pembrokeshire mobile catering pitch application 2026",
       "application_url": "https://www.pembrokeshire.gov.uk/business-advice-and-support/trading-concession-opportunities#skip",
       "source_url": "https://www.pembrokeshire.gov.uk/business-advice-and-support/trading-concession-opportunities",
-      "latitude": 51.6741,
-      "longitude": -4.9089,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "Pembrokeshire"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00553",
@@ -5423,11 +5423,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: Falkirk food festival trader application 2026",
       "application_url": "https://www.falkirkleisureandculture.org/libraries/edinburgh-book-festival-live-at-the-library/",
       "source_url": "https://www.falkirkleisureandculture.org/whats-on/the-falkirk-food-drink-weekend/",
-      "latitude": 55.9533,
-      "longitude": -3.1883,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "Edinburgh"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00617",
@@ -6613,11 +6613,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: site:.gov.uk stallholder application public event | Area enrichment 2026-07-19: inferred Oxfordshire",
       "application_url": "https://www.oxford.gov.uk/downloads/file/1241/street-trading-at-an-event-application-form",
       "source_url": "https://www.oxford.gov.uk/downloads/file/1241/street-trading-at-an-event-application-form",
-      "latitude": 51.752,
-      "longitude": -1.2577,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "Oxford"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00258",
@@ -6963,11 +6963,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: West Sussex food festival trader application 2026 | Area enrichment 2026-07-25: inferred West Sussex",
       "application_url": "https://thamefoodfestival.co.uk/street-food-stalls/",
       "source_url": "https://thamefoodfestival.co.uk/stall-holder-application-2026/",
-      "latitude": 51.7484,
-      "longitude": -0.9789,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "Thame"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00570",
@@ -7138,11 +7138,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: site:.co.uk county show trade stand application food 2026",
       "application_url": "https://westmorlandshow.co.uk/trade-stands/#ajax-content-wrap",
       "source_url": "https://westmorlandshow.co.uk/trade-stands/",
-      "latitude": 54.267,
-      "longitude": -2.716,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "Westmorland"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00196",
@@ -8398,11 +8398,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: Edinburgh street food trader application 2026",
       "application_url": "https://www.edinburgh.gov.uk/directory-record/1099586/street-trader-licence#content",
       "source_url": "https://www.edinburgh.gov.uk/directory-record/1099586/street-trader-licence",
-      "latitude": 55.9533,
-      "longitude": -3.1883,
-      "coordinate_source": "place-centroid",
-      "coordinate_precision": "place",
-      "coordinate_label": "Edinburgh"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00590",
@@ -8958,11 +8958,11 @@ export const opportunitySnapshot = {
       "notes": "Staged by fresh PitchList acquisition engine from search result: site:.gov.uk event trader application food vendor 2026",
       "application_url": "https://salisburycitycouncil.gov.uk/wp-content/uploads/2026/01/Street-Sellers-Application-Form-2026.pdf",
       "source_url": "https://salisburycitycouncil.gov.uk/wp-content/uploads/2026/01/Street-Sellers-Application-Form-2026.pdf",
-      "latitude": 51.0688,
-      "longitude": -1.7945,
-      "coordinate_source": "export-place-override",
-      "coordinate_precision": "place",
-      "coordinate_label": "Salisbury"
+      "latitude": null,
+      "longitude": null,
+      "coordinate_source": "",
+      "coordinate_precision": "",
+      "coordinate_label": ""
     },
     {
       "id": "OPP-00555",
