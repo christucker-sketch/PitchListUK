@@ -1,4 +1,4 @@
-import { opportunitySnapshot } from '../../_data/opportunities.mjs';
+import { loadCatalogue } from '../../_lib/findpitches-catalogue.mjs';
 import { accessTokenCookie, checkoutSessionAccess, getCookie, json as stripeJson, resolveCanonicalEntitlement, resolveCanonicalTokenBinding, sessionCookie } from '../../_lib/stripe.mjs';
 
 function json(payload, status = 200, headers = {}) {
@@ -367,7 +367,9 @@ export async function onRequestGet(context) {
     }
   }
 
-  const preparedRows = opportunitySnapshot.rows.map(row => {
+  // FindPitches' UK listings merged with PitchList's own; PitchList's own alone if the export is unusable.
+  const catalogue = await loadCatalogue(env);
+  const preparedRows = catalogue.rows.map(row => {
     const coords = Number.isFinite(Number(row.latitude)) && Number.isFinite(Number(row.longitude))
       ? { latitude: Number(row.latitude), longitude: Number(row.longitude) }
       : null;
@@ -442,14 +444,14 @@ export async function onRequestGet(context) {
   };
 
   return json({
-    updated: opportunitySnapshot.exported_at,
-    source: opportunitySnapshot.source,
+    updated: catalogue.updated,
+    source: catalogue.source,
     access: fullAccess ? 'subscriber' : 'preview',
     access_reason: access.reason,
     account_email: fullAccess ? (access.email || '') : '',
     preview_limit: fullAccess ? null : previewLimit,
     locked_fields: fullAccess ? [] : ['application_url', 'source_url'],
-    total: opportunitySnapshot.total,
+    total: catalogue.total,
     count: rows.length,
     offset,
     returned: pageRows.length,

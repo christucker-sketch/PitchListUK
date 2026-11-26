@@ -1,0 +1,146 @@
+// PitchList UK's catalogue: FindPitches' UK listings, merged with PitchList's own published listings.
+//
+// One-way. findpitches.com writes the UK listings it serves into this project's KV once an hour (key
+// findpitches:uk:catalogue). PitchList only reads that value, and never writes anything back to FindPitches.
+//
+// Safety: if the export is missing, unreadable, smaller than MIN_ROWS or more than 7 days old, PitchList serves its own
+// listings (functions/_data/opportunities.mjs) exactly as before. A failed, incomplete or empty upstream therefore never
+// empties or shrinks the catalogue.
+//
+// Merge rules:
+// - A FindPitches listing is mapped to PitchList's fields. Coordinates come from FindPitches when it has proved them,
+//   otherwise from PitchList's own place and county centroids (geo-radius.rowCoordinates), exactly as for PitchList's
+//   own listings.
+// - A PitchList listing that FindPitches also has (same organiser or application page) is replaced by FindPitches'
+//   fresh copy, which keeps the PitchList id, so saved shortlists keep working.
+// - A PitchList-only listing stays unless its event has ended, or FindPitches has since withdrawn a listing for the
+//   same page.
+// - Listings whose event has ended are left out. Undated (standing or recurring) listings never expire by date.
+import { opportunitySnapshot } from '../_data/opportunities.mjs';
+import geo from '../../operations/opportunity-pipeline/lib/geo-radius.js';
+
+export const EXPORT_KEY = 'findpitches:uk:catalogue';
+export const EXPORT_SCHEMA = 'findpitches-pitchlist-export-v1';
+const MIN_ROWS = 100, MAX_AGE_MS = 7 * 864e5, FRESH_DAYS = 30;
+
+// FindPitches vocabulary -> PitchList's.
+const ROUTE = { market: 'market', christmas_market: 'christmas_market', food_festival: 'food_festival', street_trading: 'street_trading_pitch', festival: 'festival', show: 'show', event: 'event', concession: 'concession' };
+const SELLS = { food: 'food vendors', craft: 'craft traders', market: 'market stallholders', general: 'general traders' };
+const ORGANISER = { council: 'local_council' };
+const AREA_CONFIDENCE = { exact: 'exact', place: 'inferred', area: 'broad' };
+
+export const londonDay = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(now);
+
+// An organiser or application page, as a match key. Site roots match nothing: too many listings share them.
+export function urlKey(value) {
+  try {
+    const u = new URL(value), key = (u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search).toLowerCase();
+    return key.includes('/') ? key : '';
+  } catch { return ''; }
+}
+const keysOf = row => [...new Set([urlKey(row.application_url), urlKey(row.source_url)].filter(Boolean))];
+const ended = (row, today) => { const last = row.event_end || row.event_start || ''; return Boolean(last) && last < today; };
+const text = value => String(value ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// One FindPitches listing (as findpitches.com serves it) -> a PitchList row. null when it cannot be shown.
+export function toPitchListRow(r, today) {
+  if (!r || !/^ent_[a-f0-9]{32}$/.test(r.id ?? '') || !r.title || !(r.application_url || r.source_url)) return null;
+  const checked = r.checked?.last_checked || '';
+  const age = checked ? Math.max(0, Math.round((Date.parse(today + 'T12:00:00Z') - Date.parse(checked + 'T12:00:00Z')) / 864e5)) : null;
+  const fresh = age !== null && age <= FRESH_DAYS, type = r.type || '', place = r.location?.region_name || r.location?.region || '';
+  const row = {
+    id: r.id,
+    event_name: r.title,
+    organiser: r.organiser?.name || '',
+    location: r.location?.label || '',
+    county: place,
+    region: place,
+    event_start: r.dates?.start || '',
+    event_end: r.dates?.end || r.dates?.start || '',
+    application_deadline: r.dates?.application_deadline || r.application?.deadline || '',
+    stall_fee: r.fee?.text || '',
+    vendor_categories: (r.sells || []).map(s => SELLS[s] || s).filter(Boolean).join('; '),
+    last_checked: checked,
+    freshness_status: fresh ? 'fresh' : 'aging',
+    freshness_age_days: age ?? '',
+    confidence: fresh ? 'high' : 'medium',
+    quality_status: 'customer_ready',
+    publishable: true,
+    route_type: ROUTE[type] || '',
+    organiser_type: ORGANISER[r.organiser?.type] || r.organiser?.type || 'unknown',
+    country: 'United Kingdom',
+    jurisdiction: 'GB',
+    currency: 'GBP',
+    market_domain: 'pitchlist.uk',
+    tax_region: 'UK',
+    buyer_fit_tags: [...new Set(['findpitches', type, ...(r.sells || [])].filter(Boolean))].join(';'),
+    notes: r.notes || '',
+    application_url: r.application_url || r.source_url,
+    source_url: r.source_url || r.application_url
+  };
+  const lat = r.location?.lat, lng = r.location?.lng;
+  const coords = Number.isFinite(lat) && Number.isFinite(lng)
+    ? { latitude: lat, longitude: lng, source: 'findpitches', precision: ['venue', 'address'].includes(r.location?.precision) ? 'exact' : r.location?.precision === 'place' ? 'place' : 'area', label: row.location }
+    : geo.rowCoordinates(row);
+  return {
+    ...row,
+    area_confidence: coords ? AREA_CONFIDENCE[coords.precision] || 'region' : 'region',
+    // Undefined, not '': the search reads Number('') as 0, which would place a listing at 0,0.
+    latitude: coords ? coords.latitude : undefined,
+    longitude: coords ? coords.longitude : undefined,
+    coordinate_source: coords ? coords.source : '',
+    coordinate_precision: coords ? coords.precision : '',
+    coordinate_label: coords ? coords.label : ''
+  };
+}
+
+// The export and PitchList's own rows -> the rows PitchList serves, with counts for each outcome.
+export function mergeCatalogue(payload, legacyRows, today) {
+  const summary = { synced: 0, rejected: 0, expired: 0, duplicates: 0, pitchlist_updated: 0, pitchlist_duplicates: 0, pitchlist_only: 0, pitchlist_expired: 0, pitchlist_withdrawn: 0 };
+  const synced = [], seen = new Set(), byKey = new Map();
+  for (const item of payload.rows) {
+    const row = toPitchListRow(item, today);
+    if (!row) { summary.rejected++; continue; }
+    if (ended(row, today)) { summary.expired++; continue; }
+    const same = [text(row.event_name), text(row.location), row.event_start, urlKey(row.application_url)].join('|');
+    if (seen.has(same)) { summary.duplicates++; continue; }
+    seen.add(same); synced.push(row);
+    for (const key of keysOf(row)) { if (!byKey.has(key)) byKey.set(key, []); byKey.get(key).push(row); }
+  }
+  const withdrawn = new Set((payload.retired || []).flatMap(r => r.keys || []).map(urlKey).filter(Boolean));
+  const claimed = new Set(), kept = [];
+  for (const legacy of legacyRows) {
+    const keys = keysOf(legacy), matches = [...new Set(keys.flatMap(k => byKey.get(k) || []))];
+    if (matches.length) {
+      const target = matches.length === 1 ? matches[0] : matches.find(m => m.event_start && m.event_start === legacy.event_start);
+      if (target && !claimed.has(target)) { claimed.add(target); target.findpitches_id = target.id; target.id = legacy.id; summary.pitchlist_updated++; }
+      else summary.pitchlist_duplicates++;
+      continue;
+    }
+    if (keys.some(k => withdrawn.has(k))) { summary.pitchlist_withdrawn++; continue; }
+    if (ended(legacy, today)) { summary.pitchlist_expired++; continue; }
+    kept.push(legacy); summary.pitchlist_only++;
+  }
+  summary.synced = synced.length;
+  return { rows: [...synced, ...kept], summary };
+}
+
+export function usableExport(payload, nowMs) {
+  const built = Date.parse(payload?.built_at);
+  return Boolean(payload) && payload.schema === EXPORT_SCHEMA && Array.isArray(payload.rows) && payload.rows.length >= MIN_ROWS
+    && Number.isFinite(built) && nowMs - built <= MAX_AGE_MS && built - nowMs <= 300000;
+}
+
+let memo = null;
+// The catalogue the search serves: {rows, total, updated, source, synced, summary}.
+export async function loadCatalogue(env, now = new Date(), legacy = opportunitySnapshot) {
+  let payload = null;
+  try { payload = await env?.PITCHLIST_ACCESS_KV?.get(EXPORT_KEY, { type: 'json', cacheTtl: 300 }); } catch { payload = null; }
+  if (!usableExport(payload, now.getTime())) return { rows: legacy.rows, total: legacy.total, updated: legacy.exported_at, source: legacy.source, synced: false };
+  const today = londonDay(now), key = `${payload.built_at}|${today}|${legacy.exported_at}`;
+  if (memo?.key !== key) {
+    const merged = mergeCatalogue(payload, legacy.rows, today);
+    memo = { key, value: { rows: merged.rows, total: merged.rows.length, updated: payload.catalogue_as_of || payload.built_at, source: 'findpitches.com catalogue and PitchList listings', synced: true, summary: merged.summary } };
+  }
+  return memo.value;
+}
