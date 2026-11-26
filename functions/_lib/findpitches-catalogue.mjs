@@ -1,23 +1,25 @@
 // PitchList UK's catalogue: FindPitches' UK listings, merged with PitchList's own published listings.
 //
-// One-way. findpitches.com writes the UK listings it serves into this project's KV once an hour (key
-// findpitches:uk:catalogue). PitchList only reads that value, and never writes anything back to FindPitches.
+// One-way. findpitches.com writes the UK listings it serves once an hour into a KV namespace used for nothing else
+// (findpitches-pitchlist-catalogue, binding PITCHLIST_CATALOGUE_KV here; key findpitches:uk:catalogue). PitchList only
+// reads that value, and never writes anything back to FindPitches.
 //
 // Safety: if the export is missing, unreadable, smaller than MIN_ROWS or more than 7 days old, PitchList serves its own
 // listings (functions/_data/opportunities.mjs) exactly as before. A failed, incomplete or empty upstream therefore never
 // empties or shrinks the catalogue.
 //
 // Merge rules:
-// - A FindPitches listing is mapped to PitchList's fields. Coordinates come from FindPitches when it has proved them,
-//   otherwise from PitchList's own place and county centroids (geo-radius.rowCoordinates), exactly as for PitchList's
-//   own listings.
+// - A FindPitches listing is mapped to PitchList's fields. It carries coordinates only where FindPitches has proved a
+//   location at place level or better (venue and address as exact, place as place); nothing is derived from names or
+//   county centroids, so PitchList's postcode-radius rules (exact and place only) are unchanged. Other listings are found
+//   by county, keyword and "Any distance". Confidence is left unrated: FindPitches has no such evidence.
 // - A PitchList listing that FindPitches also has (same organiser or application page) is replaced by FindPitches'
-//   fresh copy, which keeps the PitchList id, so saved shortlists keep working.
+//   fresh copy, which keeps the PitchList id (saved shortlists keep working), PitchList's own confidence rating, and
+//   PitchList's own coordinates where FindPitches has none at place level or better.
 // - A PitchList-only listing stays unless its event has ended, or FindPitches has since withdrawn a listing for the
 //   same page.
 // - Listings whose event has ended are left out. Undated (standing or recurring) listings never expire by date.
 import { opportunitySnapshot } from '../_data/opportunities.mjs';
-import geo from '../../operations/opportunity-pipeline/lib/geo-radius.js';
 
 export const EXPORT_KEY = 'findpitches:uk:catalogue';
 export const EXPORT_SCHEMA = 'findpitches-pitchlist-export-v1';
@@ -27,7 +29,8 @@ const MIN_ROWS = 100, MAX_AGE_MS = 7 * 864e5, FRESH_DAYS = 30;
 const ROUTE = { market: 'market', christmas_market: 'christmas_market', food_festival: 'food_festival', street_trading: 'street_trading_pitch', festival: 'festival', show: 'show', event: 'event', concession: 'concession' };
 const SELLS = { food: 'food vendors', craft: 'craft traders', market: 'market stallholders', general: 'general traders' };
 const ORGANISER = { council: 'local_council' };
-const AREA_CONFIDENCE = { exact: 'exact', place: 'inferred', area: 'broad' };
+const PRECISION = { venue: 'exact', address: 'exact', place: 'place' };
+const COORDINATE_FIELDS = ['latitude', 'longitude', 'coordinate_source', 'coordinate_precision', 'coordinate_label', 'area_confidence'];
 
 export const londonDay = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(now);
 
@@ -63,7 +66,7 @@ export function toPitchListRow(r, today) {
     last_checked: checked,
     freshness_status: fresh ? 'fresh' : 'aging',
     freshness_age_days: age ?? '',
-    confidence: fresh ? 'high' : 'medium',
+    confidence: '',
     quality_status: 'customer_ready',
     publishable: true,
     route_type: ROUTE[type] || '',
@@ -78,19 +81,18 @@ export function toPitchListRow(r, today) {
     application_url: r.application_url || r.source_url,
     source_url: r.source_url || r.application_url
   };
-  const lat = r.location?.lat, lng = r.location?.lng;
-  const coords = Number.isFinite(lat) && Number.isFinite(lng)
-    ? { latitude: lat, longitude: lng, source: 'findpitches', precision: ['venue', 'address'].includes(r.location?.precision) ? 'exact' : r.location?.precision === 'place' ? 'place' : 'area', label: row.location }
-    : geo.rowCoordinates(row);
+  // Only FindPitches' own proved coordinates, and only at place level or better. Undefined, not '', otherwise: the
+  // search reads Number('') as 0, which would place a listing at 0,0.
+  const lat = r.location?.lat, lng = r.location?.lng, precision = PRECISION[r.location?.precision];
+  const coords = Number.isFinite(lat) && Number.isFinite(lng) && precision;
   return {
     ...row,
-    area_confidence: coords ? AREA_CONFIDENCE[coords.precision] || 'region' : 'region',
-    // Undefined, not '': the search reads Number('') as 0, which would place a listing at 0,0.
-    latitude: coords ? coords.latitude : undefined,
-    longitude: coords ? coords.longitude : undefined,
-    coordinate_source: coords ? coords.source : '',
-    coordinate_precision: coords ? coords.precision : '',
-    coordinate_label: coords ? coords.label : ''
+    area_confidence: !coords ? 'region' : precision === 'exact' ? 'exact' : 'inferred',
+    latitude: coords ? lat : undefined,
+    longitude: coords ? lng : undefined,
+    coordinate_source: coords ? 'findpitches' : '',
+    coordinate_precision: coords ? precision : '',
+    coordinate_label: coords ? row.location : ''
   };
 }
 
@@ -113,7 +115,12 @@ export function mergeCatalogue(payload, legacyRows, today) {
     const keys = keysOf(legacy), matches = [...new Set(keys.flatMap(k => byKey.get(k) || []))];
     if (matches.length) {
       const target = matches.length === 1 ? matches[0] : matches.find(m => m.event_start && m.event_start === legacy.event_start);
-      if (target && !claimed.has(target)) { claimed.add(target); target.findpitches_id = target.id; target.id = legacy.id; summary.pitchlist_updated++; }
+      if (target && !claimed.has(target)) {
+        claimed.add(target); target.findpitches_id = target.id; target.id = legacy.id; target.confidence = legacy.confidence || '';
+        // PitchList's own location for this listing stays unless FindPitches has proved one at place level or better.
+        if (!target.coordinate_precision && legacy.coordinate_precision) for (const f of COORDINATE_FIELDS) target[f] = legacy[f];
+        summary.pitchlist_updated++;
+      }
       else summary.pitchlist_duplicates++;
       continue;
     }
@@ -135,7 +142,7 @@ let memo = null;
 // The catalogue the search serves: {rows, total, updated, source, synced, summary}.
 export async function loadCatalogue(env, now = new Date(), legacy = opportunitySnapshot) {
   let payload = null;
-  try { payload = await env?.PITCHLIST_ACCESS_KV?.get(EXPORT_KEY, { type: 'json', cacheTtl: 300 }); } catch { payload = null; }
+  try { payload = await env?.PITCHLIST_CATALOGUE_KV?.get(EXPORT_KEY, { type: 'json', cacheTtl: 300 }); } catch { payload = null; }
   if (!usableExport(payload, now.getTime())) return { rows: legacy.rows, total: legacy.total, updated: legacy.exported_at, source: legacy.source, synced: false };
   const today = londonDay(now), key = `${payload.built_at}|${today}|${legacy.exported_at}`;
   if (memo?.key !== key) {
