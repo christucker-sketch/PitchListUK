@@ -307,6 +307,17 @@ test('browser assets preserve defaults, recovery guidance, hidden state and gene
   assert.match(sourceJs, /postcode-resolution-notice[\s\S]+?\$\{esc\(/);
   assert.match(sourceCss, /\[hidden\]\{display:none!important\}/);
   // The legal release changed database.js (checkout choice and tick boxes) and bumped its cache version.
-  assert.match(sourceHtml, /database\.js\?v=20261126-1/);
-  assert.match(publicHtml, /database\.js\?v=20261126-1/);
+  assert.match(sourceHtml, /database\.js\?v=20261127-1/);
+  assert.match(publicHtml, /database\.js\?v=20261127-1/);
+  // A search that fails says why: every search the page starts catches its error (no "Searching" left on screen).
+  assert.match(sourceJs, /event\.preventDefault\(\);\s*runSearch\(\)\.catch\(showSearchError\);/);
+  assert.match(sourceJs, /runSearch\(\{ append: true \}\)\.catch\(showSearchError\);/);
+  assert.match(sourceJs, /\.then\(runSearch\)\s*\.catch\(showSearchError\);/);
+  assert.doesNotMatch(sourceJs, /runSearch\([^)]*\);\s*\n/);
+  assert.match(sourceJs, /'postcode_not_found' \? 'Postcode not found'/);
+  assert.match(sourceJs, /'postcode_lookup_unavailable' \? 'Postcode search unavailable'/);
+  // "1 mile", otherwise "N miles", wherever a distance is written.
+  const milesText = new Function(sourceJs.match(/const milesText = [^\n]+/)[0] + '\nreturn milesText;')();
+  assert.deepEqual([1, 2, 0.4, 1.5, 14].map(milesText), ['1 mile', '2 miles', '0.4 miles', '1.5 miles', '14 miles']);
+  assert.doesNotMatch(sourceJs, /\} miles from/);
 });

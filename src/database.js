@@ -183,6 +183,9 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   "'": '&#39;'
 }[char]));
 
+// "1 mile", otherwise "N miles".
+const milesText = miles => `${miles} ${Number(miles) === 1 ? 'mile' : 'miles'}`;
+
 function dateRange(row) {
   if (!row.event_start) return 'Dates vary';
   const start = formatDate(row.event_start);
@@ -514,7 +517,7 @@ function renderSubscriberControls(account, status) {
   });
   subscriberAccess.querySelector('[data-clear-access]').addEventListener('click', () => {
     clearStoredAccess();
-    runSearch();
+    runSearch().catch(showSearchError);
   });
 }
 
@@ -602,11 +605,11 @@ function renderResults(rows) {
     const isSaved = selected.has(key);
     const preciseDistance = latestData && latestData.postcode_distance_ready && ['exact', 'place'].includes(row.coordinate_precision);
     const distance = row.distance_miles !== null && row.distance_miles !== undefined && preciseDistance
-      ? (row.coordinate_precision === 'exact' ? `${row.distance_miles} miles from searched postcode (straight line)` : `About ${Math.max(1, Math.round(row.distance_miles))} miles from searched postcode (straight line, town-level location)`)
+      ? (row.coordinate_precision === 'exact' ? `${milesText(row.distance_miles)} from searched postcode (straight line)` : `About ${milesText(Math.max(1, Math.round(row.distance_miles)))} from searched postcode (straight line, town-level location)`)
       : latestData && latestData.postcode_distance_ready && row.coordinate_precision === 'area'
         ? `${row.county || row.region || row.coordinate_label} area match`
         : row.distance_miles !== null && row.distance_miles !== undefined && row.coordinate_label
-          ? `${row.distance_miles} miles from ${row.coordinate_label}`
+          ? `${milesText(row.distance_miles)} from ${row.coordinate_label}`
           : '';
     const meta = distance ? [distance, ...chips(row)] : chips(row);
     const lockedCopy = row.locked ? `Preview hides source and application route${row.source_host ? ` from ${row.source_host}` : ''}.` : 'Source and application route unlocked.';
@@ -727,10 +730,14 @@ async function runSearch({ append = false } = {}) {
     latestRows = [];
     resultsEl.innerHTML = '<div class="cloud-empty"><strong>Searching</strong><span>Checking the protected PitchList pitch finder...</span></div>';
   }
-  const response = await fetch(`/api/customer-opportunities/search?${params.toString()}`, { cache: 'no-store' });
+  const unreachable = 'The pitch finder could not be reached just now. Please try again shortly.';
+  let response;
+  try { response = await fetch(`/api/customer-opportunities/search?${params.toString()}`, { cache: 'no-store' }); }
+  catch { throw Object.assign(new Error(unreachable), { code: 'search_unavailable' }); }
   const text = await response.text();
-  const data = JSON.parse(text);
-  if (!response.ok) throw new Error(data.message || 'Search failed');
+  let data = null;
+  try { data = JSON.parse(text); } catch { /* not JSON: an outage page */ }
+  if (!response.ok || !data) throw Object.assign(new Error(data?.message || unreachable), { code: data?.error || 'search_unavailable' });
   trackEvent('database_search', analyticsSearchProperties(params, data));
   const mergedRows = append ? [...latestRows, ...(data.rows || [])] : (data.rows || []);
   latestRows = mergedRows;
@@ -740,14 +747,24 @@ async function runSearch({ append = false } = {}) {
   renderResults(mergedRows);
 }
 
+// A search that cannot run says why instead of leaving "Searching" on screen: an unknown postcode, a postcode lookup
+// that is down for a moment, or the pitch finder itself unreachable.
+function showSearchError(err) {
+  const title = err?.code === 'postcode_not_found' ? 'Postcode not found'
+    : err?.code === 'postcode_lookup_unavailable' ? 'Postcode search unavailable'
+      : 'Pitch finder unavailable';
+  statusEl.querySelector('.postcode-resolution-notice')?.remove();
+  resultsEl.innerHTML = `<div class="cloud-empty error"><strong>${esc(title)}</strong><span>${esc(err?.message || 'Search failed')}</span></div>`;
+}
+
 form.addEventListener('submit', event => {
   event.preventDefault();
-  runSearch();
+  runSearch().catch(showSearchError);
 });
 
 resultsEl.addEventListener('click', event => {
   if (event.target.closest('[data-load-more]')) {
-    runSearch({ append: true });
+    runSearch({ append: true }).catch(showSearchError);
     return;
   }
   const button = event.target.closest('[data-shortlist-key]');
@@ -834,7 +851,5 @@ Promise.resolve()
   .then(verifyReturnedAccessToken)
   .then(applyInboundSearchParams)
   .then(runSearch)
-  .catch(err => {
-  resultsEl.innerHTML = `<div class="cloud-empty error"><strong>Pitch finder unavailable</strong><span>${esc(err.message)}</span></div>`;
-  });
+  .catch(showSearchError);
 renderShortlist();
