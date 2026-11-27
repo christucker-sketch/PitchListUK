@@ -5,6 +5,8 @@
 import { normalise, contentHash, decide, nextCheck, sha256, addDays, CONTENT_FIELDS, RECHECK_DAYS, USABLE_STATES, HISTORICAL_ORIGINS, sameTitle, DIRECT_ORIGIN, detailsOf } from './model.mjs';
 import { directListingId, duplicateCandidates } from './direct.mjs';
 
+const MYCELIUM_ORIGIN = 'mycelium';
+
 const q = (db, sql, ...values) => db.prepare(sql).bind(...values);
 const HOUR = 3600000;
 // A producer re-delivery only counts as fresher evidence if it moves the
@@ -88,6 +90,11 @@ export async function upsertListing(db, candidate, now) {
   // (or by an operator). A discovered record of the same opportunity, including
   // the record of a listing the submission took over, changes nothing.
   if (existing && existing.origin === DIRECT_ORIGIN) return { id: existing.id, outcome: 'superseded' };
+  // Mycelium (Chris, 27 Nov 2026): its records add listings of their own and keep those up to date. A Mycelium
+  // record that matches a listing another source holds (the producer, an organiser, a historical import) never
+  // changes it, never takes it over and never closes it: the match only tells Mycelium the opportunity is known.
+  if (existing && listing.origin === MYCELIUM_ORIGIN && existing.origin !== MYCELIUM_ORIGIN)
+    return { id: existing.id, outcome: 'known_elsewhere' };
 
   if (!existing) {
     let id = requestedId ?? 'ent_' + (await sha256(listing.url_key + '|' + listing.title_key)).slice(0, 32);
