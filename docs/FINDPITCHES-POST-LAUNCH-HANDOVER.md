@@ -4,6 +4,72 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 27 November 2026, 10:10 UTC: FindPitches customer fixes live (mobile homepage width, no Release B links while it is off, US wording)
+
+Approved by Chris after OpenClaw's verification of the 26 November releases. He asked for these three defects only: no other development, and nothing on Mycelium, PitchList or Release B.
+
+**Site (09:55 UTC):** version **`d678ab93-1e94-4b49-92bc-ccb657554c00`** at 100%, from an LF export of `536c71be`. That is branch `findpitches/customer-fixes-2026-11-27` = production source `c3bb115f` + commits `dbc4515c`, `c3c06f99`, `536c71be`.
+- **NEW PRODUCTION SOURCE:** build future site fixes on `findpitches/customer-fixes-2026-11-27`.
+- **Release:** no binding or setting changed (`compare-versions` clean). Five static files changed: `index.html`, `shell.js`, `pages/index.js`, `pages/opportunity.js`, `pages/seo.js`.
+- **Rollback:** `npx wrangler@4 versions deploy "c794f34a-aeed-4cd4-84c1-09daa928e590@100%" --name findpitches-v3-customer-production --yes`.
+
+**1. Mobile homepage overflow:**
+- **The cause was not the reel.** `.col.up` is 2,308 px wide but is clipped by `.reel` (`overflow:hidden`).
+  - The page was widened to 722 px by the "Coming up" country row `.tabs`: 8 buttons in one 706 px row. As a flex item of `.bhead`, it could not shrink below its content.
+  - It now fits the screen and scrolls sideways within itself (`max-width:100%; overflow-x:auto`, buttons `flex:none; white-space:nowrap`). It is unchanged on wide screens.
+- **A second, 1 px overflow at 320 px (with a scrollbar):** the open FAQ question's "+" marker was stretched to the height of a two-line question, and its 45° turn reached past the edge. It now stays one line tall (`align-self:flex-start`).
+- Nothing is hidden page-wide; the reel and its animation are unchanged.
+- **Real browser (headless Chrome), document width equals client width:**
+
+  | Viewport | Client width | Document width | Before (document) |
+  |---|---|---|---|
+  | 320 | 305 | 305 | 722 |
+  | 375 | 360 | 360 | 722 |
+  | 390 | 375 | 375 | 722 |
+  | 768 | 753 | 753 | 753 |
+  | 1440 | 1425 | 1425 | 1425 |
+
+  Phone emulation at 320 and 390 also fits. The last country is reachable by scrolling the row, and the reel animation runs at every width.
+
+**2. Links to unreleased pages:**
+- **Verified as Release B:**
+  - the seven destinations are Release B's direct-submission pages (`SUPPLY_PAGES`) and organiser legal documents (`LEGAL_PAGES.on`);
+  - the Worker returns 404 for them unless `V3_DIRECT_SUBMISSIONS` is on;
+  - every link to them was already marked (`supply-only`, `data-track="advertise_cta"`, `advertise-band`) and hidden by CSS under `data-supply="off"`.
+
+  Hidden links were still in the HTML and the rendered DOM, so link checkers and crawlers followed them.
+- **Fix, using the same switch:**
+  - while it is off, the Worker removes the address from any link to those pages in served HTML (`withoutSupplyLinks`);
+  - the links the browser draws (nav, footer, listing and SEO page promos) get no address (`FP.supplyHref`);
+  - each link keeps its place and stays hidden;
+  - with the switch on, nothing is removed.
+- **Verified in production:** 0 links to them on `/`, `/finder.html`, `/uk/`, `/us/`, a listing page, pricing, organisers, privacy and terms, and nothing visible without an address.
+- **Verified locally with the switch on:** the pages return 200 and every link is back (the homepage links to all seven).
+- Release B's prepared pages and code are untouched and still 404 in production.
+
+**3. US country wording:** the homepage country list said "ZIP Code · miles · USD" for the US, which has no postcode or distance search.
+- A live country without radius search now shows its search, "Place or state · USD". This is the same, already translated wording as the US search box.
+- The UK is unchanged ("Postcode · miles · GBP"), and coming-soon countries are unchanged.
+- Automatic switching is unchanged: a ZIP Code switches to the US and a UK postcode back, both checked in a real browser.
+
+**Tested before release:**
+- the exact Worker and static files run locally in Node (in-memory customer database, a copy of the live snapshot, no secrets), checked with the switch off and on;
+- site suite 660/669, with the same 9 failures as the production source `c3bb115f` run the same morning;
+  - the 9th, "deliveries survive failures" (Release B delivery retries), started failing on the unchanged production source between 26 and 27 November. It depends on the date or time, not on this change.
+
+**Unchanged in production:**
+- the 20 baseline paths, including Release B's 404s;
+- Kent 49, ME15 6DA within 25 mi 62 (same IDs) and US "Texas" 145, identical before and after;
+- the UK postcode search in the browser: 62 results, nearest first, 8 map pins;
+- the Pro fix, privacy 1.0 and health `production_public`;
+- the 10:00 hourly PitchList export ran on the new version (`unchanged`, as at 08:00 and 09:00).
+
+**Evidence:** `findpitches-private\customer-fixes-2026-11-27\`:
+- `deploy-site-fixes.sh` and its logs;
+- `fix-check.mjs`, `local-site.mjs`, `measure*.mjs`;
+- `browser\local-off*`, `local-on*`, `prod-d678ab93*`;
+- the suites.
+
 ## Update, 27 November 2026, 08:45 UTC: PitchList search fixes live (failed searches say why; "1 mile")
 
 Approved by Chris: "Approved to fix the two remaining PitchList postcode search defects only". Nothing else changed: the FindPitches site and the catalogue are untouched.
