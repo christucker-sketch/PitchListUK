@@ -4,6 +4,31 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 27 November 2026, evening: Mycelium connected to the catalogue; first five Mycelium listings live (approved by Chris)
+- **Catalogue rule.**
+  - The catalogue Worker `findpitches-catalogue` now runs **`d095fa7f-f7fc-4d75-8969-9521ee1cde83`**.
+  - It was built from an LF export of `71caf410` on local branch `findpitches/catalogue-mycelium`: the live source
+    `2dd77684` plus one rule. A record from the existing `mycelium` pipeline slot that matches a listing another source
+    holds returns `known_elsewhere` and changes nothing; it never takes the listing over and never closes it.
+  - Tests: `tests/findpitches-catalogue/mycelium.test.mjs`. The suite is 85/87; the same two tests fail on `2dd77684`.
+- **Settings.**
+  - The only binding change is the new secret `CATALOGUE_MYCELIUM_TOKEN` (compared by name with `7d3f882b`).
+  - The token is kept on the PC outside every repository.
+  - Health 200; unauthenticated `/ingest` 401.
+- **Before.** D1 bookmark `00000c4c-00000000-00005130-d9544e54f6d1ff71d66e9d1db4215757`: 9,068 listings, 3,061 published.
+- **First write.**
+  - A dry run of the real `/ingest` route on a copy of production's listings predicted 5 inserts and 0 changes to other
+    listings.
+  - The live receipt matched: 5 accepted, 5 inserted. Production is now 9,073 listings, 3,066 published.
+  - The five: Whitby, Helmsley and Pickering market pitches (North Yorkshire Council), Cheltenham Craft Market and
+    Cheltenham Farmers Market (Cotswold Markets).
+  - They reach the site at the next 30-minute snapshot and PitchList at the hourly sync.
+- **Not enabled:** unattended Mycelium delivery (a separate approval). The Pi's producer delivery is unchanged.
+- **Rollback.**
+  - Code: `npx wrangler@4 versions deploy "7d3f882b-1049-4bf4-a381-f3b6df9a41a6@100%" --name findpitches-catalogue --yes`.
+  - Listings: suppress the five `origin='mycelium'` rows by id.
+- **Details:** `findpitches-private/mycelium-design/phase-2/OPERATION-CONTINUOUS-DISCOVERY-2026-11-27.md`.
+
 ## Update, 27 November 2026, 13:35 UTC: legacy V3 retired; Pi alert flapping fixed (both live)
 
 **Done and verified.** It supersedes "Status: prepared" in the 12:30 entry below; the details are there.
