@@ -30,6 +30,10 @@ const CSP_TURNSTILE=CSP.replace("script-src 'self'","script-src 'self' https://c
 export const SUPPLY_PAGES={'/advertise-a-pitch/':'advertise-a-pitch.html','/advertise-a-pitch/ev-charging-stations/':'advertise-ev-charging.html','/advertise-a-pitch/car-parks-retail-and-business-parks/':'advertise-commercial-sites.html',
   '/advertise-a-pitch/pubs-and-hospitality/':'advertise-pubs-hospitality.html','/advertise-a-pitch/markets-and-events/':'advertise-markets-events.html','/advertise-a-pitch/hosting-traders-on-your-site/':'advertise-hosting-guide.html','/us/advertise-vendor-space/':'advertise-us.html'};
 const SUBMIT_PAGE='/advertise-a-pitch/submit/';
+// While direct submissions are off these pages are 404, so a served page carries no link to them: each such link keeps
+// its place (hidden by data-supply="off") without an address. With the switch on, nothing is removed.
+const SUPPLY_LINKS=new Set([...Object.keys(SUPPLY_PAGES),SUBMIT_PAGE,...Object.keys(LEGAL_PAGES.on).filter(p=>!Object.hasOwn(LEGAL_PAGES.off,p))]);
+export const withoutSupplyLinks=markup=>markup.replace(/\shref="([^"]*)"/g,(m,href)=>SUPPLY_LINKS.has(href.replace(/^\/lang\/(?:de|fr)(?=\/)/,'').split(/[?#]/)[0])?'':m);
 const headers={'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Strict-Transport-Security':'max-age=31536000','X-Robots-Tag':'noindex, nofollow','Cache-Control':'private, no-store'};
 // Static files keep the asset store's own Cache-Control (browsers cache them and revalidate each use, so a release is
 // picked up at once); 'private, no-store' is for pages and API responses. Adding both gave a contradictory header.
@@ -255,6 +259,7 @@ async function html(request,env,now) {
   if(!production(env))robots='noindex,nofollow';
   markup=markup.replace(/<meta\s+name="robots"[^>]*>/gi,'').replace('<head>',`<head><base href="${lr.prefix}/"><meta name="fp-language" content="${lang}"><meta name="fp-localisation-enabled" content="${env.V3_LOCALISATION_ENABLED!=='false'}"><meta name="fp-localisation-indexable" content="${env.V3_LOCALISATION_INDEXABLE==='true'}"><meta name="fp-environment" content="${env.V3_CUSTOMER_MODE}"><meta name="fp-route-query" content="${esc(routeQuery)}">`+meta+`<meta name="robots" content="${robots}">`);
   if(supply&&(Object.hasOwn(SUPPLY_PAGES,path)||path===SUBMIT_PAGE))await countPageView(env,request,path,now);
+  if(!supply)markup=withoutSupplyLinks(markup);
   return text(markup,200,{'Content-Type':'text/html; charset=utf-8','X-Robots-Tag':robots,'Content-Language':lang,...(template==='advertise-submit.html'?{'Content-Security-Policy':CSP_TURNSTILE}:{})});
 }
 

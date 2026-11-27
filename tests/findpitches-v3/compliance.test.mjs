@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import worker from '../../platform/findpitches-v3/customer-worker.mjs';
+import worker, { withoutSupplyLinks } from '../../platform/findpitches-v3/customer-worker.mjs';
 import { rateLimit, rateLimitSecret } from '../../platform/findpitches-v3/customer-security.mjs';
 import { requestLogin, issueChallenge, consumeChallenge } from '../../platform/findpitches-v3/customer-auth.mjs';
 import { retentionTick, recordAcceptance, queueContractNotices, billingNoticeTick, coolingOff, coolingOffCancel, createInboxItem, inboxNotifyTick } from '../../platform/findpitches-v3/customer-compliance.mjs';
@@ -220,6 +220,22 @@ test('with the switch off the site is today\'s site: organisers page, no supply 
   assert.match(css, /html:not\(\[data-supply="off"\]\) \.supply-off\{display:none!important\}/);
   const home = fs.readFileSync(new URL('../../web/findpitches-v3-web/public/index.html', import.meta.url), 'utf8');
   assert.match(home, /<div class="supply-off"[^>]*><a class="btn btn-flag" href="organisers.html">List your event<\/a>/, 'the original organiser section is kept for the off state');
+  // While off, no served page links to a page that is not there: the links keep their place (hidden) without an
+  // address. With the switch on they are links again, with nothing removed.
+  const supplyLink = /href="(?:\/lang\/(?:de|fr))?\/(?:advertise-a-pitch\/|us\/advertise-vendor-space\/|submission-terms\/|organiser-privacy\/)/;
+  for (const p of ['/', '/pricing/', '/organisers.html', '/privacy/', '/terms/']) { const r = await get(off, p); assert.equal(r.status, 200, p); assert.doesNotMatch(await r.text(), supplyLink, p); }
+  const homeOn = await (await get(on, '/')).text();
+  for (const p of ['/advertise-a-pitch/', '/advertise-a-pitch/markets-and-events/', '/advertise-a-pitch/hosting-traders-on-your-site/', '/advertise-a-pitch/ev-charging-stations/',
+    '/advertise-a-pitch/car-parks-retail-and-business-parks/', '/advertise-a-pitch/pubs-and-hospitality/']) assert.ok(homeOn.includes(`href="${p}"`), 'on: ' + p);
+  assert.equal(withoutSupplyLinks('<a href="/advertise-a-pitch/markets-and-events/" class="x">a</a><a href="/terms/">t</a><a href="/lang/de/submission-terms/">s</a><a href="/advertise-a-pitch/submit/?x=1">f</a>'),
+    '<a class="x">a</a><a href="/terms/">t</a><a>s</a><a>f</a>');
+  // Links the browser draws (navigation, footer, listing and SEO pages) carry an address only while the pages exist.
+  for (const file of ['shell.js', 'pages/opportunity.js', 'pages/seo.js']) {
+    const js = fs.readFileSync(new URL('../../web/findpitches-v3-web/public/assets/js/' + file, import.meta.url), 'utf8');
+    assert.doesNotMatch(js, /href="\/(?:advertise-a-pitch|submission-terms|organiser-privacy|us\/advertise-vendor-space)/, file);
+    if (file === 'shell.js') assert.match(js, /const supplyHref = FP\.supplyHref = path => document\.documentElement\.dataset\.supply === 'off' \? '' : ` href="\$\{path\}"`;/);
+    else assert.match(js, /\$\{FP\.supplyHref\(/, file);
+  }
 });
 
 test('report notifications survive mail failures (retried, never lost) and respect the daily cap', async t => {

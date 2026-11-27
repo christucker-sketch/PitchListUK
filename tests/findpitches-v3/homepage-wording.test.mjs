@@ -28,6 +28,11 @@ test('homepage: UK postcode wording, no ZIP Code, distance or "near you" claims'
   assert.match(page, /translateUI\("Place or \{0\}",\[m\.region_label\.singular\]\)/);
   assert.match(page, /translateUI\('Town or '\)\+m\.region_label\.singular/);
   assert.doesNotMatch(page, /'3\.8 mi'/);
+  // The country list: a live country without postcode search (the US) offers place or state, not 'ZIP Code · miles'.
+  assert.ok(page.includes(`m.launch_status==='live'&&!(m.search&&m.search.radius)?esc(translateUI("Place or {0}",[m.region_label.singular]))`));
+  // The country row scrolls within itself on a narrow screen instead of widening the page (27 Nov 2026).
+  assert.ok(html.includes('.tabs{display:inline-flex;max-width:100%;overflow-x:auto;'));
+  assert.ok(html.includes('.tabs button{flex:none;white-space:nowrap;'));
   // The ZIP-to-country switch still works and still says so.
   assert.match(page, /Use a postcode or ZIP Code from another country and we’ll switch\./);
 });

@@ -89,8 +89,9 @@ test('a release build refuses while anything blocks publication; a check never w
 
 test('linked from the footer, sign-in, pricing, the organiser form and the manage page; the form separates terms from the privacy notice', () => {
   const shell = read('assets/js/shell.js');
-  for (const p of ['/privacy/', '/terms/', '/submission-terms/', '/privacy/#cookies-and-similar-technologies']) assert.ok(shell.includes(`href="${p}"`), 'footer ' + p);
-  assert.match(shell, /<span class="supply-only">· <a href="\/submission-terms\/">Advertising terms<\/a><\/span>/, 'advertising terms only with Phase 2');
+  for (const p of ['/privacy/', '/terms/', '/privacy/#cookies-and-similar-technologies']) assert.ok(shell.includes(`href="${p}"`), 'footer ' + p);
+  // The advertising terms exist only with Phase 2, so the link carries its address only then (supplyHref).
+  assert.match(shell, /<span class="supply-only">· <a\$\{supplyHref\('\/submission-terms\/'\)\}>Advertising terms<\/a><\/span>/, 'advertising terms only with Phase 2');
   assert.ok(read('legal-privacy.html').includes('id="cookies-and-similar-technologies"'));
   assert.match(read('pricing.html'), /href="\/terms\/"/);
   const form = read('advertise-submit.html');

@@ -103,7 +103,8 @@ async function applyLocale(code,opts={}){
   if(!opts.keepBoard) renderBoard(code);
   $('#ecountry').value = M[code].launch_status==='live' ? (MARKETS.find(x=>x.launch_status!=='live')||M[code]).code : code;
 }
-$('#clist').innerHTML=MARKETS.map(m=>uiHTML`<li><button type="button" data-c="${m.code}"><span class="code">${esc(m.display_code)}</span><span>${esc(m.name)}<small>${esc(m.postal.kind==='district'?translateUI('District'):m.postal.label)} · ${m.distance_unit==='mi'?'miles':'kilometres'} · ${esc(m.currency)}</small></span><span class="st ${m.launch_status==='live'?'live':''}">${m.launch_status==='live'?(m.opportunity_count!=null?m.opportunity_count+' live':translateUI('Live')):translateUI('Coming soon')}</span></button></li>`).join('');
+// A live country without postcode search (the US) shows what its search does: place or state, no distances.
+$('#clist').innerHTML=MARKETS.map(m=>uiHTML`<li><button type="button" data-c="${m.code}"><span class="code">${esc(m.display_code)}</span><span>${esc(m.name)}<small>${m.launch_status==='live'&&!(m.search&&m.search.radius)?esc(translateUI("Place or {0}",[m.region_label.singular])):esc(m.postal.kind==='district'?translateUI('District'):m.postal.label)+' · '+(m.distance_unit==='mi'?'miles':'kilometres')} · ${esc(m.currency)}</small></span><span class="st ${m.launch_status==='live'?'live':''}">${m.launch_status==='live'?(m.opportunity_count!=null?m.opportunity_count+' live':translateUI('Live')):translateUI('Coming soon')}</span></button></li>`).join('');
 $('#clist').addEventListener('click',e=>{const b=e.target.closest('[data-c]'); if(b) applyLocale(b.dataset.c);});
 $('#ecountry').innerHTML=MARKETS.map(m=>uiHTML`<option value="${m.code}">${esc(m.name)}${m.launch_status==='live'?translateUI(' (live now)'):''}</option>`).join('');
 
