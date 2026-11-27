@@ -33,6 +33,7 @@ test('homepage: UK postcode wording, no ZIP Code, distance or "near you" claims'
   // The country row scrolls within itself on a narrow screen instead of widening the page (27 Nov 2026).
   assert.ok(html.includes('.tabs{display:inline-flex;max-width:100%;overflow-x:auto;'));
   assert.ok(html.includes('.tabs button{flex:none;white-space:nowrap;'));
+  assert.ok(html.includes('.faq summary:after{content:"+";align-self:flex-start;'));
   // The ZIP-to-country switch still works and still says so.
   assert.match(page, /Use a postcode or ZIP Code from another country and we’ll switch\./);
 });
