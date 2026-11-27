@@ -233,7 +233,7 @@ test('with the switch off the site is today\'s site: organisers page, no supply 
   for (const file of ['shell.js', 'pages/opportunity.js', 'pages/seo.js']) {
     const js = fs.readFileSync(new URL('../../web/findpitches-v3-web/public/assets/js/' + file, import.meta.url), 'utf8');
     assert.doesNotMatch(js, /href="\/(?:advertise-a-pitch|submission-terms|organiser-privacy|us\/advertise-vendor-space)/, file);
-    if (file === 'shell.js') assert.match(js, /const supplyHref = FP\.supplyHref = path => document\.documentElement\.dataset\.supply === 'off' \? '' : ` href="\$\{path\}"`;/);
+    if (file === 'shell.js') assert.ok(js.includes("const supplyHref = FP.supplyHref = path => document.documentElement?.dataset?.supply === 'off' ? '' : ` href=\"${path}\"`;"));
     else assert.match(js, /\$\{FP\.supplyHref\(/, file);
   }
 });

@@ -6,7 +6,7 @@
   const api = () => FP.api;
   // A link to a direct-submissions page carries its address only while those pages exist (the Worker marks
   // <html data-supply="off"> until Phase 2 is live), so no page links to a missing one.
-  const supplyHref = FP.supplyHref = path => document.documentElement.dataset.supply === 'off' ? '' : ` href="${path}"`;
+  const supplyHref = FP.supplyHref = path => document.documentElement?.dataset?.supply === 'off' ? '' : ` href="${path}"`;
   const CFG = window.FP_CONFIG || {};
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
