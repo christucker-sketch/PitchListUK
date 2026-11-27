@@ -4,6 +4,78 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 27 November 2026, 12:30 UTC: Pi alert flapping fixed and legacy V3 retirement prepared (Chris runs the Pi and dashboard steps)
+
+Approved by Chris: "Option A and Option B1": fix the Pi alert checker and complete the planned V3 retirement. The constraints:
+- keep the V3 database, API Worker, configuration and rollback for at least four weeks;
+- the storage safeguard stays on;
+- no change to the catalogue delivery, either website, Mycelium or Release B.
+
+**Why (investigated 27 Nov, read-only):**
+- **What paused V3:** V3's D1 `findpitches-v3-shadow` reached its storage safeguard (`platform/findpitches-v3/storage-capacity.mjs`: protective stop at 9.7 GB of a 10 GB cap) on **24 Nov 10:30 UTC**. Its ingest has answered 503 `source_storage_protective_pause` since then.
+  - This was forecast in section 8 (V3 reaches 10 GB around 24 Nov); the retirement planned there had not been done.
+  - The safeguard worked: the database grew 150–175 MB a day before the pause and under 2 MB in total since. It is 9,703 MB, with about 297 MB left.
+- **Impact:**
+  - the last complete V3 delivery was 24 Nov 07:22–07:31 (2,964 records accepted, the "2,964 accepted" in the daily summary), and the last accepted batch was at 10:24;
+  - **production was not affected**: the Pi's catalogue delivery kept delivering about every 3 hours throughout, the site reads only the catalogue snapshot, and nothing queued on the Pi.
+- **Why the emails flapped (`fpd-alert-check`):**
+  - "stalled" was measured from the last attempt, with a 45-minute limit shorter than the runner's own 1-hour retry while failing, so every failed attempt "resolved" it;
+  - failed attempts carry the last success's counts forward, so the daily summary repeated old figures;
+  - a replay of 24 Nov with the old checker gives **22 emails in 11.5 hours** (PROBLEM and RESOLVED every hour); the new checker sends **1** (`replay-old.txt`, `replay-new.txt`).
+
+**1. Alert checker (Pi kit, `producer/fp-discovery-lab/deploy/`, commit `89221c68` on this branch):**
+- **Stalled:** no delivery attempt within the runner's own retry interval plus 30 min, which is 45 min healthy and 90 min while backing off.
+- **Failing:** two failed attempts in a row. The email gives the last attempt, the last successful delivery, the failures in a row and the age of the delivered data.
+- **Recovery:** only after two clear checks in a row. For a delivery problem it also needs a successful delivery after the problem started, so a failed attempt can never send RESOLVED.
+- **Reminders:** at most once a day; the daily summary counts as the reminder. When the last attempt failed, the summary shows the last success's figures as that success's, with its time.
+- **Catalogue (production) delivery:** the same checks, plus rejected records, a failing recheck poll, and the service enabled but not running (raised at once).
+- **Retirement is explicit:** a delivery is retired only when all three hold:
+  - it is marked in `/etc/fpd/retired/<unit>`;
+  - the unit is disabled;
+  - it is not running.
+
+  Its open problems then close once with a RETIRED email (never "resolved"), and it is no longer checked. A unit stopped or failed without the marker is still reported; a marked unit still enabled or running raises `retirement_conflict`. The self-repair never starts a marked unit, and `install.sh` leaves `fpd-v3-prune.timer` off when the marker exists.
+- **Unchanged:** immediate PROBLEM emails, quiet hours, the daily summary, the rate limit and the incident state (`/var/lib/fpd-alert/state.json`, survives restarts).
+- **Tests:** `deploy/pi-tests/alert-check.test.sh`, 93 pass (55 existing, adjusted for the new rules, plus the 24 Nov replay, stall and recovery, flapping, catalogue parity, retirement, and restart).
+
+**2. V3 retirement, prepared (`findpitches-private\v3-retirement-2026-11-27\`):**
+- **Pi (`pi-update\`):**
+  - `bash apply.sh --check` is a rehearsal: it checks the kit, the installed checker, the catalogue delivery and the timers, and runs the 93 tests on the Pi. It changes nothing.
+  - `sudo bash apply.sh` then:
+    1. installs the checker;
+    2. writes `/etc/fpd/retired/fpd-v3-delivery`;
+    3. runs `systemctl disable --now fpd-v3-delivery fpd-v3-prune.timer`;
+    4. verifies, and runs one alert check, which sends one RETIRED email.
+
+    It keeps the previous checker and the unit states in `/root/fpd-rollback-20261127`.
+  - It never touches discovery, the catalogue delivery, backups or configuration. Rehearsed off the Pi with stubs: 14/14, including stops on an unknown checker version, a stopped production delivery, a damaged copy, a second run, and undo.
+- **Cloudflare (dashboard, `CLOUDFLARE-SCHEDULES.md`):** delete only the cron triggers of the six V3 stage Workers:
+  - `acquisition` (`*/15 * * * *`) and `watch` (`0 * * * *`);
+  - `enrichment`, `eligibility`, `readiness` and `reconcile` (`* * * * *`).
+- **Verified first:**
+  - all nine V3 Workers bind only V3's D1, the R2 bucket `findpitches-v3-evidence` and V3 queues;
+  - production's only link to V3 is the site's `V3_READY_API` binding to `findpitches-v3-api-shadow`, which has no schedule, is unused in snapshot mode, and stays deployed;
+  - the catalogue and monitor have no V3 bindings.
+
+  Done in the dashboard because `wrangler triggers deploy` also rewrites the workers.dev and preview settings of Workers the V3 tooling deployed (section 8: do not redeploy them).
+- **Kept:**
+  - the V3 database (no delete, truncate, migration or archive) and the R2 bucket;
+  - the ingest, API and producer-download Workers;
+  - the queues;
+  - `/etc/fpd/v3-runner.json` and the Pi's V3 state;
+  - `V3_CAPACITY_GUARD_ENABLED`.
+
+  Keep them for at least four weeks.
+- **Undo:**
+  - **Pi:** `sudo bash undo.sh` restores both; `undo.sh checker` or `undo.sh v3` restores one.
+  - **Cloudflare:** add the same cron triggers back (values in `CLOUDFLARE-SCHEDULES.md`).
+  - Re-enabled V3 delivery fails again while its safeguard is on: expected.
+- **Cost (estimate from published Workers Paid allowances; the invoice was not visible):**
+  - V3's 9.7 GB of D1 storage is beyond the account's included 5 GB, about $3.50 a month. That continues until the database is deleted, which needs a separate decision after the four weeks.
+  - Its other usage is inside the included allowances: about 4.2 billion rows read and 4.4 million written a month, about 177,000 cron runs a month, and 5.78 GB in R2 against 10 GB free. So stopping the schedules saves little or nothing directly.
+  - No paid Serper searches since 13 Oct.
+- **Status:** prepared and tested; **not yet applied**. Verification after Chris runs it: `verify-after.mjs <time applied>` (read-only). The baseline from before is in `verify-after-2026-11-27T110026503Z.json`.
+
 ## Update, 27 November 2026, 10:10 UTC: FindPitches customer fixes live (mobile homepage width, no Release B links while it is off, US wording)
 
 Approved by Chris after OpenClaw's verification of the 26 November releases. He asked for these three defects only: no other development, and nothing on Mycelium, PitchList or Release B.
