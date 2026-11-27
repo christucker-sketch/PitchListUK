@@ -4,6 +4,41 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 27 November 2026, 13:35 UTC: legacy V3 retired; Pi alert flapping fixed (both live)
+
+**Done and verified.** It supersedes "Status: prepared" in the 12:30 entry below; the details are there.
+- **Pi (Chris, about 12:30 UTC):**
+  - `apply.sh --check` passed, then `sudo bash apply.sh`; 93/93 alert tests passed on the Pi both times;
+  - `fpd-v3-delivery` and `fpd-v3-prune.timer` are disabled and inactive, with `/etc/fpd/retired/fpd-v3-delivery` written;
+  - `fpd-catalogue-delivery` and `fpd-acquire.timer` are enabled and active;
+  - the last catalogue delivery was at 12:29 (2,883 of 2,883 accepted, 0 failures); the new checker reports no problems;
+  - rollback is kept in `/root/fpd-rollback-20261127`.
+- **Cloudflare (Claude, 12:44–12:46 UTC):** the cron triggers were removed from the six V3 stage Workers (acquisition, watch, enrichment, eligibility, readiness, reconcile) with `wrangler triggers deploy`:
+  - each config set `"crons": []` plus the Worker's own live `workers_dev: true` and `preview_urls: false` (checked before and after: workers.dev answers 401 from the Worker; preview gives 1042);
+  - no Worker version changed, including ingest and API.
+
+  Configs and log are in `findpitches-private\v3-retirement-2026-11-27\` (`cf-triggers-applied\`, `cf-triggers-restore\`, `cf-triggers.log`).
+- **Verified at 13:31 UTC (read-only; `verify-after-2026-11-27T133118060Z.json` against the 11:00 baseline):**
+  - **Production:**
+    - discovery and production delivery continue: the Pi delivered to the catalogue at 13:00:24 (1 changed, 1 newly published);
+    - snapshots rebuilt at 13:00 and 13:30;
+    - the PitchList hourly sync ran at 13:00:43 (`exported:579`, 10 updated).
+  - **V3:**
+    - the Pi has not called V3 since about 12:30 (its hourly 13:24 contact did not come);
+    - V3's 15-minute capacity samples stopped after the 12:45 slot, so its writers have stopped;
+    - the database is unchanged at 9,703,186,432 bytes; its 24-hour counters will fall over the next day.
+  - **Alerts:** legacy V3 no longer produces delivery emails. Alerting for real production failures, and the rule that a failed attempt never sends RESOLVED, are covered by the 93 tests, which ran on the Pi itself.
+- **Kept:**
+  - the V3 database, R2 bucket and queues;
+  - the ingest, API and producer-download Workers and `V3_CAPACITY_GUARD_ENABLED`;
+  - `/etc/fpd/v3-runner.json` and the Pi's V3 state.
+
+  Keep them **until at least 25 December 2026**; deleting the database needs a separate decision. Until then it costs about $3.50 a month in D1 storage.
+- **Reversal:**
+  - **Pi:** `sudo bash ~/pi-update/undo.sh` (both), `undo.sh checker` or `undo.sh v3`.
+  - **Cloudflare:** `npx -y wrangler@4.162.0 triggers deploy --config cf-triggers-restore\<stage>.jsonc` for each of the six, or re-add the crons in the dashboard (values in `CLOUDFLARE-SCHEDULES.md`).
+  - Re-enabled V3 still pauses new source data while its safeguard is on.
+
 ## Update, 27 November 2026, 12:30 UTC: Pi alert flapping fixed and legacy V3 retirement prepared (Chris runs the Pi and dashboard steps)
 
 Approved by Chris: "Option A and Option B1": fix the Pi alert checker and complete the planned V3 retirement. The constraints:
