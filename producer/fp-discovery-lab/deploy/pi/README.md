@@ -200,12 +200,33 @@ Replace it before the SSD starts dropping out.
 
 `fpd-alert.timer` runs `fpd-alert-check` every 15 minutes and shortly after boot. The checks are read-only, with one narrow exception, a **self-repair** step (added after the 24 Oct power cut):
 - if the data disk `/srv/fpd` is not mounted, it mounts it;
-- if `fpd-v3-delivery` has gone live (enabled) but is stopped or failed, it starts it.
+- if `fpd-v3-delivery` has gone live (enabled) but is stopped or failed, it starts it (never once it is marked retired).
 
 It says so in the next email. Delivery is also started automatically whenever the data disk mounts. It emails:
-- **when a problem starts:** discovery cycle failed, V3 delivery stalled for more than 45 minutes, delivery rejected or failing, data disk not mounted, source data more than 7 hours old, a failed `fpd-*` unit, local backup more than 36 hours old, off-site backup failed or more than 36 hours old, under-voltage or throttling right now, temperature 75 °C or higher, disk 85% full or more, less than 60 MB of memory, or an unexpected restart;
-- **a reminder** every 6 hours while a problem lasts;
-- **when the problem clears.**
+- **when a problem starts (immediately):**
+  - discovery cycle failed, data disk not mounted, a failed `fpd-*` unit, an unexpected restart;
+  - for each live delivery (the catalogue delivery, and V3 until it was retired):
+    - **failing**: two failed attempts in a row. The email gives the last attempt, the last successful delivery, the failures in a row and how old the delivered data is;
+    - **stalled**: no attempt at all within the runner's own retry interval plus 30 minutes. That is 45 minutes while healthy and 90 minutes while it is backing off after failures. Failed attempts are "failing", never "stalled";
+    - **rejected records**, a recheck poll failing, the delivery service enabled but not running;
+  - source data more than 7 hours old;
+  - local backup more than 36 hours old, off-site backup failed or more than 36 hours old;
+  - under-voltage or throttling right now, temperature 75 °C or higher, disk 85% full or more, less than 60 MB of memory;
+- **a reminder** at most once a day while a problem lasts. The daily summary lists every open problem and counts as that reminder;
+- **when the problem clears**, only after two checks in a row without it. For a delivery problem, a successful delivery after it started is also required, so a failed attempt can never produce a "resolved" email.
+
+Incident state (open problems, when each started, the last reminder) is kept in `/var/lib/fpd-alert/state.json` and survives restarts.
+
+**Retired deliveries.** A delivery is treated as retired only when all three hold:
+- it is marked in `/etc/fpd/retired/<unit>`;
+- the unit is disabled;
+- it is not running.
+
+Its open problems are then closed once with a "RETIRED" email (not "resolved"), it is no longer checked, and the daily summary says it is retired. A unit that stops, fails or is disabled without the marker is still reported. A marked unit that is still enabled or running raises `retirement_conflict` and stays monitored.
+
+`fpd-v3-delivery` was retired on 27 Nov 2026 (V3's database reached its storage safeguard on 24 Nov; production is fed by `fpd-catalogue-delivery`). To undo:
+1. `sudo rm /etc/fpd/retired/fpd-v3-delivery`
+2. `sudo systemctl enable --now fpd-v3-delivery fpd-v3-prune.timer`
 
 **Quiet hours (default 22:00–07:00 UK time):** no emails are sent overnight. The first check after 07:00 sends one email covering everything seen overnight, including problems that have already cleared. To change or turn off quiet hours, edit `ALERT_QUIET` in `/etc/fpd/alert.env` (for example `23-6`, or `off`), or re-run setup.
 

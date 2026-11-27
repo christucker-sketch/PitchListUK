@@ -224,7 +224,10 @@ if [[ $NO_SYSTEMD -eq 0 ]]; then
   log "Services"
   install -m 0644 "$KIT"/systemd/* /etc/systemd/system/
   systemctl daemon-reload
-  systemctl enable --now fpd-backup.timer fpd-v3-prune.timer fpd-offsite-backup.timer fpd-alert.timer >/dev/null
+  systemctl enable --now fpd-backup.timer fpd-offsite-backup.timer fpd-alert.timer >/dev/null
+  # V3 delivery retired (27 Nov 2026, /etc/fpd/retired/fpd-v3-delivery): its prune timer stays off too. Never re-enabled here.
+  if [[ -f /etc/fpd/retired/fpd-v3-delivery ]]; then echo "V3 delivery retired: fpd-v3-delivery and fpd-v3-prune.timer left disabled"
+  else systemctl enable --now fpd-v3-prune.timer >/dev/null; fi
   if [[ -f "$SRV/data/fpd.sqlite" ]]; then systemctl enable --now fpd-acquire.timer >/dev/null; else warn "no database yet: fpd-acquire.timer not enabled"; fi
   # Delivery already live: refresh its enable links so it is also wanted by srv-fpd.mount (starts when the data disk
   # mounts late, e.g. after a power cut). Never enables a service that has not gone live.

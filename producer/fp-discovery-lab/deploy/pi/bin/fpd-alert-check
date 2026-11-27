@@ -17,7 +17,18 @@ STATUS=$SRV/delivery/state/status.json
 OFFSITE=$SRV/backups/offsite-status.json
 NOW=${FPD_ALERT_NOW:-$(date +%s)}
 HOST=$(hostname)
-REPEAT_S=$((6*3600)); MAX_PER_HOUR=8
+# 27 Nov 2026 (V3 storage pause, 24 Nov onwards): an hourly PROBLEM/RESOLVED pair while delivery kept failing, because
+# "stalled" was measured from the last ATTEMPT with a threshold shorter than the runner's own 1-hour retry. Now:
+# - stalled = no attempt within the runner's own retry interval (+30 min); a failing delivery is "failing", not stalled;
+# - a problem resolves only after CONFIRM_RUNS consecutive clear checks, and a delivery problem only after a successful
+#   delivery at or after it started (a failed attempt is never a recovery);
+# - an unchanged problem is reminded at most once a day (the daily summary counts as that reminder);
+# - an explicitly retired delivery (marker in RETIRED_DIR + unit disabled + not running) is not monitored.
+REPEAT_S=86400; CONFIRM_RUNS=2; MAX_PER_HOUR=8
+RETIRED_DIR=${FPD_RETIRED_DIR:-/etc/fpd/retired}
+V3_RUNNER=${FPD_V3_RUNNER:-/etc/fpd/v3-runner.json}
+CAT_RUNNER=${FPD_CAT_RUNNER:-/etc/fpd/catalogue-runner.json}
+CST=$SRV/delivery/catalogue-state/status.json
 MODE=${1:-check}
 
 [[ -r $CONF ]] || { echo "fpd-alert: $CONF missing (run: sudo fpd-alert-setup)" >&2; exit 0; }
@@ -32,6 +43,13 @@ mkdir -p "$STATE_DIR"; STATE=$STATE_DIR/state.json
 age_of() { local t; t=$(date -d "$1" +%s 2>/dev/null) || { echo -1; return; }; echo $(( NOW - t )); }
 hrs() { awk -v s="$1" 'BEGIN{printf "%.1f", s/3600}'; }
 clean() { grep -viE 'token|bearer|authoriz|api[-_]?key|password|secret' | cut -c1-300; }
+# A delivery service is retired only when the operator has marked it ($RETIRED_DIR/<unit>) AND it is disabled AND not
+# running. A unit that is stopped, failed or disabled without the marker is still reported as a problem.
+retired() { [[ -f $RETIRED_DIR/$1 ]] && [[ $(systemctl is-enabled "$1" 2>/dev/null) != enabled ]] && [[ $(systemctl is-active "$1" 2>/dev/null) != active ]]; }
+# The runner's own wait before its next attempt (producer-runner.mjs): the interval while healthy; after n failures in
+# a row interval*2^min(6,n-1), at most 1 hour and never less than the interval.
+retry_after() { local i=$1 n=$2 b; if (( n <= 0 )); then echo "$i"; return; fi; b=$(( i << (n-1 < 6 ? n-1 : 6) )); (( b > 3600 )) && b=3600; (( b < i )) && b=$i; echo "$b"; }
+runner_interval() { local i; i=$(jq -r '.interval_seconds // 900' "$1" 2>/dev/null); [[ $i =~ ^[0-9]+$ ]] && echo "$i" || echo 900; }
 
 # ------------------------------------------------------------------ self-repair (normal check runs only, not --show)
 # 24 Oct: after a power cut the USB SSD dropped off the bus during the boot disk check, so /srv/fpd was not mounted at
@@ -48,11 +66,41 @@ heal() {
       HEALED+="auto_mounted"$'\t'"Data disk $SRV was not mounted; the health check mounted it automatically"$'\n'
   fi
   mountpoint -q "$SRV" || return 0
+  [[ -f $RETIRED_DIR/fpd-v3-delivery ]] && return 0   # marked retired: never started, even if left enabled by mistake
   [[ $(systemctl is-enabled fpd-v3-delivery 2>/dev/null) == enabled ]] || return 0
   st=$(systemctl is-active fpd-v3-delivery 2>/dev/null)
   if [[ $st == inactive || $st == failed ]]; then
     systemctl start fpd-v3-delivery >/dev/null 2>&1 && \
       HEALED+="auto_started_delivery"$'\t'"V3 delivery service was enabled but $st; the health check started it automatically"$'\n'
+  fi
+}
+
+# One delivery's problems. $1 key prefix, $2 label, $3 receiving system (for messages), $4 status file, $5 unit,
+# $6 runner config (for its interval), $7 key for its recheck poll.
+delivery_problems() {
+  local p=$1 label=$2 srv=$3 file=$4 unit=$5 cfg=$6 rkey=$7 st a cf every last la sa data
+  st=$(jq -c '{checked_at,last:(.last_success_at//null),rejected:(.rejected//0),cf:(.consecutive_failures//0),error:(.error//null),v3:(.error_v3//null),sa:(.source_age_seconds//null),status,rcf:(.recheck_consecutive_failures//0),rerr:(.recheck_error//null),rv3:(.recheck_error_v3//null),rnext:(.recheck_retry_after//null),rlast:(.recheck_last_success_at//null)}' "$file" 2>/dev/null)
+  [[ -n $st ]] || return 0
+  cf=$(jq .cf <<<"$st"); every=$(retry_after "$(runner_interval "$cfg")" "$cf")
+  a=$(age_of "$(jq -r .checked_at <<<"$st")")
+  # stalled: no attempt at all within the runner's own retry interval plus 30 min (two checks and one delivery run).
+  # Failed attempts are not a stall: they are "failing" below.
+  (( a < 0 || a > every + 1800 )) && printf '%s_stalled\tNo %s attempt for %sh (the runner retries every %s min at present; last attempt %s). Check: systemctl status %s\n' \
+    "$p" "$label" "$(hrs $a)" $(( every / 60 )) "$(jq -r .checked_at <<<"$st")" "$unit"
+  [[ $(jq .rejected <<<"$st") -gt 0 ]] && printf '%s_rejected\t%s rejected %s records in the last delivery\n' "$p" "$srv" "$(jq .rejected <<<"$st")"
+  # failing: two failed attempts in a row confirm it (the runner retries a single failure by itself)
+  if (( cf >= 2 )); then
+    last=$(jq -r '.last // empty' <<<"$st"); data="age unknown"
+    if [[ -n $last ]]; then la=$(age_of "$last"); sa=$(jq -r '.sa // empty' <<<"$st"); [[ -n $sa && $la -ge 0 ]] && data="$(hrs $(( sa + la )))h old"; fi
+    printf '%s_failing\t%s failing: last attempt %s failed (error=%s%s), %s in a row; last successful delivery %s; delivered data %s\n' "$p" "${label^}" \
+      "$(jq -r .checked_at <<<"$st")" "$(jq -r '.error // "none"' <<<"$st" | clean)" "$(jq -r --arg s "$srv" 'if .v3 then " (\($s): "+.v3+")" else "" end' <<<"$st" | clean)" \
+      "$cf" "${last:-never recorded}" "$data"
+  fi
+  # 4 Nov: the recheck poll does not block delivery, so its failure is its own alert, from the 2nd failed poll in a row
+  if [[ $(jq .rcf <<<"$st") -ge 2 ]]; then
+    printf '%s\t%s recheck poll failing (%s in a row): %s%s. Exports are still delivered; %s recheck requests are not served. Next poll after %s; last good poll %s\n' "$rkey" "$srv" \
+      "$(jq .rcf <<<"$st")" "$(jq -r '.rerr // "unknown"' <<<"$st" | clean)" "$(jq -r --arg s "$srv" 'if .rv3 then " (\($s): "+.rv3+")" else "" end' <<<"$st" | clean)" "$srv" \
+      "$(jq -r '.rnext // "now"' <<<"$st")" "$(jq -r '.rlast // "never"' <<<"$st")"
   fi
 }
 
@@ -80,41 +128,33 @@ problems() {
     a=$(( NOW - $(stat -c %Y "$cur") )); [[ $a -gt 16200 ]] && \
       printf 'export_stale\tNewest full export is %sh old (cycles run every 3 hours; at least one has been missed)\n' "$(hrs $a)"
   fi
-  # delivery
-  if [[ -r $STATUS ]]; then
-    local st; st=$(jq -c '{checked_at,rejected:(.rejected//0),cf:(.consecutive_failures//0),error,v3:(.error_v3//null),age:(.source_age_seconds//null),status,rcf:(.recheck_consecutive_failures//0),rerr:(.recheck_error//null),rv3:(.recheck_error_v3//null),rnext:(.recheck_retry_after//null),rlast:(.recheck_last_success_at//null)}' "$STATUS" 2>/dev/null)
-    if [[ -n $st ]]; then
-      a=$(age_of "$(jq -r .checked_at <<<"$st")")
-      [[ $a -lt 0 || $a -gt 2700 ]] && printf 'delivery_stalled\tNo V3 delivery for %sh (last %s). Check: systemctl status fpd-v3-delivery\n' "$(hrs $a)" "$(jq -r .checked_at <<<"$st")"
-      [[ $(jq .rejected <<<"$st") -gt 0 ]] && printf 'delivery_rejected\tV3 rejected %s records in the last delivery\n' "$(jq .rejected <<<"$st")"
-      if [[ $(jq .cf <<<"$st") -ge 2 || $(jq -r '.error // empty' <<<"$st") != "" ]]; then
-        printf 'delivery_failing\tV3 delivery failing: status=%s error=%s%s consecutive_failures=%s\n' "$(jq -r .status <<<"$st")" "$(jq -r '.error // "none"' <<<"$st" | clean)" \
-          "$(jq -r 'if .v3 then " (V3: "+.v3+")" else "" end' <<<"$st" | clean)" "$(jq .cf <<<"$st")"
-      fi
-      # 4 Nov: the recheck poll no longer blocks delivery, so its failure is its own alert (never silent): exports still reach
-      # V3, but V3's recheck requests are not being served. Raised from the 2nd failed poll in a row.
-      if [[ $(jq .rcf <<<"$st") -ge 2 ]]; then
-        printf 'recheck_failing\tV3 recheck poll failing (%s in a row): %s%s. Exports are still delivered; V3 recheck requests are not served. Next poll after %s; last good poll %s\n' \
-          "$(jq .rcf <<<"$st")" "$(jq -r '.rerr // "unknown"' <<<"$st" | clean)" "$(jq -r 'if .rv3 then " (V3: "+.rv3+")" else "" end' <<<"$st" | clean)" \
-          "$(jq -r '.rnext // "now"' <<<"$st")" "$(jq -r '.rlast // "never"' <<<"$st")"
-      fi
-      s=$(jq -r '.age // empty' <<<"$st")
-      [[ -n $s && $s -gt 25200 ]] && printf 'source_stale\tProducer source data is %sh old (newest page check); a discovery cycle has been missed twice\n' "$(hrs $s)"
+  # deliveries. Two independent runners (V3, legacy; catalogue, production), each rewriting its status after every
+  # attempt: checked_at = last attempt (failed or not), last_success_at = last successful delivery, consecutive_failures,
+  # and on a failure the previous delivery's counts carried forward unchanged (history, not the current attempt).
+  local v3_live=0 cat_live=0
+  if retired fpd-v3-delivery; then :   # explicitly retired (marker + disabled + stopped): not monitored
+  else
+    [[ -f $RETIRED_DIR/fpd-v3-delivery ]] && printf 'retirement_conflict\tfpd-v3-delivery is marked retired (%s) but is still %s/%s: disable it, or remove the marker to monitor it again\n' \
+      "$RETIRED_DIR/fpd-v3-delivery" "$(systemctl is-enabled fpd-v3-delivery 2>/dev/null)" "$(systemctl is-active fpd-v3-delivery 2>/dev/null)"
+    if [[ -r $STATUS ]]; then
+      v3_live=1
+      delivery_problems delivery "V3 delivery" V3 "$STATUS" fpd-v3-delivery "$V3_RUNNER" recheck_failing
+      [[ $(systemctl is-active fpd-v3-delivery 2>/dev/null) == active ]] || printf 'delivery_down\tfpd-v3-delivery service is not running\n'
     fi
-    [[ $(systemctl is-active fpd-v3-delivery 2>/dev/null) == active ]] || printf 'delivery_down\tfpd-v3-delivery service is not running\n'
   fi
-  # catalogue delivery (second, independent delivery). Checked only once it has gone live (sudo fpd-catalogue-go-live <url>):
-  # the marker is its own status file, which exists only after a first catalogue delivery.
-  local CST=$SRV/delivery/catalogue-state/status.json
+  # catalogue delivery (production). Checked once it has gone live (sudo fpd-catalogue-go-live <url>): the marker is its
+  # own status file, which exists only after a first catalogue delivery, and the unit being enabled.
   if [[ -r $CST ]] && [[ $(systemctl is-enabled fpd-catalogue-delivery 2>/dev/null) == enabled ]]; then
-    local cs; cs=$(jq -c '{checked_at,cf:(.consecutive_failures//0),error,status}' "$CST" 2>/dev/null)
-    if [[ -n $cs ]]; then
-      a=$(age_of "$(jq -r .checked_at <<<"$cs")")
-      [[ $a -lt 0 || $a -gt 2700 ]] && printf 'catalogue_delivery_stalled\tNo catalogue delivery for %sh (last %s). Check: systemctl status fpd-catalogue-delivery\n' "$(hrs $a)" "$(jq -r .checked_at <<<"$cs")"
-      if [[ $(jq .cf <<<"$cs") -ge 2 ]]; then
-        printf 'catalogue_delivery_failing\tCatalogue delivery failing: status=%s error=%s consecutive_failures=%s\n' "$(jq -r .status <<<"$cs")" "$(jq -r '.error // "none"' <<<"$cs" | clean)" "$(jq .cf <<<"$cs")"
-      fi
-    fi
+    cat_live=1
+    delivery_problems catalogue_delivery "catalogue delivery" catalogue "$CST" fpd-catalogue-delivery "$CAT_RUNNER" catalogue_recheck_failing
+    [[ $(systemctl is-active fpd-catalogue-delivery 2>/dev/null) == active ]] || printf 'catalogue_delivery_down\tfpd-catalogue-delivery service is enabled but not running\n'
+  fi
+  # producer source age (newest page check in the last DELIVERED export), from the production delivery when it is live.
+  # Only a successful attempt measures it: a failed one carries the old value forward.
+  local src=""; (( cat_live )) && src=$CST; [[ -z $src ]] && (( v3_live )) && src=$STATUS
+  if [[ -n $src ]] && [[ $(jq -r '.status // empty' "$src" 2>/dev/null) == delivered ]]; then
+    s=$(jq -r '.source_age_seconds // empty' "$src" 2>/dev/null)
+    [[ -n $s && $s -gt 25200 ]] && printf 'source_stale\tProducer source data is %sh old (newest page check); a discovery cycle has been missed twice\n' "$(hrs $s)"
   fi
   # other fpd units in failed state (backup, prune, off-site)
   for u in $(systemctl list-units 'fpd-*' --state=failed --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -v '^fpd-acquire.service$'); do
@@ -148,16 +188,28 @@ problems() {
 
 when() { date -d "$1" '+%a %d %b %H:%M' 2>/dev/null || echo "$1"; }   # any timestamp -> local "Fri 16 Oct 13:22"
 
+# One delivery's line. After a failed attempt the status file still holds the last successful delivery's counts, so
+# they are shown as that delivery's figures, with its time, never as the result of the latest attempt.
+delivery_line() {  # $1 label  $2 status file  $3 receiving system
+  local d st at last acc rec rej cf err srv sa pend data="" la
+  d=$(jq -r '[(.status//"-"), (.checked_at//"-"), (.last_success_at//"-"), ((.accepted//0)|tostring), ((.records//0)|tostring), ((.rejected//0)|tostring),
+             ((.consecutive_failures//0)|tostring), (.error//"-"), (.error_v3//"-"), ((.source_age_seconds//"-")|tostring), ((.pending_rechecks//"-")|tostring)] | join("\t")' "$2" 2>/dev/null)
+  [[ -n $d ]] || return 0
+  IFS=$'\t' read -r st at last acc rec rej cf err srv sa pend <<<"$d"
+  if [[ $last != - && $sa != - ]]; then la=$(age_of "$last"); (( la >= 0 )) && data=" · delivered data $(hrs $(( sa + la )))h old"; fi
+  local lastw; [[ $last == - ]] && lastw="never recorded" || lastw=$(when "$last")
+  case $st in
+    delivered) echo "$1: last attempt $(when "$at") delivered · $acc of $rec accepted, $rej rejected$([[ $pend != - ]] && echo " · rechecks pending $pend")$data" ;;
+    rejected)  echo "$1: last attempt $(when "$at"): $acc of $rec accepted, $rej REJECTED ($cf in a row) · last successful delivery $lastw$data" ;;
+    *)         echo "$1: last attempt $(when "$at") FAILED ($(printf '%s' "$err" | clean)$([[ $srv != - ]] && printf ', %s: %s' "$3" "$(printf '%s' "$srv" | clean)"); $cf in a row) · last successful delivery $lastw, its figures: $acc of $rec accepted, $rej rejected$data" ;;
+  esac
+}
+
 summary() {
   echo "Host: $HOST · $(date -d "@$NOW" '+%a %d %b %Y %H:%M %Z') · up $(uptime -p 2>/dev/null | sed 's/^up //')"
-  if [[ -r $STATUS ]]; then
-    local d; d=$(jq -r '[.status, .checked_at, (.accepted|tostring), (.records|tostring), (.rejected|tostring),
-                         (.pending_rechecks|tostring), ((((.source_age_seconds//0)/360)|floor)/10|tostring)] | join("\t")' "$STATUS" 2>/dev/null)
-    if [[ -n $d ]]; then
-      local st at acc rec rej pend age; IFS=$'\t' read -r st at acc rec rej pend age <<<"$d"
-      echo "V3 delivery: $st $(when "$at") · $acc of $rec accepted, $rej rejected · rechecks pending $pend · source data ${age}h old"
-    fi
-  fi
+  if retired fpd-v3-delivery; then echo "V3 delivery: retired ($(head -1 "$RETIRED_DIR/fpd-v3-delivery" 2>/dev/null | clean | cut -c1-120)) · fpd-v3-delivery disabled; not monitored"
+  elif [[ -r $STATUS ]]; then delivery_line "V3 delivery" "$STATUS" V3; fi
+  [[ -r $CST ]] && [[ $(systemctl is-enabled fpd-catalogue-delivery 2>/dev/null) == enabled ]] && delivery_line "Catalogue delivery" "$CST" catalogue
   local last next res; last=$(systemctl show fpd-acquire -p ExecMainStartTimestamp --value 2>/dev/null)
   next=$(systemctl show fpd-acquire.timer -p NextElapseUSecRealtime --value 2>/dev/null); res=$(systemctl show fpd-acquire -p Result --value 2>/dev/null)
   echo "Discovery cycle: last $(when "$last") (${res:-unknown}) · next $(when "$next")"
@@ -181,12 +233,12 @@ e = html.escape
 FONT = "font-family:Segoe UI,Helvetica,Arial,sans-serif;"
 KIND = [("PROBLEM", "#c62828", "Problem"), ("STILL WRONG", "#ef6c00", "Still wrong"), ("RESOLVED", "#2e7d32", "Resolved"),
         ("OVERNIGHT", "#546e7a", "Overnight"), ("daily: all OK", "#2e7d32", "Daily summary"), ("daily", "#ef6c00", "Daily summary"),
-        ("Pi restarted", "#ef6c00", "Pi restarted"), ("test", "#1565c0", "Test")]
+        ("Pi restarted", "#ef6c00", "Pi restarted"), ("RETIRED", "#546e7a", "Retired"), ("test", "#1565c0", "Test")]
 title = re.sub(r"^\[[^\]]+\]\s*", "", subj)
 colour, label = next(((c, l) for k, c, l in KIND if title.startswith(k)), ("#455a64", "Notice"))
-title = re.sub(r"^(?:PROBLEM|STILL WRONG|RESOLVED|OVERNIGHT|daily):\s*", "", title) or title
+title = re.sub(r"^(?:PROBLEM|STILL WRONG|RESOLVED|RETIRED|OVERNIGHT|daily):\s*", "", title) or title
 SECTION = {"New problems": "#c62828", "Still wrong": "#ef6c00", "Resolved": "#2e7d32", "Open problems": "#ef6c00",
-           "During quiet hours": "#546e7a"}
+           "During quiet hours": "#546e7a", "Closed by retirement": "#546e7a"}
 
 
 def para(text, size=14, colour_="#263238", top=0, bottom=12, bold=False):
@@ -271,7 +323,7 @@ send() {  # send SUBJECT BODY -> 0 on confirmed acceptance
 
 case $MODE in
   --show) P=$(problems); [[ -z $P ]] && echo "no problems" || echo "$P" | sed 's/\t/: /'; summary; exit 0 ;;
-  --test) send "test alert: email alerts are working" "This is a test from fpd-alert-check on $HOST. You will get an email when something goes wrong, a reminder every 6 hours while it stays wrong, one when it is fixed, and a daily summary around ${ALERT_DAILY_HOUR}:00. If the daily summary stops arriving, the Pi itself is down or offline.
+  --test) send "test alert: email alerts are working" "This is a test from fpd-alert-check on $HOST. You will get an email when something goes wrong, a reminder at most once a day while it stays wrong (the daily summary counts as that reminder), one when it is fixed (confirmed on two checks in a row; for a delivery, only after a successful delivery), and a daily summary around ${ALERT_DAILY_HOUR}:00. If the daily summary stops arriving, the Pi itself is down or offline.
 
 $(summary)"; exit $? ;;
   check) ;;
@@ -284,9 +336,29 @@ P=$(problems)
 CUR=$(printf '%s\n' "$P" | jq -Rn '[inputs|select(length>0)|split("\t")|{key:.[0],value:(.[1:]|join(" "))}]|from_entries')
 S=$(cat "$STATE")
 BOOT=$(cat "${FPD_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}" 2>/dev/null || echo unknown)
-NEW=$(jq -r --argjson c "$CUR" '.active as $a | $c|to_entries|map(select($a[.key]==null))|.[]|"- \(.value)"' <<<"$S")
-DUE=$(jq -r --argjson c "$CUR" --argjson now "$NOW" --argjson rep "$REPEAT_S" '.active as $a | $c|to_entries|map(select($a[.key]!=null and ($now-$a[.key].last_sent)>=$rep))|.[]|"- \(.value) (since \($a[.key].since|todate))"' <<<"$S")
-GONE=$(jq -r --argjson c "$CUR" '.active|to_entries|map(select($c[.key]==null))|.[]|"- \(.value.msg)"' <<<"$S")
+# Resolution. Any problem resolves only after CONFIRM_RUNS consecutive checks without it. A delivery problem also needs
+# evidence: a successful delivery (last_success_at) at or after the problem started; a failed attempt is never a
+# recovery, so it can never produce a RESOLVED email. Problems of a delivery that has been explicitly retired are
+# closed as retired, not reported as recovered. A problem waiting for confirmation stays open (no new PROBLEM email if
+# it comes back).
+succ() { local t; t=$(jq -r '.last_success_at // empty' "$1" 2>/dev/null); [[ -n $t ]] && date -d "$t" +%s 2>/dev/null || echo 0; }
+V3_OK=$(succ "$STATUS"); CAT_OK=$(succ "$CST"); V3_RETIRED=false; retired fpd-v3-delivery && V3_RETIRED=true
+PLAN=$(jq -c --argjson c "$CUR" --argjson now "$NOW" --argjson rep "$REPEAT_S" --argjson need "$CONFIRM_RUNS" \
+          --argjson v3ok "$V3_OK" --argjson catok "$CAT_OK" --argjson v3retired "$V3_RETIRED" '
+  def family: if test("^catalogue_") then "catalogue" elif test("^(delivery_|recheck_failing$)") then "v3" else "" end;
+  (.active // {}) as $a
+  | [$a|to_entries[]|select($c[.key]==null)] as $absent
+  | {new: [$c|to_entries[]|select($a[.key]==null)|.value],
+     due: [$c|to_entries[]|select($a[.key]!=null and ($now-($a[.key].last_sent // 0))>=$rep)|"\(.value) (since \($a[.key].since|todate))"],
+     retired: [$absent[]|select((.key|family)=="v3" and $v3retired)|.value.msg],
+     gone: [], pending: {}}
+  | reduce ($absent[]|select(((.key|family)=="v3" and $v3retired)|not)) as $e (.;
+      ($e.key|family) as $f
+      | (if $f=="v3" then $v3ok>=$e.value.since elif $f=="catalogue" then $catok>=$e.value.since else true end) as $evidence
+      | (if $evidence then ($e.value.absent // 0)+1 else 0 end) as $n
+      | if $n>=$need then .gone += [$e.value.msg] else .pending[$e.key] = ($e.value + {absent:$n}) end)' <<<"$S")
+NEW=$(jq -r '.new[]|"- \(.)"' <<<"$PLAN"); DUE=$(jq -r '.due[]|"- \(.)"' <<<"$PLAN"); GONE=$(jq -r '.gone[]|"- \(.)"' <<<"$PLAN")
+RETIRED_CLOSED=$(jq -r '.retired[]|"- \(.)"' <<<"$PLAN")
 REBOOT=""; PREV_BOOT=$(jq -r .boot <<<"$S"); [[ -n $PREV_BOOT && $PREV_BOOT != "$BOOT" ]] && REBOOT="The Pi restarted (booted $(uptime -s 2>/dev/null)). If you did not restart it, suspect a power cut or the power supply."
 DAILY=""; TODAY=$(date -d "@$NOW" +%F); HOUR=$(date -d "@$NOW" +%-H)
 [[ $HOUR -ge $ALERT_DAILY_HOUR && $(jq -r .daily <<<"$S") != "$TODAY" ]] && DAILY=1
@@ -312,6 +384,7 @@ if [[ -n $NEW || -n $REBOOT ]]; then
 fi
 [[ -z $subject && -n $DUE ]] && subject="STILL WRONG: $(printf '%s\n' "$DUE" | head -1 | sed 's/^- //' | cut -c1-70)"
 [[ -z $subject && -n $GONE ]] && subject="RESOLVED: $(printf '%s\n' "$GONE" | head -1 | sed 's/^- //' | cut -c1-70)"
+[[ -z $subject && -n $RETIRED_CLOSED ]] && subject="RETIRED: V3 delivery is retired; $(printf '%s\n' "$RETIRED_CLOSED" | wc -l) open V3 problem(s) closed (not recovered)"
 [[ -z $subject && -n $OVER ]] && subject="OVERNIGHT: $(printf '%s\n' "$OVER" | wc -l) problem(s) came and went during quiet hours"
 if [[ -n $subject ]]; then
   body="${REBOOT:+$REBOOT
@@ -324,6 +397,9 @@ $DUE
 
 }${GONE:+Resolved:
 $GONE
+
+}${RETIRED_CLOSED:+Closed by retirement (fpd-v3-delivery is retired and no longer monitored; these did not recover):
+$RETIRED_CLOSED
 
 }${OVER:+During quiet hours (already cleared, not emailed at the time):
 $OVER
@@ -345,12 +421,15 @@ fi
 
 # ------------------------------------------------------------------ persist state (only advance what was actually sent)
 if [[ $ok == 1 ]]; then
-  jq --argjson c "$CUR" --argjson now "$NOW" --argjson rep "$REPEAT_S" --arg boot "$BOOT" --arg today "$TODAY" \
-     --arg sent "$([[ -n $subject ]] && echo 1)" --arg daily "$DAILY" --arg main "$([[ -n $NEW || -n $DUE || -n $GONE || -n $REBOOT || -n $OVER ]] && echo 1)" '
-    .active as $a
-    | .active = ($c|to_entries|map(.key as $k | {key:$k, value:{msg:.value,
-          since:($a[$k].since // $now),
-          last_sent:(if $a[$k]==null or ($now-$a[$k].last_sent)>=$rep then (if $main=="1" then $now else ($a[$k].last_sent // 0) end) else $a[$k].last_sent end)}})|from_entries)
+  # Present problems are open (absent count 0); problems waiting for recovery confirmation stay open with their count.
+  # The daily summary lists every open problem, so sending it counts as their daily reminder.
+  jq --argjson c "$CUR" --argjson now "$NOW" --argjson rep "$REPEAT_S" --argjson pending "$(jq -c .pending <<<"$PLAN")" --arg boot "$BOOT" --arg today "$TODAY" \
+     --arg sent "$([[ -n $subject ]] && echo 1)" --arg daily "$DAILY" --arg main "$([[ -n $NEW || -n $DUE || -n $GONE || -n $REBOOT || -n $OVER || -n $RETIRED_CLOSED ]] && echo 1)" '
+    (.active // {}) as $a
+    | .active = (($c|to_entries|map(.key as $k | {key:$k, value:{msg:.value,
+          since:($a[$k].since // $now), absent:0,
+          last_sent:(if $a[$k]==null or ($now-($a[$k].last_sent // 0))>=$rep then (if $main=="1" then $now else ($a[$k].last_sent // 0) end)
+                     elif $daily=="1" and $main=="" then $now else $a[$k].last_sent end)}})|from_entries) + $pending)
     | .boot = $boot
     | (if $sent=="1" then .overnight = {} else . end)
     | (if $daily=="1" and $main=="" then .daily=$today else . end)
