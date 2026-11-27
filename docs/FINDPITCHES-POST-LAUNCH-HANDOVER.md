@@ -4,6 +4,32 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 27 November 2026, 08:45 UTC: PitchList search fixes live (failed searches say why; "1 mile")
+
+Approved by Chris: "Approved to fix the two remaining PitchList postcode search defects only". Nothing else changed: the FindPitches site and the catalogue are untouched.
+
+**PitchList (08:38 UTC):** Pages deployment **`07191138`** of `pitchlistuk`, from an LF export of `4f706520` (branch `pitchlist/uk-postcode-towns` = live `9d7a589d` + the two fixes). Same bindings. Only `database.js` (public and src copies), its cache version (`database.js?v=20261127-1`) and tests changed.
+- **1. A failed search says why instead of staying on "Searching…".** Every search the page starts now catches its error: the form, "load more", "Sign out" and the page load. The page shows:
+  - **Postcode not found:** "We could not find that postcode. Check it, or search by county or keyword." (the API's 400);
+  - **Postcode search unavailable:** the API's 503 message when postcodes.io cannot be reached;
+  - **Pitch finder unavailable:** "The pitch finder could not be reached just now. Please try again shortly." This covers no network and a non-JSON error page. The page-load path keeps its earlier wording for other errors.
+
+  The previous search's district notice is cleared, and the next search works normally.
+- **2. "1 mile":** distances read "About 1 mile", "1 mile from …" and so on; every other number keeps "miles".
+- **Tested in a real browser** (headless Chrome, throwaway profile, desktop and 390 px):
+  - first on the exact build served locally (`wrangler pages dev`, local bindings, no secrets, seeded with a copy of the live export), then in production;
+  - **outages were simulated in the browser only:** DevTools answered the page's own search request with the API's 503, a 502 HTML page, or no network;
+  - **all checks pass in production:** unknown postcode (form, page address, phone), lookup outage, finder unreachable, recovery afterwards, "About 1 mile" for CM1 1HE with plurals kept, ME15 6DA 62, Kent 52, shortlist, no page errors.
+  - The first production run, about a minute after deploying, received the previous HTML once while the deployment spread across the edge; `/find-pitches` is not cached (`max-age=0`, `DYNAMIC`). The re-run was clean.
+- **Unchanged:**
+  - the 7 page statuses, the legal pages and 700 listings, before and after (listings that ended on the 26th have dropped off);
+  - Kent results identical, and ME15 6DA within 25 mi identical (62, same IDs and distances);
+  - previews locked, and the checkout choice and tick boxes present;
+  - suite 513/515: the same 2 failures as the live release.
+- **Not changed (outside the approval):** after an error, the summary tiles still show the previous search's counts.
+- **Rollback:** Pages → pitchlistuk → Deployments → `73086fb3`, or redeploy an LF export of `9d7a589d`.
+- **Evidence:** `findpitches-private\uk-postcode-geo-2026-11-26\deploy\` (`deploy-pitchlist-fix.sh`, `plfix-*`, `pitchlist-fix-check.mjs`, `browser\local-4f706520*`, `browser\prod-07191138*`).
+
 ## Update, 26 November 2026, 23:15 UTC: UK postcode search live on FindPitches and PitchList; town-level locations in the catalogue
 
 Approved by Chris ("Approved for production deployment"). He approved:
