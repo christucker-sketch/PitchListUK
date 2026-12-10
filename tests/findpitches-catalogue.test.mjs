@@ -22,7 +22,7 @@ const filler = n => Array.from({ length: n }, (_, i) => fp(1000 + i));
 const legacySnapshot = rows => ({ exported_at: '2026-09-19T08:55:59Z', source: 'operator-reviewed:test', total: rows.length, rows });
 const kvWith = value => ({ PITCHLIST_CATALOGUE_KV: { get: async (key, options) => (key === EXPORT_KEY ? (options?.type === 'json' ? value : JSON.stringify(value)) : null) } });
 
-test('no usable export: PitchList serves its own listings exactly as before', async () => {
+test('no usable export: PitchList serves its own listings, leaving out events that have ended', async () => {
   const legacy = legacySnapshot([legacyRow('OPP-00001'), legacyRow('OPP-00002', { event_start: '2020-01-01', event_end: '2020-01-01' })]);
   const cases = [
     ['no binding', {}],
@@ -37,8 +37,8 @@ test('no usable export: PitchList serves its own listings exactly as before', as
   for (const [name, env] of cases) {
     const c = await loadCatalogue(env, NOW, legacy);
     assert.equal(c.synced, false, name);
-    assert.equal(c.rows, legacy.rows, name + ': the same rows');
-    assert.equal(c.total, 2, name); assert.equal(c.updated, legacy.exported_at, name);
+    assert.deepEqual(c.rows.map(r => r.id), ['OPP-00001'], name + ': its own rows, without the event that ended in 2020');
+    assert.equal(c.total, 1, name); assert.equal(c.updated, legacy.exported_at, name);
   }
 });
 

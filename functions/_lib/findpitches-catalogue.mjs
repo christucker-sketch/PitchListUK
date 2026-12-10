@@ -150,7 +150,11 @@ let memo = null;
 export async function loadCatalogue(env, now = new Date(), legacy = opportunitySnapshot) {
   let payload = null;
   try { payload = await env?.PITCHLIST_CATALOGUE_KV?.get(EXPORT_KEY, { type: 'json', cacheTtl: 300 }); } catch { payload = null; }
-  if (!usableExport(payload, now.getTime())) return { rows: legacy.rows, total: legacy.total, updated: legacy.exported_at, source: legacy.source, synced: false };
+  if (!usableExport(payload, now.getTime())) {
+    // PitchList's own listings alone: events that have ended drop out on the right day here too.
+    const today = londonDay(now), rows = legacy.rows.filter(row => !ended(row, today));
+    return { rows, total: rows.length, updated: legacy.exported_at, source: legacy.source, synced: false };
+  }
   const today = londonDay(now), key = `${payload.built_at}|${today}|${legacy.exported_at}`;
   if (memo?.key !== key) {
     const merged = mergeCatalogue(payload, legacy.rows, today);

@@ -7,8 +7,3 @@ compatibility_flags = ["nodejs_compat"]
 binding = "PITCHLIST_ACCESS_KV"
 id = "58a00aa2b7a34071ba9de8783810d92e"
 
-# FindPitches' hourly UK export (findpitches-pitchlist-catalogue): a namespace used for nothing else. PitchList only
-# reads it (functions/_lib/findpitches-catalogue.mjs); findpitches.com writes it. No access tokens or customer data.
-[[kv_namespaces]]
-binding = "PITCHLIST_CATALOGUE_KV"
-id = "abef86d0078c4b0cad1028e79c0e6c16"

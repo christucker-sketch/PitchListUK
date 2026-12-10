@@ -49,7 +49,23 @@ async function withFetch(mock, callback) {
   }
 }
 
-async function search(params) {
+
+// Fixture catalogue for ranking tests: listings near Plymouth that match the coffee/toastie category directly, by alias
+// and only by the broad food fallback, delivered through the catalogue's export input so the test does not depend on
+// which real listings happen to be in the bundled catalogue.
+function rankingCatalogueEnv() {
+  const hex = n => n.toString(16).padStart(32, '0');
+  const row = (n, title, sells, lat, lng) => ({ id: 'ent_' + hex(n), title, type: 'market', kind: 'recurring', organiser: { name: 'Fixture Organiser', type: null },
+    location: { label: 'Plymouth, Devon', locality: 'Plymouth', region: 'Devon', region_name: 'Devon', lat, lng, precision: 'town' },
+    dates: { start: null, end: null, recurring: true, application_deadline: null }, application: { status: 'rolling', deadline: null }, fee: { text: null },
+    sells, notes: null, checked: { last_checked: new Date().toISOString().slice(0, 10) }, application_url: 'https://fixture.example.org/apply/' + n, source_url: 'https://fixture.example.org/apply/' + n });
+  const rows = [row(1, 'Coffee and Cuban toasties pitch', ['food'], 50.375, -4.14), row(2, 'Hot drinks kiosk pitch', ['general'], 50.38, -4.15), row(3, 'Harbourside street food festival', ['food'], 50.37, -4.13)];
+  for (let n = 10; n < 110; n++) rows.push(row(n, 'Fixture craft fair ' + n, ['craft'], null, null));
+  const payload = { schema: 'findpitches-pitchlist-export-v1', built_at: new Date().toISOString(), catalogue_as_of: new Date().toISOString(), count: rows.length, rows, retired: [] };
+  return { PITCHLIST_CATALOGUE_KV: { get: async (key, options) => (options?.type === 'json' ? payload : JSON.stringify(payload)) } };
+}
+
+async function search(params, extraEnv = {}) {
   const url = new URL('https://pitchlist.uk/api/customer-opportunities/search');
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   if (!url.searchParams.has('limit')) url.searchParams.set('limit', '250');
@@ -72,7 +88,7 @@ async function search(params) {
     async () => {
       const response = await searchOpportunities({
         request: new Request(url),
-        env: { PITCHLIST_DATABASE_PUBLIC_FULL_ACCESS: 'true' }
+        env: { PITCHLIST_DATABASE_PUBLIC_FULL_ACCESS: 'true', ...extraEnv }
       });
       assert.equal(response.status, 200);
       const body = await response.json();
@@ -171,7 +187,7 @@ test('direct and alias category matches sort before broad food fallback rows', a
     radius_miles: '250',
     category: 'Cuban toasties, Coffee, Matcha',
     q: 'Pitch'
-  });
+  }, rankingCatalogueEnv());
   assert.ok(body.match_summary.category.direct > 0);
   assert.ok(body.match_summary.category.alias > 0);
   assert.ok(body.match_summary.category.broad_food_fallback > 0);
