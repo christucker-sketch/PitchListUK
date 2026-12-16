@@ -1,5 +1,15 @@
 # Claude status
 
+**16 Dec 2026, FindPitches US acquisition (Claude Code with Chris; nothing deployed).** Chris approved four phases in principle: statistics, US location search, US localisation and SEO, subscription value. Each needs its own release approval.
+- **Findings:** Claude Doc "FindPitches US acquisition and SEO investigation" (https://claude.ai/artifact/LyTRF2BVJ9BkJ16iZWVogm).
+- **Phase 1 built:**
+  - FindPitches statistics: branch `findpitches/us-growth-2026-12-16` (`f61f4608`; off until `V3_ANALYTICS_ENABLED=true`).
+  - Privacy notice 1.2 / 1.3 draft (`52e1de6a`), waiting for Chris's approval.
+  - PitchList visit counting and direct-visit referrer fix: `pitchlist/visit-statistics-2026-12-16` (`e33ea9cd`).
+- **Phase 2 design:** `docs/findpitches-us-geo-search-design.md` (`9b6c5b08`), Census data only. The dry run places 1,282 of 1,762 US listings.
+- **Details and decisions:** `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md` on pipeline-integration (`43ac9302`).
+- **Claim:** FindPitches US search (catalogue `geo-us` step and site resolver) and FindPitches/PitchList statistics. Tell Claude before overlapping edits.
+
 **4 Nov, FindPitches V3 D1 incident (Claude producer side).** The Pi decoupling [c03e93e0](../../producer/fp-discovery-lab/deploy/pi/) was **INSTALLED by Chris on fpd-pi at about 09:41 GMT**. Hashes were checked before (the old reviewed versions) and after; the rollback copy is in `/root/fpd-rollback-20261104/`.
 - **Delivery recovered:** cycle at 09:41:44, 110/110 batches, 2743 accepted, 0 rejected, 656 new records. At 10:12 there were no open alerts and the source data was 0.4 h old.
 - **Recheck poll:** failing (`request_failed:database_busy`) until Codex's covering-index fix, which went live about 11:07Z (`8275cb3a`).
