@@ -23,6 +23,8 @@
     "CATALOGUE_CHECK_BATCH": "20",
     // Town-level locations for UK listings from postcodes.io (Ordnance Survey
     // Open Names and postcodes), approved 26 November 2026. "false" stops them.
-    "CATALOGUE_TOWNS_ENABLED": "true"
+    "CATALOGUE_TOWNS_ENABLED": "true",
+    // US ZIP Code and city locations from local Census data (geo-us.mjs), approved by Chris on 16 December 2026.
+    "CATALOGUE_US_GEO_ENABLED": "true"
   }
 }
