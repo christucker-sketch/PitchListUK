@@ -105,7 +105,7 @@ test('a newly discovered dated event and a newly discovered standing route reach
   assert.deepEqual([d.kind, d.status, d.country, d.application_state, d.event_start], ['dated', 'published', 'GB', 'OPEN_NOW', delivered(dated).event_start]);
   assert.deepEqual([s.kind, s.status, s.event_start, s.organiser_type], ['recurring', 'published', null, 'council']);
   assert.deepEqual([f.kind, f.status, f.event_start], ['evergreen', 'published', null]);
-  assert.deepEqual([d.origin, d.origin_ref, d.discovery_source, d.discovery_detail], ['producer', dated.opportunity_id, 'directory', [dated.discovery_source_detail, 'directory_follow'].filter(Boolean).join(' / ')]);
+  assert.deepEqual([d.origin, d.origin_ref, d.discovery_source, d.discovery_detail], ['producer', dated.opportunity_id, 'directory', [dated.discovery_source_detail, 'directory_follow', dated.geography_basis?.length ? 'geo: ' + dated.geography_basis.join(', ') : null].filter(Boolean).join(' / ').slice(0, 120)]);
   assert.deepEqual([s.discovery_source, f.discovery_source], ['council', 'wikidata_seed']);
 
   // Anonymous: listed, locked, and no source or application URL anywhere.
@@ -284,7 +284,7 @@ test('each pipeline delivers under its own token and name; a second pipeline doe
   assert.equal(sql('SELECT COUNT(*) AS n FROM listings')[0].n, 2, 'the shared page is one listing');
   assert.deepEqual([listing(record).origin, listing(record).discovery_source], ['producer', 'directory'], 'first discoverer keeps the credit');
   const mine = sql("SELECT origin,origin_ref,discovery_source,discovery_detail,status FROM listings WHERE origin='mycelium'");
-  assert.deepEqual(mine.map(r => ({ ...r })), [{ origin: 'mycelium', origin_ref: 'myc_0002', discovery_source: 'other', discovery_detail: 'graph:venue->event / other', status: 'published' }]);
+  assert.deepEqual(mine.map(r => ({ ...r })), [{ origin: 'mycelium', origin_ref: 'myc_0002', discovery_source: 'other', discovery_detail: "graph:venue->event / other / geo: city, ST, postcode x1, regions ['California']", status: 'published' }]);
   // A payload cannot claim another pipeline's name.
   await post(MYCELIUM, [{ ...novel, origin: 'producer', opportunity_id: 'myc_0003', source_url: 'https://www.stancofair.com/another-page', event_name: 'Stanislaus County Fair Commercial Exhibits' }]);
   assert.equal(sql("SELECT origin FROM listings WHERE origin_ref='myc_0003'")[0].origin, 'mycelium');
