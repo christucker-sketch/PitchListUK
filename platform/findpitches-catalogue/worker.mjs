@@ -17,6 +17,7 @@
 import { upsertMany, setReview, status, directStatus, duplicateFlags, candidatesFor } from './store.mjs';
 import { runChecks } from './freshness.mjs';
 import { assignTowns } from './geo-town.mjs';
+import { assignUS } from './geo-us.mjs';
 import { buildSnapshot, storeSnapshot, recordSnapshot } from './snapshot.mjs';
 import { mk1Uk, mk1International, producerRecord, siteOpportunity, v3Entity, directRecord } from './importers.mjs';
 import { sha256, DIRECT_ORIGIN } from './model.mjs';
@@ -184,6 +185,8 @@ export default {
       if (env.CATALOGUE_CHECKS_ENABLED === 'true') { try { await runChecks(env.CATALOGUE_DB, { now, limit, userAgent: env.CATALOGUE_USER_AGENT || undefined }); } catch { /* next run retries */ } }
       // Town-level locations for UK listings (geo-town.mjs). Never costs the snapshot.
       if (env.CATALOGUE_TOWNS_ENABLED === 'true') { try { await assignTowns(env.CATALOGUE_DB, now); } catch { /* next run retries */ } }
+      // US ZIP Code and city locations from local Census data (geo-us.mjs): no network; at most 200 listings a run.
+      if (env.CATALOGUE_US_GEO_ENABLED === 'true') { try { await assignUS(env.CATALOGUE_DB, now); } catch { /* next run retries */ } }
       await rebuild(env, now);
     })());
   },
