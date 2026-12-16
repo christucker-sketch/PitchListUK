@@ -145,7 +145,10 @@ export function producerRecord(rec, origin = 'producer') {
     type: siteType(rec), sells: siteSells(rec),
     source_url: rec.source_url, application_url: rec.application_url || route || rec.source_url,
     source_checked_at: rec.last_checked, origin, origin_ref: rec.opportunity_id,
-    discovery_source: rec.discovery_source, discovery_detail: [rec.discovery_source_detail, rec.discovery_strategy].filter(Boolean).join(' / ') || null,
+    // Provenance kept (16 Dec 2026): the lane, the strategy, and the producer's evidence for the place ("geo: postcode x2,
+    // platform_place_line"), so where a location came from is not lost between discovery and the catalogue. Not content:
+    // discovery_detail is outside the content hash, so no listing is marked changed by it.
+    discovery_source: rec.discovery_source, discovery_detail: [rec.discovery_source_detail, rec.discovery_strategy, Array.isArray(rec.geography_basis) && rec.geography_basis.length ? 'geo: ' + rec.geography_basis.join(', ') : null].filter(Boolean).join(' / ') || null,
   };
 }
 

@@ -85,3 +85,12 @@ test('a changed location is read again: a point we set is cleared when the text 
   const back = await assignUS(db, LATEST);
   assert.equal(back.resolved, 1); assert.deepEqual(queue(db, a.id), { reason: 'no_location', status: 'resolved' }); assert.equal(row(db, a.id).p, 'postcode');
 });
+
+test('provenance: the producer evidence for a place is kept with the listing (outside the content hash)', async () => {
+  const { producerRecord } = await import('../../platform/findpitches-catalogue/importers.mjs');
+  const rec = { country_code: 'US', event_name: 'Fair', source_url: 'https://fair.example.org/', discovery_source: 'organiser_site', discovery_source_detail: 'usda_farmers_market', discovery_strategy: 'entity_seed_crawl', geography_basis: ['platform_place_line', 'postcode x2'], opportunity_id: 'op_1' };
+  assert.equal(producerRecord(rec).discovery_detail, 'usda_farmers_market / entity_seed_crawl / geo: platform_place_line, postcode x2');
+  assert.equal(producerRecord({ ...rec, geography_basis: [] }).discovery_detail, 'usda_farmers_market / entity_seed_crawl');
+  const { CONTENT_FIELDS } = await import('../../platform/findpitches-catalogue/model.mjs');
+  assert.ok(!CONTENT_FIELDS.includes('discovery_detail'));
+});
