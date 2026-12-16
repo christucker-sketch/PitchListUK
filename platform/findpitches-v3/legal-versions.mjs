@@ -2,5 +2,5 @@
 // The versions shown in each site state ("off": today's site; "on": direct submissions
 // live). Checkout records the terms and privacy versions; the organiser form records
 // the submission terms and organiser privacy notice versions.
-export const LEGAL_VERSIONS = Object.freeze({"off":{"privacy":"1.0","terms":"1.0"},"on":{"privacy":"1.1","terms":"1.1","organiser-privacy":"1.0-draft.2","submission-terms":"1.0-draft.2"}});
+export const LEGAL_VERSIONS = Object.freeze({"off":{"privacy":"1.2","terms":"1.0"},"on":{"privacy":"1.3","terms":"1.1","organiser-privacy":"1.0-draft.2","submission-terms":"1.0-draft.2"}});
 export const LEGAL_PAGES = Object.freeze({"off":{"/privacy/":"legal-privacy.html","/terms/":"legal-terms.html"},"on":{"/privacy/":"legal-privacy-live.html","/terms/":"legal-terms-live.html","/organiser-privacy/":"legal-organiser-privacy.html","/submission-terms/":"legal-submission-terms.html"}});

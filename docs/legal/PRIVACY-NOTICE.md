@@ -2,9 +2,9 @@
 id: privacy
 path: /privacy/
 title: Privacy notice
-version: 1.0
-version_live: 1.1
-status: published
+version: 1.2
+version_live: 1.3
+status: draft for approval (statistics on FindPitches)
 effective: 26 November 2026
 ---
 # Privacy notice
@@ -100,10 +100,10 @@ We are not required to appoint a data protection officer and have not done so.
 ### How the sites are used (statistics)
 
 <!-- if:!direct -->
-- **FindPitches:** we do not run analytics. We see only overall request totals from Cloudflare, which do not identify anyone.
+- **FindPitches:** we record how the site is used: pages viewed, searches, listings opened, the upgrade and checkout steps, the website that sent you (its name only) and campaign tags in the link. A search is kept only as the place searched for, shortened first: a full postcode becomes its district (for example, ME15) and a ZIP+4 code its first five digits; anything that looks like a street address is not kept. With each record we keep the country your connection comes from and whether you use a phone, tablet or computer. We do not record who you are: no cookie, browser storage or identifier is used, no IP address or browser details are kept, and records are not linked to your account or to each other. Automated robots and our own staff are left out. Individual records are deleted after 90 days; daily totals are kept for 25 months. To stop your browser sending these records, add `?fp_analytics=off` to any FindPitches address (`?fp_analytics=on` undoes it).
 <!-- end:!direct -->
 <!-- if:direct -->
-- **FindPitches:** we count, per day, how often the pages for organisers are viewed (automated robots excluded) and how often two buttons are pressed. These are totals only: no cookie, browser storage or identifier is used. Beyond that, we see only overall request totals from Cloudflare, which do not identify anyone.
+- **FindPitches:** we record how the site is used: pages viewed, searches, listings opened, the upgrade and checkout steps, the website that sent you (its name only) and campaign tags in the link. A search is kept only as the place searched for, shortened first: a full postcode becomes its district (for example, ME15) and a ZIP+4 code its first five digits; anything that looks like a street address is not kept. With each record we keep the country your connection comes from and whether you use a phone, tablet or computer. We do not record who you are: no cookie, browser storage or identifier is used, no IP address or browser details are kept, and records are not linked to your account or to each other. Automated robots and our own staff are left out. Individual records are deleted after 90 days; daily totals are kept for 25 months. To stop your browser sending these records, add `?fp_analytics=off` to any FindPitches address (`?fp_analytics=on` undoes it). We also count, per day, how often the pages for organisers are viewed and how often two buttons on them are pressed.
 <!-- end:direct -->
 - **PitchList:** we record activity such as page views, searches, checkout clicks, campaign tags and the referring website. We do not record who you are: no identifier is stored in your browser, and no IP address is kept. The records are deleted after 45 days.
 - **Lawful basis:** legitimate interests, in understanding what works so we can improve the sites.
@@ -171,6 +171,7 @@ Ask us if you would like more detail.
 - **Reports, complaints and enquiries:** while they are open, then 2 years after they are resolved.
 - **Launch requests:** until we have told you about the launch (then 30 days), or 24 months, whichever comes first.
 - **Email correspondence:** up to 2 years after the matter concluded.
+- **FindPitches statistics:** individual records 90 days; daily totals 25 months. They do not identify anyone.
 - **PitchList activity records:** 45 days.
 - **Longer, where necessary:** we may keep information longer for an unresolved complaint, a legal claim or a fraud investigation, and only for as long as that lasts.
 - **Backups and providers:**
@@ -186,7 +187,7 @@ We use only what the sites need to work, plus settings that remember your choice
 
 - **`__Host-fp_v3_session` cookie:** keeps you signed in, for 7 days. Essential.
 - **`fp_csrf` cookie:** stops other websites from submitting forms as you; lasts 7 days. Essential.
-- **Browser storage (`fp:pref:…`, `fpdraft:ui:…`):** remembers choices you make, such as your country, your language and how your saved list is sorted. It stays on your device. To stop it, clear your browser's site data; the site will simply forget your choices.
+- **Browser storage (`fp:pref:…`, `fpdraft:ui:…`):** remembers choices you make, such as your country, your language, how your saved list is sorted and, if you turned them off, that statistics are off. It stays on your device. To stop it, clear your browser's site data; the site will simply forget your choices.
 <!-- if:direct -->
 - **Cloudflare Turnstile:** runs only on the organiser submission page, to check that a person is using the form. See Cloudflare's [Turnstile privacy addendum](https://www.cloudflare.com/turnstile-privacy-policy/).
 <!-- end:direct -->
