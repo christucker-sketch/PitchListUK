@@ -69,3 +69,10 @@ test('listings are placed from their own text: ZIP in its state, else the one ci
   assert.deepEqual(readLocationText('Conn Brown Harborpoint Park, Aransas Pass, TX 78336, United States, Aransas Pass, Texas'), [{ city: 'Aransas Pass', state: 'TX', zip: '78336' }, { city: 'Aransas Pass', state: 'TX', zip: null }]);
   assert.equal(SOURCES.publisher, 'US Census Bureau (public domain)');
 });
+
+test('a state is never inferred from a city that shares its name; two states in the text fill nothing', () => {
+  assert.equal(locateListing({ location: 'Some Venue, Washington, DC' }).label, 'Washington, DC');
+  assert.deepEqual(locateListing({ location: 'Hall, Nowhereville, Washington' }), { outcome: 'state_only', state: 'WA' }, 'a state written after a town');
+  assert.equal(locateListing({ location: 'Fairground, Texarkana, Texas, Texarkana, Arkansas' }).outcome, 'city', 'the first place that exists in its own state');
+  assert.equal(locateListing({ location: 'Unknown Hall, Nowhere Town, Texas, Other Hall, Elsewhere, Arkansas' }).outcome, 'conflict');
+});

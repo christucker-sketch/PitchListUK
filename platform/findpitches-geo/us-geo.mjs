@@ -101,7 +101,8 @@ const STATE_WORDS = [...Object.keys(STATES), ...Object.values(STATES)].sort((a, 
 const STATE_RX = new RegExp(`(?:^|,)\\s*([^,]{2,60}?),\\s*(${STATE_WORDS})\\.?(?:\\s+(\\d{5})(?:-\\d{4})?)?\\s*(?=,|$)`, 'gi');
 export function readLocationText(text) {
   const out = []; let m; const s = String(text ?? ''); STATE_RX.lastIndex = 0;
-  while ((m = STATE_RX.exec(s))) { out.push({ city: m[1].trim(), state: stateCode(m[2].replace(/\s+/g, ' ')), zip: m[3] ?? null }); STATE_RX.lastIndex = m.index + m[0].length; }
+  // Segments overlap: in "Venue, Washington, DC" both "Venue, Washington" and "Washington, DC" are read.
+  while ((m = STATE_RX.exec(s))) { out.push({ city: m[1].trim(), state: stateCode(m[2].replace(/\s+/g, ' ')), zip: m[3] ?? null }); STATE_RX.lastIndex = m.index + m[0].indexOf(m[1]) + m[1].length; }
   return out;
 }
 const STREET = /\b(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|hwy|highway|pkwy|parkway|ln|lane|way|ct|court|pl|place|sq|square)\.?\s+([A-Za-z][A-Za-z .'-]{2,40})$/i;
@@ -115,6 +116,10 @@ export function locateListing({ location, locality, region_code } = {}) {
   }
   const tries = [[locality, known], ...reads.map(r => [r.city, r.state])].flatMap(([c, s]) => [[c, s], [String(c ?? '').match(STREET)?.[1], s]]).filter(([c, s]) => c && s && !/^\d/.test(c));
   for (const [c, s] of tries) { if (known && s !== known) continue; const p = placeIn(c, s); if (p) return { outcome: 'city', lat: p.lat, lng: p.lng, precision: 'town', label: `${p.name}, ${s}`, state: s }; }
-  const st = known ?? reads.find(r => r.state)?.state ?? null;
+  // A state only from the listing's own state, or one state written in its address. Two different states in the text
+  // ("Venue, Washington, DC") prove neither, so nothing is filled.
+  const written = [...new Set(reads.map(r => r.state).filter(Boolean))];
+  if (!known && written.length > 1) return { outcome: 'conflict', note: `several states in the text: ${written.join(', ')}` };
+  const st = known ?? written[0] ?? null;
   return st ? { outcome: 'state_only', state: st } : { outcome: 'none' };
 }
