@@ -27,7 +27,8 @@ const v = {
   slug: x => typeof x === 'string' && /^[a-z0-9_:-]{1,40}$/.test(x) ? x : undefined,
   id: x => typeof x === 'string' && /^ent_[a-f0-9]{32}$/.test(x) ? x : undefined,
   host: x => typeof x === 'string' ? cleanHost(x) || undefined : undefined,
-  tag: x => typeof x === 'string' && /^[A-Za-z0-9 _.+-]{1,60}$/.test(x) ? x.toLowerCase() : undefined,
+  // Campaign tags: short words only (no @, no long numbers such as phone numbers).
+  tag: x => typeof x === 'string' && /^[A-Za-z0-9 _.+-]{1,60}$/.test(x) && !/\d{6,}/.test(x) ? x.toLowerCase() : undefined,
   q: x => typeof x === 'string' ? placeQuery(x) : undefined,
   oneOf: (...ok) => x => ok.includes(x) ? x : undefined,
 };
@@ -84,6 +85,8 @@ const OWN = /(^|\.)(findpitches\.com|stripe\.com)$/;
 // Where a page view came from. Campaign tags win; then the referring site; no referrer is "direct".
 export function sourceOf(ref, utm = {}) {
   if (utm.utm_medium && /^(cpc|ppc|paid|paidsocial|paid_social|display)$/.test(utm.utm_medium)) return 'paid';
+  // AI assistants tag their links themselves (ChatGPT adds utm_source=chatgpt.com) and often send no referrer.
+  if (utm.utm_source && AI.test(cleanHost(utm.utm_source) || utm.utm_source)) return 'ai';
   if (utm.utm_source) return 'campaign';
   if (!ref) return 'direct';
   if (OWN.test(ref)) return 'internal';
@@ -128,6 +131,12 @@ export function normalise(request, input, now) {
     const ref = props.ref ?? '', own = OWN.test(ref);
     row.source = sourceOf(ref, props); row.entry = own ? 0 : 1; row.ref_host = ref && !own ? ref : null;
     delete props.ref;
+  }
+  // The searched text is kept only when it was recognised as a place (a postcode district, ZIP, town or city, county or
+  // state) or when it matched listings' own locations (public place names). Anything else someone types into the
+  // location box (a name, for example) is not kept: only that an unrecognised search was made.
+  if (input.event === 'search_results' && props.q !== undefined && !(['point', 'region'].includes(props.location_kind) || (props.location_kind === 'unresolved' && props.total > 0))) {
+    delete props.q; props.q_unrecognised = true;
   }
   delete props.market;
   row.props = JSON.stringify(props);

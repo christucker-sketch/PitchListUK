@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import worker from '../../platform/findpitches-v3/customer-worker.mjs';
 import { issueChallenge } from '../../platform/findpitches-v3/customer-auth.mjs';
 import { placeQuery, sourceOf, exclusion, deviceOf, normalise, recordBrowserEvent, rollUp, analyticsTick, cleanHost, EVENTS } from '../../platform/findpitches-v3/customer-analytics.mjs';
@@ -123,13 +124,71 @@ test('administrator page shows the funnel without email addresses, and only to a
   db.sqlite.prepare('INSERT INTO customers(id,email,created_at) VALUES (?,?,?)').run('cusv3_b', 'owner@findpitches.test', now);
   db.sqlite.prepare("INSERT INTO checkout_attempts(id,customer_id,market,created_at,completed_at,currency,price_id) VALUES ('ca1','cusv3_a','GLOBAL',?,?,'USD','price_x'),('ca2','cusv3_b','GLOBAL',?,NULL,'GBP','price_x')").run(now, now, now);
   db.sqlite.prepare('INSERT INTO analytics_events(at,day,event,path,market,country,source,entry,props) VALUES (?,?,?,?,?,?,?,?,?)').run(now, day, 'page_view', '/us/', 'GB', 'US', 'organic', 1, '{"market_source":"default"}');
-  db.sqlite.prepare('INSERT INTO analytics_events(at,day,event,path,market,country,source,entry,props) VALUES (?,?,?,?,?,?,?,?,?)').run(now, day, 'search_results', null, 'US', 'US', null, 0, '{"trigger":"search","total":0,"location_kind":"unresolved","q":"90210"}');
+  db.sqlite.prepare('INSERT INTO analytics_events(at,day,event,path,market,country,source,entry,props) VALUES (?,?,?,?,?,?,?,?,?)').run(now, day, 'search_results', null, 'US', 'US', null, 0, '{"trigger":"search","total":0,"location_kind":"point","q":"90210"}');
+  db.sqlite.prepare('INSERT INTO analytics_events(at,day,event,path,market,country,source,entry,props) VALUES (?,?,?,?,?,?,?,?,?)').run(now, day, 'page_view', '/', 'US', 'US', 'ai', 1, '{"market_source":"url","utm_source":"chatgpt.com"}');
+  db.sqlite.prepare("INSERT INTO stripe_customers(customer_id,stripe_id,livemode,created_at) VALUES ('cusv3_a','cus_1',1,?)").run(now);
+  db.sqlite.prepare("INSERT INTO stripe_subscriptions(id,customer_id,stripe_customer_id,price_id,market,status,period_end,trial_end,cancel_at_period_end,livemode,checked_at,currency,stripe_product_id) VALUES ('sub_1','cusv3_a','cus_1','price_x','GLOBAL','active',?,?,0,1,?,'USD','prod_x')").run(now, now, now);
   const html = await analyticsPage(e, now, new URLSearchParams('days=7'));
-  assert.match(html, /<td>US<\/td><td>1<\/td><td>1<\/td><td>1<\/td><td>1 \(100%\)<\/td>/);
-  assert.match(html, /Checkouts created in the period \(GBP \/ USD \/ EUR\)<\/td><td>0 \/ 1 \/ 0/, 'the internal checkout is excluded');
+  assert.match(html, /<td>US<\/td><td>2<\/td><td>1 \(50%\)<\/td><td>2<\/td><td>1<\/td><td>1 \(100%\)<\/td>/, 'visits, organic, page views, searches, no results');
+  assert.match(html, /Checkouts created in the period<\/td><td>0<\/td><td>1<\/td><td>0<\/td>/, 'the internal checkout is excluded');
+  assert.match(html, /Checkouts completed in the period<\/td><td>0<\/td><td>1<\/td><td>0<\/td>/);
+  assert.match(html, /Subscriptions now: paying \(active\)<\/td><td>0<\/td><td>1<\/td>/);
+  assert.match(html, /… now paying<\/td><td>0<\/td><td>1<\/td>/, 'a trial that ended in the period and is paying');
   assert.match(html, /<td>US<\/td><td>GB<\/td><td>default<\/td><td>1<\/td>/);
+  assert.match(html, /<td>ai<\/td><td>chatgpt.com<\/td><td>1<\/td>/, 'AI assistants by name');
   assert.match(html, /<td>90210<\/td>/);
   assert.ok(!html.includes('@'), 'no email address on the page');
   const anon = await worker.fetch(new Request('https://findpitches.com/ops/analytics', { headers: { 'user-agent': DESKTOP } }), e);
   assert.equal(anon.status, 401);
+});
+
+test('typed search text is kept only when it was recognised as a place or matched listing locations', () => {
+  const at = '2026-12-16T10:00:00.000Z', s = props => JSON.parse(normalise(req(), { event: 'search_results', props: { market: 'GB', trigger: 'search', ...props } }, at).props);
+  assert.equal(s({ total: 0, location_kind: 'point', q: 'ME15 6AB' }).q, 'me15');
+  assert.equal(s({ total: 0, location_kind: 'region', q: 'Kent' }).q, 'kent');
+  assert.equal(s({ total: 3, location_kind: 'unresolved', q: 'Maidstone' }).q, 'maidstone');
+  const typedName = s({ total: 0, location_kind: 'unresolved', q: 'John Smith' });
+  assert.equal(typedName.q, undefined); assert.equal(typedName.q_unrecognised, true);
+  assert.equal(s({ total: 0, location_kind: 'unknown', q: 'Jane Doe' }).q, undefined);
+  assert.equal(s({ total: 0, location_kind: 'error', q: 'Jane Doe' }).q, undefined);
+  const utm = JSON.parse(normalise(req(), { event: 'page_view', props: { utm_source: 'sms', utm_campaign: '07700900123' } }, at).props);
+  assert.equal(utm.utm_campaign, undefined, 'no phone-number-like campaign values');
+  assert.equal(sourceOf('', { utm_source: 'chatgpt.com' }), 'ai', 'ChatGPT tags its links');
+});
+
+test('the statistics page: 401 signed out, 403 for a signed-in customer, 200 for an administrator; never cached or indexed', async t => {
+  const e = env(t), db = e.V3_CUSTOMER_DB, now = new Date().toISOString();
+  const signIn = async email => { const token = await issueChallenge(db, { email, next: '/account.html', now }); const res = await worker.fetch(new Request('https://findpitches.com/api/v3/session/verify?token=' + token, { redirect: 'manual', headers: { 'user-agent': DESKTOP } }), e); return res.headers.getSetCookie().find(c => c.startsWith('__Host-fp_v3_session=')).split(';')[0]; };
+  const get = (cookie, path = '/ops/analytics?days=7', method = 'GET') => worker.fetch(new Request('https://findpitches.com' + path, { method, headers: { 'user-agent': DESKTOP, ...(cookie ? { cookie } : {}) } }), e);
+  const anon = await get(); assert.equal(anon.status, 401); assert.ok(!(await anon.text()).includes('Totals by visitor country'));
+  const customer = await get(await signIn('trader@shop.test')); assert.equal(customer.status, 403); assert.ok(!(await customer.text()).includes('Totals by visitor country'));
+  const admin = await get(await signIn('owner@findpitches.test'));
+  assert.equal(admin.status, 200); const html = await admin.text();
+  assert.match(html, /Totals by visitor country/); assert.match(html, /visits are not unique visitors/); assert.match(html, /does not track anyone/);
+  assert.equal(admin.headers.get('cache-control'), 'private, no-store'); assert.match(admin.headers.get('x-robots-tag'), /noindex/);
+  const bearer = await worker.fetch(new Request('https://findpitches.com/ops/analytics', { headers: { authorization: 'Bearer ' + 'x'.repeat(40), 'user-agent': DESKTOP } }), e);
+  assert.equal(bearer.status, 401, 'an operator-style token is not a way in');
+  assert.equal((await get(null, '/ops/analytics', 'POST')).status, 401);
+  assert.equal((await get(null, '/ops/analytics/', 'GET')).status === 200, false);
+});
+
+test('opting out (?fp_analytics=off) stops the browser sending anything, on later pages and visits too, until ?fp_analytics=on', async () => {
+  const src = fs.readFileSync(new URL('../../web/findpitches-v3-web/public/assets/js/v3-api.js', import.meta.url), 'utf8');
+  const storage = new Map(), beacons = [];
+  const load = search => {
+    const window = { FP: { i18n: { tr: s => s, html: s => s, current: 'en' } } };
+    const context = vm.createContext({ window, document: { cookie: '', getElementById: () => null }, location: { search, pathname: '/finder.html' }, URLSearchParams, Blob, JSON, Promise, console,
+      localStorage: { getItem: k => storage.has(k) ? storage.get(k) : null, setItem: (k, v) => storage.set(k, String(v)), removeItem: k => storage.delete(k) },
+      navigator: { sendBeacon: (url, blob) => { beacons.push(url); return true; } }, fetch: async () => { throw new Error('no network'); } });
+    vm.runInContext(src, context);
+    return window.FP.v3Api.analytics;
+  };
+  load('').track('page_view', {}); assert.equal(beacons.length, 1);
+  load('?fp_analytics=off').track('page_view', {}); assert.equal(beacons.length, 1, 'not sent on the opt-out page');
+  load('').track('search_results', { total: 0 }); assert.equal(beacons.length, 1, 'a later page, no parameter: still off');
+  load('?utm_source=x').track('upgrade_viewed', {}); assert.equal(beacons.length, 1, 'a later visit: still off');
+  assert.equal(storage.get('fp:pref:analytics'), '"off"');
+  load('?fp_analytics=on').track('page_view', {}); assert.equal(beacons.length, 2, 'back on');
+  assert.equal(storage.has('fp:pref:analytics'), false);
+  load('').track('made_up_event', {}); assert.equal(beacons.length, 2, 'unknown events are never sent');
 });
