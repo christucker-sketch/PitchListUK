@@ -37,10 +37,8 @@
   // Kept: with CATALOGUE_SOURCE removed the site reads V3 again, which is the fallback.
   "services": [{ "binding": "V3_READY_API", "service": "findpitches-v3-api-shadow" }],
   "kv_namespaces": [
-    { "binding": "CATALOGUE_KV", "id": "2f3e2a3406f8410c881743c5265de28f" },
-    // findpitches-pitchlist-catalogue: a namespace used only for the hourly UK export to PitchList UK
-    // (pitchlist-export.mjs, key findpitches:uk:catalogue). PitchList reads it; it holds no customer data.
-    { "binding": "PITCHLIST_CATALOGUE_KV", "id": "abef86d0078c4b0cad1028e79c0e6c16" }
+    { "binding": "CATALOGUE_KV", "id": "2f3e2a3406f8410c881743c5265de28f" }
+    // PITCHLIST_CATALOGUE_KV removed 10 Dec 2026: FindPitches -> PitchList export paused (catalogue quality review).
   ],
   "vars": {
     "CATALOGUE_SOURCE": "snapshot",
