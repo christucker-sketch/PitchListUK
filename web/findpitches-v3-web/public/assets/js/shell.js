@@ -408,9 +408,9 @@
       <header class="nav"><div class="wrap">
         <a class="logo" href="index.html" aria-label="FindPitches home">${LOGO()}FindPitches</a>
         <nav class="links" aria-label="Main">
-          <a href="finder.html"${page === 'finder' && qs.get('type') !== 'sport' ? ' aria-current="page"' : ''}>Find pitches</a>
+          <a href="finder.html"${page === 'finder' && qs.get('type') !== 'sport' ? ' aria-current="page"' : ''}>${state.market==='US' ? translateUI('Find opportunities') : translateUI('Find pitches')}</a>
           <a href="finder.html?type=sport"${page === 'finder' && qs.get('type') === 'sport' ? ' aria-current="page"' : ''}>Sports &amp; stadiums</a>
-          <a class="supply-off" href="organisers.html"${cur('organisers')}>For organisers</a>
+          <a class="supply-off" href="organisers.html"${cur('organisers')}>${state.market==='US' ? translateUI('For organizers') : translateUI('For organisers')}</a>
           <a class="navcta"${supplyHref('/advertise-a-pitch/')} data-track="advertise_cta" data-placement="nav"${cur('advertise')}>Advertise your pitch – <b>FREE</b></a>
           <a href="pricing.html"${cur('pricing')}>Pricing</a>
         </nav>
@@ -449,8 +449,8 @@
     f.innerHTML = uiHTML`<footer class="foot"><div class="wrap top">
       <div><a class="logo" href="index.html">${LOGO('#145E39')}FindPitches</a><p style="margin:14px 0 0;max-width:24em">Checked places to trade at markets, festivals, shows and sporting events, straight from the organiser.</p></div>
       <div><h2 class="fh">Markets</h2><ul>${state.markets.map(c => uiHTML`<li><a href="${LIVE ? R.draft.finder(c.code) : R.href.seo(R.marketPath(c.code))}">${esc(c.name)}</a>${c.launch_status === 'live' ? '' : uiHTML(' <span class="soon">· coming soon</span>')}</li>`).join('')}</ul></div>
-      <div><h2 class="fh">For traders</h2><ul><li><a href="finder.html">Find pitches</a></li>${LIVE ? '' : uiHTML`<li><a href="${R.href.seo(R.marketPath(state.m().launch_status === 'live' ? state.market : (state.live[0] || {}).code || 'GB'))}">Browse by place &amp; type</a></li><li><a href="finder.html?type=sport">Sports event pitches</a></li>`}<li><a href="saved.html">Saved pitches</a></li>${LIVE ? '' : uiHTML('<li><a href="alerts.html">Alerts</a></li>')}<li><a href="pricing.html">Pricing</a></li></ul></div>
-      <div><h2 class="fh">FindPitches</h2><ul><li class="supply-off"><a href="organisers.html">For organisers</a></li><li class="supply-only"><a${supplyHref('/advertise-a-pitch/')} data-track="advertise_cta" data-placement="footer"><b>Advertise your pitch – free</b></a></li><li class="supply-only"><a${supplyHref('/advertise-a-pitch/hosting-traders-on-your-site/')}>Hosting traders on your site</a></li><li><a href="index.html#checked">How we check listings</a></li><li><a href="account.html">Your account</a></li></ul></div>
+      <div><h2 class="fh">${state.market==='US' ? translateUI('For vendors') : translateUI('For traders')}</h2><ul><li><a href="finder.html">${state.market==='US' ? translateUI('Find opportunities') : translateUI('Find pitches')}</a></li>${LIVE ? '' : uiHTML`<li><a href="${R.href.seo(R.marketPath(state.m().launch_status === 'live' ? state.market : (state.live[0] || {}).code || 'GB'))}">Browse by place &amp; type</a></li><li><a href="finder.html?type=sport">Sports event pitches</a></li>`}<li><a href="saved.html">Saved pitches</a></li>${LIVE ? '' : uiHTML('<li><a href="alerts.html">Alerts</a></li>')}<li><a href="pricing.html">Pricing</a></li></ul></div>
+      <div><h2 class="fh">FindPitches</h2><ul><li class="supply-off"><a href="organisers.html">${state.market==='US' ? translateUI('For organizers') : translateUI('For organisers')}</a></li><li class="supply-only"><a${supplyHref('/advertise-a-pitch/')} data-track="advertise_cta" data-placement="footer"><b>Advertise your pitch – free</b></a></li><li class="supply-only"><a${supplyHref('/advertise-a-pitch/hosting-traders-on-your-site/')}>Hosting traders on your site</a></li><li><a href="index.html#checked">How we check listings</a></li><li><a href="account.html">Your account</a></li></ul></div>
       </div><div class="wrap bottom"><span>© 2026 FindPitches</span><span><a href="/privacy/">Privacy</a> · <a href="/privacy/#cookies-and-similar-technologies">Cookies</a> · <a href="/terms/">Terms</a> <span class="supply-only">· <a${supplyHref('/submission-terms/')}>Advertising terms</a></span></span><span>We list opportunities and link to organisers. Organisers choose their traders.</span></div></footer>`;
   }
 
