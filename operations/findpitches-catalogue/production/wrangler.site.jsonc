@@ -58,6 +58,9 @@
     // Organiser mail stays dormant while V3_DIRECT_SUBMISSIONS is absent (Phase 2 off;
     // IndexNow is also off until then). Secrets set on the uploaded version only:
     // V3_RATE_LIMIT_SECRET (new random, 32+ characters) and V3_ADMIN_EMAILS.
-    "V3_DIRECT_MAIL": "send"
+    "V3_DIRECT_MAIL": "send",
+    // Anonymous first-party statistics (customer-analytics.mjs), approved by Chris on 16 December 2026 with privacy
+    // notice 1.2. "false" or absent stops all recording; the browser keeps sending, the server drops it.
+    "V3_ANALYTICS_ENABLED": "true"
   }
 }
