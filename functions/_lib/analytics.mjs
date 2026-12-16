@@ -240,7 +240,10 @@ export async function normaliseAnalyticsEvent(context, input = {}) {
   const requestUrl = new URL(request.url);
   const targetInput = input.path || input.url || input.href || requestUrl.pathname;
   const targetUrl = parsedUrl(targetInput, requestUrl.origin);
-  const rawReferrer = input.referrer || request.headers.get('referer') || '';
+  // The page sends its own document.referrer, empty when the visit started from a bookmark or typed address. Only when
+  // the field is missing (an old cached script) is the request's Referer used: for a beacon that is the page itself,
+  // which made direct visits look like clicks between our own pages (16 Dec 2026).
+  const rawReferrer = Object.hasOwn(input, 'referrer') ? String(input.referrer || '') : (request.headers.get('referer') || '');
   const now = new Date();
   // Anonymous statistics (25 November 2026): no visitor code from the IP address and
   // browser, and no session identifier. Events cannot be linked to a person or to each other.
@@ -255,6 +258,8 @@ export async function normaliseAnalyticsEvent(context, input = {}) {
     page: safeScalar(input.page || input.title || '', 120),
     referrer: safeReferrer(rawReferrer),
     referrer_host: referrerHost(rawReferrer),
+    // A visit: a page view that did not come from another pitchlist.uk page. Counted without any identifier.
+    ...(normaliseEventName(input.event || input.type) === 'page_view' ? { entry: startsVisit(referrerHost(rawReferrer), requestUrl.hostname.replace(/^www\./, '')) } : {}),
     campaign: campaignFrom(targetUrl, input),
     properties: cleanProperties(input.properties || input.props || {}),
     cf: {
@@ -357,8 +362,11 @@ export function summariseAnalytics(events = []) {
       database_searches: 0,
       checkout_starts: 0,
       checkout_returns: 0,
-      link_clicks: 0
+      link_clicks: 0,
+      visits: 0
     },
+    landing_pages: {},
+    visit_sources: {},
     by_day: {},
     by_event: {},
     top_paths: {},
@@ -380,7 +388,15 @@ export function summariseAnalytics(events = []) {
     if (event.referrer_host) summary.referrers[event.referrer_host] = (summary.referrers[event.referrer_host] || 0) + 1;
     const campaign = [event.campaign?.source, event.campaign?.medium, event.campaign?.campaign].filter(Boolean).join(' / ');
     if (campaign) summary.campaigns[campaign] = (summary.campaigns[campaign] || 0) + 1;
-    if (name === 'page_view') summary.totals.page_views += 1;
+    if (name === 'page_view') {
+      summary.totals.page_views += 1;
+      if (isEntry(event)) {
+        summary.totals.visits += 1;
+        summary.landing_pages[event.path || '/'] = (summary.landing_pages[event.path || '/'] || 0) + 1;
+        const source = visitSource(event);
+        summary.visit_sources[source] = (summary.visit_sources[source] || 0) + 1;
+      }
+    }
     if (name === 'database_search') {
       summary.totals.database_searches += 1;
       summary.searches.push({
@@ -405,8 +421,32 @@ export function summariseAnalytics(events = []) {
   summary.top_paths = topEntries(summary.top_paths, 20);
   summary.referrers = topEntries(summary.referrers, 20);
   summary.campaigns = topEntries(summary.campaigns, 20);
+  summary.landing_pages = topEntries(summary.landing_pages, 20);
+  summary.visit_sources = topEntries(summary.visit_sources, 20);
   summary.by_event = topEntries(summary.by_event, 30);
   return summary;
+}
+
+// Visits without an identifier. Events from 16 Dec 2026 carry `entry`. Earlier anonymous events (26 Nov to 16 Dec, no
+// visitor code) are read from first_referrer, which was this page's own referrer: missing means it came from no page
+// (direct), another host means it came from outside. Events with a visitor code (before 26 Nov) stored the visit's first
+// referrer on every page, so they are not counted as visits; they carry `visitor` instead.
+// Returning from Stripe checkout continues the visit that went there.
+const startsVisit = (host, own) => host !== own && !/(^|\.)stripe\.com$/.test(host || '');
+export function isEntry(event) {
+  if (typeof event?.entry === 'boolean') return event.entry;
+  if (event?.visitor) return false;
+  const first = event?.properties?.first_referrer;
+  if (!first) return true;
+  return startsVisit(referrerHost(first), 'pitchlist.uk');
+}
+export function visitSource(event) {
+  const host = typeof event?.entry === 'boolean' ? event.referrer_host : (event?.properties?.first_referrer ? referrerHost(event.properties.first_referrer) : '');
+  if (event?.campaign?.source) return 'campaign: ' + event.campaign.source;
+  if (!host) return 'direct or unknown';
+  if (/(^|\.)google\./.test(host)) return 'Google';
+  if (/(^|\.)bing\.com$/.test(host)) return 'Bing';
+  return host;
 }
 
 function analyticsSessionAccessor(event) {

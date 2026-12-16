@@ -4,6 +4,8 @@ const totalsEl = document.getElementById('activityTotals');
 const campaignsEl = document.getElementById('activityCampaigns');
 const referrersEl = document.getElementById('activityReferrers');
 const pagesEl = document.getElementById('activityPages');
+const landingEl = document.getElementById('activityLanding');
+const sourcesEl = document.getElementById('activitySources');
 const eventsEl = document.getElementById('activityEvents');
 const searchesEl = document.getElementById('activitySearches');
 const recentEl = document.getElementById('activityRecent');
@@ -64,7 +66,8 @@ function render(data) {
   const totals = data.totals || {};
   totalsEl.innerHTML = [
     metric('events', totals.events || 0),
-    metric('visitors', totals.visitors || 0),
+    metric('visitors (before 26 Nov)', totals.visitors ?? 'not collected'),
+    metric('visits', totals.visits ?? 0),
     metric('page views', totals.page_views || 0),
     metric('Pitch searches', totals.database_searches || 0),
     metric('checkout starts', totals.checkout_starts || 0),
@@ -73,6 +76,8 @@ function render(data) {
   campaignsEl.innerHTML = listMap(data.campaigns, 'No campaign tags yet.');
   referrersEl.innerHTML = listMap(data.referrers, 'No external referrers yet.');
   pagesEl.innerHTML = listMap(data.top_paths, 'No page views yet.');
+  if (landingEl) landingEl.innerHTML = listMap(data.landing_pages, 'No visits yet.');
+  if (sourcesEl) sourcesEl.innerHTML = listMap(data.visit_sources, 'No visits yet.');
   eventsEl.innerHTML = listMap(data.by_event, 'No events yet.');
   searchesEl.innerHTML = renderSearches(data.searches || []);
   recentEl.innerHTML = renderRecent(data.recent || []);
