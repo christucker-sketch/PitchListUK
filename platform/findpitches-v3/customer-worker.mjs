@@ -20,6 +20,7 @@ import {createInboxItem,recordAcceptance,coolingOff,coolingOffCancel,retentionTi
 import {directTick,directEnabled} from './direct-core.mjs';
 import {indexNowKey,indexNowKeyFile,indexNowTick} from './indexnow.mjs';
 import {pitchListExportTick} from './pitchlist-export.mjs';
+import {recordServerEvent,analyticsTick,internalEmail} from './customer-analytics.mjs';
 import {MARKETS} from '../../web/findpitches-v3-web/server/catalogue-registry.mjs';
 
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -103,8 +104,10 @@ async function api(request,env,now) {
         // Challenges can only be issued inside an authorised preview or by its
         // operator. Their one-use proof lets an invited mailbox open the preview
         // in a different browser, without putting operator credentials in mail.
+        if(result.created)await recordServerEvent(env,request,'account_created',{internal:internalEmail(env,result.customer.email)},now);
         const redirect=text('',303,{Location:result.next});redirect.headers.append('Set-Cookie',result.cookie);if(!production(env))redirect.headers.append('Set-Cookie',await grantPreview(db,now));return redirect;
       }
+      if(result.created)await recordServerEvent(env,request,'account_created',{internal:internalEmail(env,result.customer.email)},now);
       return response(await session(db,env,result.customer,now),200,[result.cookie]);}
     catch(e){if(method==='GET'&&e.code==='invalid_link')return text('',303,{Location:customerReturnPath('/account.html?signin=expired',i18n.language(q.lang))});throw e;}
   }
@@ -272,7 +275,7 @@ export default {
       if(p==='/health'&&request.method==='GET'){await stmt(db,'SELECT COUNT(*) AS n FROM customers').first();return response({service:production(env)?'findpitches-v3-customer-production':'findpitches-v3-customer-preview',mode:env.V3_CUSTOMER_MODE,publication_enabled:production(env)&&env.V3_PUBLIC_ENABLED==='true',production_cutover_enabled:production(env)&&env.V3_PUBLIC_ENABLED==='true',frontend:'Claude Build 4',frontend_source_sha256:FRONTEND_SOURCE});}
       if(p==='/api/v3/stripe/webhook'&&request.method==='POST')return response(await webhook(request,env,{now}));
       // Submission moderation has its own server-side check (signed-in administrator on the allowlist, and CSRF).
-      if(production(env)&&p.startsWith('/ops/')&&!p.startsWith('/ops/submissions')){
+      if(production(env)&&p.startsWith('/ops/')&&!p.startsWith('/ops/submissions')&&p!=='/ops/analytics'){
         if(!env.V3_PRODUCTION_OPERATOR_TOKEN||env.V3_PRODUCTION_OPERATOR_TOKEN.length<32||!same(await hash(request.headers.get('authorization')??''),await hash('Bearer '+env.V3_PRODUCTION_OPERATOR_TOKEN)))throw customerError('forbidden',403);
         if(p==='/ops/preflight'&&request.method==='GET'){const snapshot=await readCatalogue(env,now),counts=await stmt(db,`SELECT (SELECT COUNT(*) FROM customers) AS customers,(SELECT COUNT(*) FROM stripe_webhook_receipts WHERE processed_at IS NULL) AS pending_webhooks`).first();return response({mode:env.V3_CUSTOMER_MODE,public_enabled:env.V3_PUBLIC_ENABLED==='true',billing_mode:env.V3_STRIPE_MODE,checkout_enabled:env.V3_CHECKOUT_ENABLED==='live',ready:snapshot.rows.length,ready_by_country:Object.fromEntries(markets(snapshot.rows).map(m=>[m.code,m.opportunity_count])),email_configured:!!env.V3_EMAIL_API_KEY&&!mailCredentialIsProxyReference(env.V3_EMAIL_API_KEY),counts});}
         if(p==='/ops/email/verify'&&request.method==='POST')return response(await verifyNativeMailSettings(env));
@@ -335,7 +338,7 @@ export default {
     if(production(env)&&env.PITCHLIST_CATALOGUE_KV){const t=new Date().toISOString();if(new Date(t).getUTCMinutes()<5)ctx.waitUntil(pitchListExportTick(env,t).catch(()=>{}));}
     // Compliance jobs (customer-compliance.mjs): stored work, so a missed run is caught up by the next.
     if(env.V3_CUSTOMER_DB&&(production(env)||env.V3_CUSTOMER_MODE==='restricted_shadow_preview')){const t=new Date().toISOString();
-      ctx.waitUntil((async()=>{if(new Date(t).getUTCMinutes()<5)await retentionTick(env,t);await inboxNotifyTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inbox_notify','failed'));await billingNoticeTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'billing_notice','failed'));})());}
+      ctx.waitUntil((async()=>{if(new Date(t).getUTCMinutes()<5){await retentionTick(env,t);await analyticsTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'analytics','failed'));}await inboxNotifyTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inbox_notify','failed'));await billingNoticeTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'billing_notice','failed'));})());}
     // Direct submissions: deliveries, verification on the site, the availability lifecycle and retention.
     // Everything it does is stored, so a failed or skipped run is caught up by the next one.
     if(directEnabled(env)&&env.V3_CUSTOMER_DB)ctx.waitUntil(directTick(env,new Date().toISOString()).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'direct_tick','failed')));

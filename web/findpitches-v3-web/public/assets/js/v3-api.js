@@ -15,6 +15,12 @@
   class ApiError extends Error {
     constructor(code, status, message, extra) { super(message || code); this.code = code; this.status = status; Object.assign(this, extra || {}); }
   }
+  const SITE_EVENTS = new Set(['page_view', 'home_search_submitted', 'search_submitted', 'search_results', 'filters_changed', 'sort_changed', 'view_changed', 'results_loaded_more',
+    'opportunity_opened', 'application_clicked', 'source_clicked', 'opportunity_saved', 'opportunity_unsaved', 'alert_created', 'alert_updated', 'alert_deleted', 'upgrade_viewed',
+    'checkout_started', 'signin_link_requested', 'signed_in', 'signed_out', 'market_changed', 'waitlist_joined', 'report_submitted', 'seo_page_viewed']);
+  const ANALYTICS_OFF = (() => { try { const q = new URLSearchParams(location.search).get('fp_analytics');
+    if (q === 'off') localStorage.setItem('fp:pref:analytics', '"off"'); if (q === 'on') localStorage.removeItem('fp:pref:analytics');
+    return localStorage.getItem('fp:pref:analytics') === '"off"'; } catch (e) { return false; } })();
   const notAvailable = (what) => Promise.reject(new ApiError('not_available', 501, translateUI("{0} isn’t available here.",[what])));
 
   function csrfToken() {
@@ -166,15 +172,18 @@
       async form() { return call('GET', '/direct/form'); },
       async submit(form) { return send('POST', '/direct/submissions', form); }
     },
-    // No third-party analytics. Only a short allowlist of supply-side events is
-    // counted, anonymously, on our own server (a daily count per event; nothing
-    // per visitor). Every other event stays in FP.track.log in the page.
+    // No third-party analytics. Events go only to our own server, anonymously: no cookie, browser storage or
+    // identifier is used, and the server keeps only allowlisted properties (customer-analytics.mjs). Two supply-side
+    // events are daily counters. Add ?fp_analytics=off to any address to stop this browser sending anything
+    // (remembered as a choice; ?fp_analytics=on undoes it).
     analytics: {
       track(name, props) {
+        if (ANALYTICS_OFF) return;
         const dim = { advertise_cta_clicked: p => p && p.placement, submission_form_started: p => p && p.market }[name];
-        if (!dim) return;
+        if (!dim && !SITE_EVENTS.has(name)) return;
         try {
-          const body = JSON.stringify({ event: name, dim: String(dim(props) || '') });
+          const p = name === 'filters_changed' ? { changed: Object.keys(props || {})[0] } : (props || {});
+          const body = JSON.stringify(dim ? { event: name, dim: String(dim(props) || '') } : { event: name, path: location.pathname, props: p });
           if (navigator.sendBeacon) navigator.sendBeacon(BASE + '/events', new Blob([body], { type: 'application/json' }));
           else fetch(BASE + '/events', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
         } catch (e) { /* measurement never breaks the page */ }

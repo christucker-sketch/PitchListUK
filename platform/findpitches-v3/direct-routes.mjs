@@ -2,7 +2,8 @@
 //
 //   GET  /api/v3/direct/form            form configuration and a signed form-load time
 //   POST /api/v3/direct/submissions     a submission (CSRF, Turnstile, honeypot, rate limits)
-//   POST /api/v3/events                 anonymous supply-side counters (allowlisted names only)
+//   POST /api/v3/events                 anonymous supply-side counters, and anonymous site statistics (customer-analytics.mjs)
+//   GET  /ops/analytics                 administrator statistics page (magic-link sign-in + allowlist)
 //   GET|POST /advertise-a-pitch/verify/ the organiser confirms their email address
 //   GET|POST /advertise-a-pitch/manage/ still available, filled, withdraw
 //   GET|POST /ops/submissions[/<id>]    administrator moderation (magic-link sign-in + allowlist + CSRF)
@@ -10,7 +11,10 @@
 // Pages are server-rendered and work without JavaScript. Every value from a
 // submission is escaped. GET never changes anything: email scanners open links.
 import * as compliance from './customer-compliance.mjs';
-import { requireCsrf, readBody, readText, rateLimit, rateLimitSecret, cookies, cookie, csrfValue, customerError } from './customer-security.mjs';
+import { requireCsrf, readBody, readText, rateLimit, rateLimitSecret, cookies, cookie, csrfValue, customerError, sessionCookie } from './customer-security.mjs';
+import { signedCustomer } from './customer-auth.mjs';
+import * as analytics from './customer-analytics.mjs';
+import { analyticsPage } from './customer-analytics-report.mjs';
 import * as core from './direct-core.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,7 +36,7 @@ export async function countPageView(env, request, path, now) {
   try { if (request.method === 'GET' && !BOTS.test(request.headers.get('user-agent') ?? '')) await core.count(env.V3_CUSTOMER_DB, 'supply_page_view', path, now); } catch { /* measurement never breaks a page */ }
 }
 
-export const isDirectPath = p => p === '/ops/inbox' || p.startsWith('/ops/inbox/') || p === '/api/v3/events' || p.startsWith('/api/v3/direct/') || p === '/advertise-a-pitch/verify/' || p === '/advertise-a-pitch/manage/' || p === '/ops/submissions' || p.startsWith('/ops/submissions/');
+export const isDirectPath = p => p === '/ops/inbox' || p.startsWith('/ops/inbox/') || p === '/api/v3/events' || p === '/ops/analytics' || p.startsWith('/api/v3/direct/') || p === '/advertise-a-pitch/verify/' || p === '/advertise-a-pitch/manage/' || p === '/ops/submissions' || p.startsWith('/ops/submissions/');
 
 export async function directRoute(request, env, now, { html, json, fetcher = fetch }) {
   const url = new URL(request.url), p = url.pathname, db = env.V3_CUSTOMER_DB, method = request.method;
@@ -41,6 +45,8 @@ export async function directRoute(request, env, now, { html, json, fetcher = fet
     await rateLimit(db, 'events/ip/' + (request.headers.get('CF-Connecting-IP') ?? 'local'), { limit: 60, seconds: 60, now , secret: rateLimitSecret(env)});
     const b = await readBody(request), rule = core.CLIENT_EVENTS[b.event], dim = typeof b.dim === 'string' ? b.dim : '';
     if (rule && rule.test(dim)) await core.count(db, b.event, dim, now);
+    else if (Object.hasOwn(analytics.EVENTS, b.event)) await analytics.recordBrowserEvent(env, request, b, now, { isAdmin: async r => {
+      if (!cookies(r)[sessionCookie]) return false; const c = await signedCustomer(r, db, now); return !!c && analytics.internalEmail(env, c.email); } });
     return json({ ok: true }, 202);
   }
   // Organiser routes need the switch; the administration pages (/ops/…) work either way (cases, reports).
@@ -91,7 +97,7 @@ export async function directRoute(request, env, now, { html, json, fetcher = fet
   }
 
   // ---- administration
-  if (p === '/ops/submissions' || p.startsWith('/ops/submissions/') || p === '/ops/inbox' || p.startsWith('/ops/inbox/')) {
+  if (p === '/ops/submissions' || p.startsWith('/ops/submissions/') || p === '/ops/inbox' || p.startsWith('/ops/inbox/') || p === '/ops/analytics') {
     const who = await core.adminOf(request, env, now);
     // The normal FindPitches sign-in (an emailed one-time link, no password). Signing in from this page brings
     // the administrator straight back here. No subscription is needed or created: access is the allowlist only.
@@ -102,6 +108,7 @@ export async function directRoute(request, env, now, { html, json, fetcher = fet
     const extra = existing === csrf ? {} : { 'Set-Cookie': cookie('fp_csrf', csrf, 604800, false) };
     const page = (title, body, status = 200) => html(doc(title, body, { shell: false }), status, extra);
     const hidden = `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
+    if (p === '/ops/analytics') { if (method !== 'GET') throw customerError('not_found', 404); return page('Statistics', await analyticsPage(env, now, new URL(request.url).searchParams)); }
     if (p === '/ops/inbox' || p.startsWith('/ops/inbox/')) return inboxAdmin({ request, env, now, method, p, actor, page, hidden, extra });
     if (method === 'POST') {
       const f = await form(request);

@@ -53,6 +53,11 @@
   const sortWord = s => ({nearest:translateUI('nearest first'),soonest:translateUI('soonest first'),recently_checked:translateUI('most recently checked first'),az:translateUI('A to Z')})[s];
 
   /* ---------- search ---------- */
+  // Statistics: one event per search people make (not "show more", not the re-run after signing in), with the number
+  // found and how the place was understood. The place is reduced on the server (customer-analytics.mjs placeQuery).
+  function logSearch(r, failed, reason){ if(reason==='session') return;
+    const trigger = reason==='init' ? (S.q?'search':'initial') : reason==='filter'||reason==='sort' ? reason : 'search', loc = r && r.location || {};
+    track('search_results',{market:MK, trigger, total:r?r.total:0, location_kind:failed?'error':S.q?(loc.kind||'unknown'):'none', precision:loc.precision||undefined, radius_km:radiusKm()||undefined, q:S.q||undefined, coverage:r&&r.coverage||undefined}); }
   async function search({append=false, reason='search', focusFirstNew=false}={}){
     if (busy && !append) { /* newest request wins */ }
     busy = true;
@@ -61,11 +66,11 @@
     const params = Object.assign(query(), { sort:S.sort||undefined, month:S.month||undefined, page:S.page, page_size:PAGE });
     let r; const my = (search.seq = (search.seq||0)+1);
     try { r = await api.opportunities.search(params); }
-    catch(e){ busy=false; $('#list').removeAttribute('aria-busy'); if(e.code==='postcode_not_found'||e.code==='postcode_lookup_unavailable'){ $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>${e.code==='postcode_not_found'?translateUI('Postcode not found'):translateUI('Postcode search unavailable')}</h2><p class="muted">${esc(e.message)}</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; } $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>Search didn’t work</h2><p class="muted">${esc(e.message)}. Try again in a moment.</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; }
+    catch(e){ busy=false; $('#list').removeAttribute('aria-busy'); if(!append && my===search.seq) logSearch(null,true,reason); if(e.code==='postcode_not_found'||e.code==='postcode_lookup_unavailable'){ $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>${e.code==='postcode_not_found'?translateUI('Postcode not found'):translateUI('Postcode search unavailable')}</h2><p class="muted">${esc(e.message)}</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; } $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>Search didn’t work</h2><p class="muted">${esc(e.message)}. Try again in a moment.</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; }
     if (my !== search.seq) return; // a newer search replaced this one
     busy=false; $('#list').removeAttribute('aria-busy');
     const prevCount = shown.length;
-    last = r; shown = append ? shown.concat(r.results) : r.results;
+    last = r; shown = append ? shown.concat(r.results) : r.results; if(!append) logSearch(r,false,reason);
     if (r.coverage==='none') return renderCoverage(r);
     $('#sort').value = S.sort || r.sort; $('#sort').querySelector('[value=nearest]').disabled = r.location.kind!=='point';
     renderHead(r); renderChips(r); renderFilters(r); renderView();

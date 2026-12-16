@@ -28,7 +28,7 @@
   // The single place customer events are named. Screens call FP.track(name, props); the adapter decides what happens.
   const EVENTS = ['search_submitted', 'filters_changed', 'sort_changed', 'view_changed', 'results_loaded_more', 'opportunity_opened', 'application_clicked', 'source_clicked',
     'opportunity_saved', 'opportunity_unsaved', 'alert_created', 'alert_updated', 'alert_deleted', 'upgrade_viewed', 'checkout_started', 'checkout_completed',
-    'checkout_failed', 'signin_link_requested', 'signed_in', 'signed_out', 'market_changed', 'waitlist_joined', 'report_submitted', 'organiser_submitted', 'seo_page_viewed', 'home_search_submitted'];
+    'checkout_failed', 'signin_link_requested', 'signed_in', 'signed_out', 'market_changed', 'waitlist_joined', 'report_submitted', 'organiser_submitted', 'seo_page_viewed', 'home_search_submitted', 'page_view', 'search_results'];
   const track = FP.track = (name, props) => {
     if (!EVENTS.includes(name)) console.warn('[FindPitches draft] Unknown analytics event:', name);
     const e = { name, props: props || {}, at: new Date().toISOString() }; track.log.push(e); if (track.log.length > 200) track.log.shift();
@@ -44,6 +44,8 @@
   // V3 is a real service (REAL) that offers the full feature set (LIVE=false keeps every Build 4 feature on).
   const REAL = true, LIVE = false;
   const R = FP.routes;
+  // How the site's country was chosen for this page (statistics only): the link, a remembered choice, or the default.
+  const MARKET_SOURCE = R.marketOf(qs.get('market')) || R.marketOf(qs.get('cc')) ? 'url' : R.marketOf(store.get('market', null)) ? 'pref' : 'default';
   const state = FP.state = {
     markets: [], session: null, saved: new Set(),
     // Canonical market code (GB, US, CA, AU, IE, NZ, SG, HK). URL may carry ?market=GB or the route slug ?cc=uk.
@@ -489,6 +491,9 @@
     }
     const urlMarket = R.marketOf(qs.get('market')) || R.marketOf(qs.get('cc')); if (urlMarket) store.set('market', urlMarket);
     renderHeader(); renderFooter();
+    // Statistics: one page view, with where it came from (the referring site's name only) and the page's campaign tags.
+    try { const u = new URLSearchParams(location.search), ref = document.referrer ? new URL(document.referrer).hostname : '';
+      track('page_view', { market: state.market, market_source: MARKET_SOURCE, ref, utm_source: u.get('utm_source') || undefined, utm_medium: u.get('utm_medium') || undefined, utm_campaign: u.get('utm_campaign') || undefined, lang: FP.i18n.current, page: document.body.dataset.page || undefined }); } catch (e) { /* never breaks the page */ }
     document.addEventListener('click', e => { const b = e.target.closest('[data-save]'); if (b) { e.preventDefault(); e.stopPropagation(); toggleSave(b.dataset.save); } }, true);
     return state;
   })();

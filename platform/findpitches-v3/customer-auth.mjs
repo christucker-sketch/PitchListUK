@@ -33,10 +33,10 @@ export async function consumeChallenge(db,token,now) {
   if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))throw customerError('invalid_link');
   const challenge=await stmt(db,'UPDATE login_challenges SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? RETURNING email,next_path',now,await hash(token),now).first();
   if(!challenge)throw customerError('invalid_link');
-  await stmt(db,'INSERT OR IGNORE INTO customers(id,email,created_at) VALUES (?,?,?)','cusv3_'+crypto.randomUUID(),challenge.email,now).run();
+  const created=((await stmt(db,'INSERT OR IGNORE INTO customers(id,email,created_at) VALUES (?,?,?)','cusv3_'+crypto.randomUUID(),challenge.email,now).run()).meta?.changes??0)===1;
   const customer=await stmt(db,'SELECT * FROM customers WHERE email=?',challenge.email).first(),session=opaqueToken();
   await stmt(db,'INSERT INTO customer_sessions VALUES (?,?,?,NULL,?)',await hash(session),customer.id,new Date(Date.parse(now)+604800000).toISOString(),now).run();
-  await noteCustomerEvent(db,'auth_session','issued',now);return {customer,next:challenge.next_path,cookie:cookie(sessionCookie,session)};
+  await noteCustomerEvent(db,'auth_session','issued',now);return {customer,created,next:challenge.next_path,cookie:cookie(sessionCookie,session)};
 }
 export async function logout(request,db,now) {const token=cookies(request)[sessionCookie];if(token)await stmt(db,'UPDATE customer_sessions SET revoked_at=? WHERE token_hash=?',now,await hash(token)).run();return cookie(sessionCookie,'',0);}
 export async function updateProfile(db,customer,body) {
