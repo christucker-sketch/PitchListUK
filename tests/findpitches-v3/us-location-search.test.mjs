@@ -106,3 +106,8 @@ test('statistics record a city name that asks "which one?" as ambiguous, keeping
   const p = JSON.parse(normalise(r, { event: 'search_results', props: { market: 'US', trigger: 'search', total: 0, location_kind: 'ambiguous', q: 'Springfield' } }, now).props);
   assert.deepEqual(p, { trigger: 'search', total: 0, location_kind: 'ambiguous', q: 'springfield' });
 });
+
+test('the US map never describes ZIP or city-centre pins as source coordinates or street addresses', () => {
+  const finder = fs.readFileSync(new URL('../../web/findpitches-v3-web/public/assets/js/pages/finder.js', import.meta.url), 'utf8');
+  assert.ok(finder.includes('pts.some(p=>p.approximate)?translateUI("Pins mark the centre of each listing’s city or ZIP Code area: approximate, not the venue.'));
+});
