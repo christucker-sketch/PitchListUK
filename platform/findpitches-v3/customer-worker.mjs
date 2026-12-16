@@ -21,7 +21,7 @@ import {createInboxItem,recordAcceptance,coolingOff,coolingOffCancel,retentionTi
 import {directTick,directEnabled} from './direct-core.mjs';
 import {indexNowKey,indexNowKeyFile,indexNowTick} from './indexnow.mjs';
 import {pitchListExportTick} from './pitchlist-export.mjs';
-import {recordServerEvent,analyticsTick,internalEmail} from './customer-analytics.mjs';
+import {recordServerEvent,analyticsTick,internalEmail,automated} from './customer-analytics.mjs';
 import {MARKETS} from '../../web/findpitches-v3-web/server/catalogue-registry.mjs';
 
 const CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -251,7 +251,7 @@ async function html(request,env,now) {
       const page=seoPage(rows,d,ms,rs,null,now,snapshot.as_of),initial=seoResponseData({path:d.path,page,rows,now});
       if(initial)meta+=`<script id="fp-seo-response" type="application/json">${jsonld(initial)}</script>`;
     }
-    if(lang==='en'){const href=p=>p,links=seo.links(d,{inventory:inv,regions:rs[d.market],market:m});body=seoPageBody({meta:originalMeta,results:s.results,links,finderHref:routes.draft.finder(d.market),href});}
+    if(lang==='en'){const href=p=>p,links=seo.links(d,{inventory:inv,regions:rs[d.market],market:m});body=seoPageBody({meta:originalMeta,results:s.results,links,finderHref:routes.draft.finder(d.market),href,market:markets(rows).find(x=>x.code===d.market),region:d.region??null});}
   }
   if(template==='opportunity.html') {
     const query=new URLSearchParams(routeQuery||url.search),id=query.get('id'),row=rows.find(r=>r.id===id);if(!row) return text('Opportunity unavailable',404);
@@ -273,7 +273,10 @@ async function html(request,env,now) {
   // scripts. Relative Build 4 assets and links resolve from this owned origin.
   if(lang!=='en'&&env.V3_LOCALISATION_INDEXABLE!=='true')robots='noindex,follow';
   if(!production(env))robots='noindex,nofollow';
-  markup=markup.replace(/<meta\s+name="robots"[^>]*>/gi,'').replace('<head>',`<head><base href="${lr.prefix}/"><meta name="fp-language" content="${lang}"><meta name="fp-localisation-enabled" content="${env.V3_LOCALISATION_ENABLED!=='false'}"><meta name="fp-localisation-indexable" content="${env.V3_LOCALISATION_INDEXABLE==='true'}"><meta name="fp-environment" content="${env.V3_CUSTOMER_MODE}"><meta name="fp-route-query" content="${esc(routeQuery)}">`+meta+`<meta name="robots" content="${robots}">`);
+  // The visitor's country selects the market only for people in a live market (GB, US) with no choice of their own;
+  // robots get no country, so every crawler sees the same default page (no redirects, no location-only content).
+  const visitorCountry=['GB','US'].includes(request.cf?.country)&&!automated(request)?request.cf.country:'';
+  markup=markup.replace(/<meta\s+name="robots"[^>]*>/gi,'').replace('<head>',`<head><base href="${lr.prefix}/">${visitorCountry?`<meta name="fp-visitor-country" content="${visitorCountry}">`:''}<meta name="fp-language" content="${lang}"><meta name="fp-localisation-enabled" content="${env.V3_LOCALISATION_ENABLED!=='false'}"><meta name="fp-localisation-indexable" content="${env.V3_LOCALISATION_INDEXABLE==='true'}"><meta name="fp-environment" content="${env.V3_CUSTOMER_MODE}"><meta name="fp-route-query" content="${esc(routeQuery)}">`+meta+`<meta name="robots" content="${robots}">`);
   if(supply&&(Object.hasOwn(SUPPLY_PAGES,path)||path===SUBMIT_PAGE))await countPageView(env,request,path,now);
   if(!supply)markup=withoutSupplyLinks(markup);
   return text(markup,200,{'Content-Type':'text/html; charset=utf-8','X-Robots-Tag':robots,'Content-Language':lang,...(template==='advertise-submit.html'?{'Content-Security-Policy':CSP_TURNSTILE}:{})});

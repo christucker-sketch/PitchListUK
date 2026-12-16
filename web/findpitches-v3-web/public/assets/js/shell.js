@@ -45,11 +45,14 @@
   const REAL = true, LIVE = false;
   const R = FP.routes;
   // How the site's country was chosen for this page (statistics only): the link, a remembered choice, or the default.
-  const MARKET_SOURCE = R.marketOf(qs.get('market')) || R.marketOf(qs.get('cc')) ? 'url' : R.marketOf(store.get('market', null)) ? 'pref' : 'default';
+  // The visitor's country (Cloudflare), sent by the server only for people in a live market (never for robots). It selects
+  // the market for this visit only when neither the link nor a remembered choice does; it is never saved as a choice.
+  const VISITOR = R.marketOf(document.querySelector('meta[name="fp-visitor-country"]')?.content || '');
+  const MARKET_SOURCE = R.marketOf(qs.get('market')) || R.marketOf(qs.get('cc')) ? 'url' : R.marketOf(store.get('market', null)) ? 'pref' : VISITOR ? 'country' : 'default';
   const state = FP.state = {
     markets: [], session: null, saved: new Set(),
     // Canonical market code (GB, US, CA, AU, IE, NZ, SG, HK). URL may carry ?market=GB or the route slug ?cc=uk.
-    get market() { return R.marketOf(qs.get('market')) || R.marketOf(qs.get('cc')) || R.marketOf(store.get('market', 'GB')) || 'GB'; },
+    get market() { return R.marketOf(qs.get('market')) || R.marketOf(qs.get('cc')) || R.marketOf(store.get('market', null)) || VISITOR || 'GB'; },
     set market(v) { const m = R.marketOf(v); if (m) store.set('market', m); },
     m(code) { const c = R.marketOf(code) || this.market; return this.markets.find(x => x.code === c) || this.markets[0]; },
     get live() { return this.markets.filter(m => m.launch_status === 'live'); },
@@ -491,6 +494,14 @@
     }
     const urlMarket = R.marketOf(qs.get('market')) || R.marketOf(qs.get('cc')); if (urlMarket) store.set('market', urlMarket);
     renderHeader(); renderFooter();
+    // Selected from the visitor's country: say so, and offer the other market (an explicit choice, then remembered).
+    if (MARKET_SOURCE === 'country' && VISITOR !== 'GB') try {
+      const other = state.markets.find(m => m.code === 'GB'), here = state.m(VISITOR);
+      if (other && here) { const n = document.createElement('div'); n.className = 'wrap notice'; n.setAttribute('role', 'status'); n.style.margin = '10px auto';
+        n.innerHTML = uiHTML`Showing <b>${esc(here.name)}</b> opportunities for your location. <button type="button" class="btn btn-line btn-sm" data-choose-market="GB">Switch to ${esc(other.name)}</button>`;
+        n.querySelector('[data-choose-market]').onclick = () => { track('market_changed', { from: VISITOR, to: 'GB' }); store.set('market', 'GB'); location.reload(); };
+        (document.getElementById('main') || document.body).prepend(n); }
+    } catch (e) { /* never breaks the page */ }
     // Statistics: one page view, with where it came from (the referring site's name only) and the page's campaign tags.
     try { const u = new URLSearchParams(location.search), ref = document.referrer ? new URL(document.referrer).hostname : '';
       track('page_view', { market: state.market, market_source: MARKET_SOURCE, ref, utm_source: u.get('utm_source') || undefined, utm_medium: u.get('utm_medium') || undefined, utm_campaign: u.get('utm_campaign') || undefined, lang: FP.i18n.current, page: document.body.dataset.page || undefined }); } catch (e) { /* never breaks the page */ }

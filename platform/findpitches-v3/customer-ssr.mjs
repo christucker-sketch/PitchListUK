@@ -29,15 +29,28 @@ function listItem(o,href){
     `<span>${esc([when,o.location?.label,o.organiser?.name].filter(Boolean).join(' · '))}</span></li>`;
 }
 
-export function seoPageBody({meta,results,links,finderHref,href}){
+// A search box that works without JavaScript (a plain GET to the Finder), in the market's own words: US pages ask for a
+// ZIP Code, city or state with a distance in miles. Shown where the market has distance search.
+function searchForm(market,region){
+  if(!market?.search?.radius)return '';
+  const label=market.postal?.search_label??`${market.postal?.label??'Postcode'} or town`,example=market.postal?.search_example??market.postal?.example??'';
+  const def=String(market.default_radius??market.radius_options?.[2]??50),opts=(market.radius_options??[10,25,50,100]).map(v=>`<option value="${v}"${String(v)===def?' selected':''}>${v} miles</option>`).join('');
+  return `<form class="ssr-search" action="/finder.html" method="get" role="search"><input type="hidden" name="market" value="${esc(market.code)}">`+
+    `<label for="ssr-q">${esc(label)}</label><input id="ssr-q" name="q" value="${esc(region?.name??'')}" placeholder="e.g. ${esc(example)}" autocomplete="postal-code">`+
+    `<label for="ssr-r">Within</label><select id="ssr-r" name="radius">${opts}<option value="any">Anywhere</option></select><button class="btn btn-turf" type="submit">Search</button></form>`;
+}
+export function seoPageBody({meta,results,links,finderHref,href,market=null,region=null}){
   const crumbs=(meta.breadcrumbs??[]).map((b,i,all)=>i===all.length-1?`<span>${esc(b.name)}</span>`:`<a href="${esc(href(b.path))}">${esc(b.name)}</a>`).join(' › ');
   const list=results.length?`<h2>Coming up</h2><ul class="ssr-list">${results.map(o=>listItem(o,href)).join('')}</ul>`:'';
   const groups=(links??[]).map(g=>`<section><h2>${esc(g.title)}</h2><ul class="ssr-links">${g.links.map(l=>`<li><a href="${esc(href(l.path))}">${esc(l.label)}</a> <small>${esc(l.count)}</small></li>`).join('')}</ul></section>`).join('');
   return `<div class="wrap section" data-ssr>`+(crumbs?`<nav class="crumbs" aria-label="Breadcrumb">${crumbs}</nav>`:'')+
-    `<h1>${esc(meta.h1)}</h1>${(meta.intro??[]).map(p=>`<p>${esc(p)}</p>`).join('')}${list}`+
-    (finderHref?`<p><a href="${esc(finderHref)}">Search every listing in the Finder</a></p>`:'')+groups+ADVERTISE_BAND+`</div>`;
+    `<h1>${esc(meta.h1)}</h1>${(meta.intro??[]).map(p=>`<p>${esc(p)}</p>`).join('')}${searchForm(market,region)}${list}`+
+    (finderHref?`<p><a href="${esc(finderHref)}">Search every listing in the Finder</a></p>`:'')+groups+advertiseBand(market?.code)+`</div>`;
 }
-// Organisers advertise for free: linked from every country, region and listing page.
+// Organisers advertise for free: linked from every country, region and listing page, in the market's own words.
+const advertiseBand=code=>code==='US'
+  ?`<section class="advertise-band"><h2>Have vendor spaces to fill?</h2><p>Event organizers, markets and venues list vendor opportunities on FindPitches for free. No listing fees, no commission.</p><p><a href="/advertise-a-pitch/" data-track="advertise_cta" data-placement="seo_page">List your vendor opportunity – free</a></p></section>`
+  :ADVERTISE_BAND;
 const ADVERTISE_BAND=`<section class="advertise-band"><h2>Have a pitch to fill?</h2><p>Landowners, businesses, markets and event organisers advertise trading pitches on FindPitches for free. No listing fees, no commission.</p><p><a href="/advertise-a-pitch/" data-track="advertise_cta" data-placement="seo_page">Advertise your pitch – free</a></p></section>`;
 
 export function opportunityMeta(row){

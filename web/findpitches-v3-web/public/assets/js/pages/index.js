@@ -80,9 +80,9 @@ async function applyLocale(code,opts={}){
   if(st.market!==code){ st.market=code; FP.ui.renderHeader(); }
   const v=m.vocab, map={trader:v.trader, apps:v.apps, traders:v.traders, sport:v.sport, traderPl:v.traders_short, nameThe:m.the};
   document.querySelectorAll('[data-l]').forEach(el=>{ if(map[el.dataset.l]) el.textContent=map[el.dataset.l]; });
-  $('#locLbl').textContent = LIVE ? translateUI('Town, area or keyword') : m.postal.kind==='district' ? translateUI('District or place') : m.search&&m.search.radius ? m.postal.label+translateUI(' or town') : translateUI("Place or {0}",[m.region_label.singular]);
+  $('#locLbl').textContent = LIVE ? translateUI('Town, area or keyword') : m.postal.kind==='district' ? translateUI('District or place') : m.search&&m.search.radius ? (m.postal.search_label ? translateUI(m.postal.search_label) : m.postal.label+translateUI(' or town')) : translateUI("Place or {0}",[m.region_label.singular]);
   // Without radius search, a place or region name is what finds listings (as on the Finder); a postcode does not.
-  const placeholder = m.search&&m.search.radius || m.postal.kind==='district' ? 'e.g. '+m.postal.example : translateUI('Town or ')+m.region_label.singular;
+  const placeholder = m.search&&m.search.radius || m.postal.kind==='district' ? 'e.g. '+(m.postal.search_example||m.postal.example) : translateUI('Town or ')+m.region_label.singular;
   if(!opts.keepInput) $('#loc').placeholder=placeholder;
   setRadius(m);
   setFaq(m);

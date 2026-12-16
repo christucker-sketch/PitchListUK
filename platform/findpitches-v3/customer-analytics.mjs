@@ -34,7 +34,7 @@ const v = {
 };
 // Every event the site may record, with the properties it may carry. Anything else is dropped.
 export const EVENTS = Object.freeze({
-  page_view: { market: v.market, market_source: v.oneOf('url', 'pref', 'default'), ref: v.host, utm_source: v.tag, utm_medium: v.tag, utm_campaign: v.tag, lang: v.oneOf('en', 'de', 'fr'), page: v.slug },
+  page_view: { market: v.market, market_source: v.oneOf('url', 'pref', 'default', 'country'), ref: v.host, utm_source: v.tag, utm_medium: v.tag, utm_campaign: v.tag, lang: v.oneOf('en', 'de', 'fr'), page: v.slug },
   home_search_submitted: { market: v.market, has_location: v.bool, what: v.slug },
   search_submitted: { market: v.market, has_location: v.bool, radius_km: v.num, sells: v.slug, when: v.slug },
   search_results: { market: v.market, trigger: v.oneOf('initial', 'search', 'filter', 'sort', 'month', 'suggestion'), total: v.int, location_kind: v.oneOf('none', 'point', 'region', 'ambiguous', 'unresolved', 'unknown', 'error'), precision: v.slug, radius_km: v.num, q: v.q, coverage: v.slug },
@@ -101,6 +101,9 @@ export function sourceOf(ref, utm = {}) {
 // Automated traffic: declared robots and tools, our own checks, Cloudflare-verified bots, and requests a browser page
 // would never make (cross-site, or not from a page). People using browsers are what is left.
 const AUTOMATED = /bot\b|bot\/|crawl|spider|slurp|mediapartners|adsbot|bingpreview|facebookexternalhit|embedly|preview|headless|phantomjs|puppeteer|playwright|selenium|webdriver|lighthouse|pagespeed|chrome-lighthouse|gtmetrix|pingdom|uptime|monitor|statuscake|curl|wget|python|httpie|httpclient|okhttp|go-http|java\/|node-fetch|node\.js|axios|undici|libwww|scrapy|findpitches|^mozilla\/5\.0$|^$/i;
+// A robot or tool, by its declared browser string or Cloudflare's verified-bot flag (for page requests, where arriving
+// from another site, Google included, is normal).
+export const automated = request => AUTOMATED.test(request.headers.get('user-agent') ?? '') || !!(request.cf?.botManagement?.verifiedBot || request.cf?.verifiedBotCategory);
 export function exclusion(request) {
   const ua = request.headers.get('user-agent') ?? '';
   if (AUTOMATED.test(ua)) return 'bot';
