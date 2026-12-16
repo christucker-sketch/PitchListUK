@@ -4,6 +4,71 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 16 December 2026, evening: Phase 1 statistics LIVE on both sites; Phase 2 US location backfill LIVE in the catalogue; US site search ready; Phase 3 started
+
+**Live versions, checked with `wrangler deployments` / Pages:**
+
+| Component | Version | Built from | Rollback |
+|---|---|---|---|
+| Site | `d04b8355` | `32b34af1` | `62028347` |
+| PitchList | `ea31bfc1` | `7e08e25c` | Pages `324e378d` |
+| Catalogue | `3d938f13` | `363d62f3` | `cb0fc923`, then `revert-us-geo.mjs` |
+
+The FindPitches→PitchList sync stays PAUSED: no `PITCHLIST_CATALOGUE_KV` binding, checked by the release script. Unattended Mycelium delivery stays PAUSED: no `CATALOGUE_MYCELIUM_TOKEN`, checked by the release script.
+
+**Phase 1 (released 17:22–17:26Z, approved by Chris):**
+- Privacy notice 1.2 / 1.3, effective 16 December 2026, published on both sites.
+- Anonymous statistics on findpitches.com:
+  - admin page `/ops/analytics`;
+  - opt-out `?fp_analytics=off`;
+  - search text kept only when recognised as a place.
+- PitchList now counts visits without an identifier.
+- Before release:
+  - suite on the LF export: 672/680 (8 environmental failures);
+  - local real-browser check;
+  - live search totals identical.
+- After release:
+  - all pages had the same status codes;
+  - production browser check clean;
+  - admin page 401 anonymously.
+- Record: `findpitches-private/us-growth-2026-12-16/release-phase1/RECORD.md`.
+
+**Phase 2: US location search.**
+- **Catalogue (released 19:18Z, approved by Chris):**
+  - migration `0005_location_enrichment`;
+  - `geo-us.mjs`: positions from the listing's own text with local US Census data; 200 listings a run; every read is a `geo_us` event that keeps `was`.
+  - Dry run on today's data: 1,285 of 1,762 US listings radius-searchable (72.9%); states 524 → 367 missing; 477 queued for enrichment, none deleted.
+- **Site** (`findpitches/us-geo-search-2026-12-16`, worktree `PitchListUK-usgeo`):
+  - ZIP, ZIP+4, "City, ST", state names and codes;
+  - 25 miles by default;
+  - "Which Springfield?" for ambiguous names;
+  - the nearest listings when nothing is within the radius.
+  - Release follows when the backfill completes.
+  - Suite 687/695 (8 environmental failures). Local browser check clean.
+- **Before/after for the 20 test ZIPs:** 18 of 20 return nothing live today; 15 of 20 return listings after; 5 rural ZIPs show the nearest.
+- Evidence: `release-phase2/`, `phase2-build/`.
+- **Provenance:**
+  - 357 of the 361 US listings with no location came from the retired V3 path. Their V2 discovery records hold a state for all 357, from the discovery search scope; that is not verified on the page.
+  - 125 of those 357 were rejected by V2's own checks.
+  - Producer records now keep their place evidence (`geography_basis`).
+
+**Phase 3, first part** (`findpitches/us-localisation-2026-12-16`, worktree `PitchListUK-usloc`, NOT deployed):
+- the visitor's country (Cloudflare) selects the market for people with no choice of their own: never robots, never a redirect, never saved;
+- server-rendered search form on US and state hubs;
+- US wording in the organiser band;
+- the homepage links to both hubs, every landing page and the top US states.
+
+**Still to do:**
+- release the Phase 2 site;
+- Phase 3: sitemap lastmod from real content changes (needs `changed_at` in the snapshot), US food truck landing page modelled on PitchList `/food-truck-pitches`, 2027 metadata, navigation wording;
+- Phase 4 alerts: the delivery code does not exist yet; proposal needed.
+
+**Status (see the report to Chris):**
+- the producer delivers: US 239 and GB 22 new listings in 14 days;
+- mk1 stopped on 25 Nov; V3 retired on 27 Nov; Mycelium delivery paused since 28 Nov;
+- freshness checks run every 30 minutes but are behind: 34% of US and 51% of GB listings checked in the last 7 days;
+- 22 US recurring listings with an ended season stay published: the expiry rule covers dated events only.
+
 ## Update, 16 December 2026: US acquisition — investigation findings; Phase 1 statistics built; Phase 2 US search designed (nothing deployed)
 
 **Live state, unchanged by this work.**
