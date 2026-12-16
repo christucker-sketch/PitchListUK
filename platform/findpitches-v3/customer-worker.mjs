@@ -10,6 +10,7 @@ import {reviewSubscriberAssociation} from './customer-recognition.mjs';
 import {nativeBillingSummary,nativeBillingChange,nativePaymentStart,nativePaymentConfirm} from './customer-native-billing.mjs';
 import {readCatalogue,present,search,countSearch,marketOf,markets,regions,allRegions,resolveLocation,inventory,ancestors,recordInventoryChanges,homepage,upcoming,RADIUS_MARKETS} from './customer-catalogue.mjs';
 import {looksLikePostcode,resolvePostcode} from './uk-postcode.mjs';
+import {resolveUSQuery} from '../findpitches-geo/us-geo.mjs';
 import {seo,seoConfig,routes} from '../../web/findpitches-v3-web/server/seo-edge.mjs';
 import {budgetDay} from './serper-usage.mjs';
 import {verifyNativeMailSettings,mailCredentialIsProxyReference} from './customer-mail.mjs';
@@ -41,7 +42,7 @@ const headers={'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff',
 const {'Cache-Control':_pagesOnly,...assetHeaders}=headers;
 const response=(data,status=200,setCookies=[])=>{const h=new Headers({...headers,'Content-Type':'application/json'});for(const c of setCookies)h.append('Set-Cookie',c);return new Response(JSON.stringify({ok:true,...data}),{status,headers:h});};
 const withRetryAfter=(r,e)=>{if(e.retry_after)r.headers.set('Retry-After',String(e.retry_after));return r;};
-const error=e=>withRetryAfter(response({ok:false,error:e.code??'internal_error',message:({auth_required:'Sign in to continue.',upgrade_required:'Pro is required for this feature.',service_unavailable:'This service is temporarily unavailable.',billing_state_changed:'Billing has changed. Refresh the page before trying again.',billing_review_required:'We could not verify your billing. No change has been confirmed.',csrf_failed:'Refresh the page and try again.',rate_limited:'Please wait before trying again.',not_found:'This opportunity is unavailable.',postcode_not_found:'We could not find that postcode. Check it, or search by town or county.',postcode_lookup_unavailable:'Postcode search is unavailable just now. Search by town or county, or try again shortly.',radius_unavailable:'Enter a UK postcode to search by distance.',subscription_exists:'Manage your existing subscription in billing.',checkout_currency_locked:'You already opened Checkout in another currency. Finish it or wait for it to expire before switching.'})[e.code]??'Please check your request and try again.'},e.status??500),e);
+const error=e=>withRetryAfter(response({ok:false,error:e.code??'internal_error',message:({auth_required:'Sign in to continue.',upgrade_required:'Pro is required for this feature.',service_unavailable:'This service is temporarily unavailable.',billing_state_changed:'Billing has changed. Refresh the page before trying again.',billing_review_required:'We could not verify your billing. No change has been confirmed.',csrf_failed:'Refresh the page and try again.',rate_limited:'Please wait before trying again.',not_found:'This opportunity is unavailable.',postcode_not_found:'We could not find that postcode. Check it, or search by town or county.',place_not_found:'We could not find that ZIP Code or city. Check it, or search by state.',postcode_lookup_unavailable:'Postcode search is unavailable just now. Search by town or county, or try again shortly.',radius_unavailable:'Enter a UK postcode to search by distance.',subscription_exists:'Manage your existing subscription in billing.',checkout_currency_locked:'You already opened Checkout in another currency. Finish it or wait for it to expire before switching.'})[e.code]??'Please check your request and try again.'},e.status??500),e);
 const text=(value,status=200,extra={})=>new Response(value,{status,headers:{...headers,...extra}});
 // Page views: GET/HEAD outside the API, operator, preview and asset paths (pages, sitemap.xml, robots.txt).
 const pageView=(request,p)=>['GET','HEAD'].includes(request.method)&&!['/api','/ops','/preview','/assets'].some(prefix=>p===prefix||p.startsWith(prefix+'/'));
@@ -78,9 +79,21 @@ async function session(db,env,customer,now) {
   return {signed_in:Boolean(customer),user:customer?{email:customer.email,business_name:null,contact_name:null,phone:null,market:null,base_postcode:null,specialty:null,regions:[],public_listing_opt_in:false,...profile}:null,
     access:await customerAccess(db,env,customer,{now,refresh:true}),capabilities:{alerts_delivery:false,public_mode:production(env),catalogue_available:!production(env)||env.V3_PUBLIC_ENABLED==='true'}};
 }
-// A UK postcode typed as the place becomes the search origin (distance, radius, nearest first).
-const pointFor=async q=>q&&RADIUS_MARKETS.includes(q.market)&&!q.region&&looksLikePostcode(q.q)?resolvePostcode(q.q):null;
-const lookupFailed=e=>['postcode_not_found','postcode_lookup_unavailable'].includes(e?.code);
+// The place typed becomes the search origin (distance, radius, nearest first): a UK postcode (postcodes.io), or a US
+// ZIP Code, ZIP+4 or city (local Census data, no network). A US state stays a state filter (resolveLocation). A US
+// city name in several states returns {kind:'ambiguous'} so the customer chooses; a ZIP Code or "City, ST" that does
+// not exist is place_not_found. Anything else keeps the text search.
+const pointFor=async q=>{
+  if(!q||q.region||!RADIUS_MARKETS.includes(q.market))return null;
+  if(q.market==='GB')return looksLikePostcode(q.q)?resolvePostcode(q.q):null;
+  if(q.market!=='US')return null;
+  const r=resolveUSQuery(q.q);
+  if(r?.kind==='point')return {kind:'point',label:r.label,query:String(q.q).trim().slice(0,80),lat:r.lat,lng:r.lng,precision:r.precision,state:r.state};
+  if(r?.kind==='ambiguous')return {kind:'ambiguous',label:r.query,query:r.query,options:r.options.slice(0,12).map(({label,state,query})=>({label,state,query}))};
+  if(r?.kind==='unknown')throw customerError('place_not_found',400);
+  return null;
+};
+const lookupFailed=e=>['postcode_not_found','postcode_lookup_unavailable','place_not_found'].includes(e?.code);
 async function alerts(db,customer,rows,access,now) {
   return Promise.all((await stmt(db,'SELECT * FROM customer_alerts WHERE customer_id=? ORDER BY created_at',customer.id).all()).results.map(async a=>{const query=JSON.parse(a.query_json);let s=null;try{s=search(rows,query,access,now,await pointFor(query));}catch(e){if(!lookupFailed(e))throw e;}return {id:a.id,name:a.name,query,frequency:a.frequency,paused:Boolean(a.paused),created_at:a.created_at,current_matches:s?.total??null,sample:s?.results.slice(0,3)??[]};}));
 }
@@ -165,7 +178,7 @@ async function api(request,env,now) {
   if(method==='GET'&&p==='/markets')return response({markets:markets(rows)});
   if(method==='GET'&&p==='/stats')return response({as_of:snapshot.as_of,total:rows.length,sports:rows.filter(r=>r.type==='sport').length,markets:Object.fromEntries(markets(rows).map(m=>[m.code,{count:m.opportunity_count,regions:regions(m.code,rows).filter(r=>r.opportunity_count).length}]))});
   if(method==='GET'&&p==='/regions')return response({regions:regions(q.market,rows)});
-  if(method==='GET'&&p==='/geo/resolve'){let location;try{location=await pointFor(q)??resolveLocation(q.market,q.q);}catch(e){if(e?.code!=='postcode_not_found')throw e;location={kind:'unknown',label:q.q};}return response({location});}
+  if(method==='GET'&&p==='/geo/resolve'){let location;try{location=await pointFor(q)??resolveLocation(q.market,q.q);}catch(e){if(!['postcode_not_found','place_not_found'].includes(e?.code))throw e;location={kind:'unknown',label:q.q};}return response({location});}
   if(method==='GET'&&p==='/opportunities')return response(search(rows,q,access,now,await pointFor(q)));
   if(method==='GET'&&p==='/opportunities/count')return response({total:countSearch(rows,q,now,await pointFor(q))});
   if(method==='GET'&&p==='/opportunities/changes'){needCustomer(customer);const after=Number(q.after??0);if(!Number.isSafeInteger(after)||after<0)throw customerError('validation');const changes=(await stmt(db,'SELECT sequence,entity_id,kind,occurred_at FROM preview_inventory_changes WHERE sequence>? ORDER BY sequence LIMIT 100',after).all()).results;return response({changes,next_cursor:changes.at(-1)?.sequence??after,as_of:now});}

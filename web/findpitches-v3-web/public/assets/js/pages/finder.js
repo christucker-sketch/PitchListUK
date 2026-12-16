@@ -13,7 +13,7 @@
 
   /* ---------- search state (URL = shareable). radius is in the market's display unit; the API receives radius_km. ---------- */
   const me = st.session && st.session.signed_in && st.session.user && st.session.user.market === MK ? st.session.user.base_postcode : '';
-  const DEF_R = String(C.radius_options[2] || 50);
+  const DEF_R = String(C.default_radius || C.radius_options[2] || 50);
   const S = { q: qs.get('q') ?? (me || ''), sells: qs.get('sells')||'', radius: qs.get('radius')|| DEF_R, when: qs.get('when')||'',
     types: new Set((qs.get('type')||'').split(',').filter(Boolean)), sort: qs.get('sort')||'', view: qs.get('view')||'list', month: qs.get('month')||'', page:1 };
   if (!CAN.radius && S.sort==='nearest') S.sort='';
@@ -21,8 +21,8 @@
   const REGS = MAP==='us' ? await api.meta.regions({market:MK,registry_only:true}) : []; const ID2CODE = Object.fromEntries(REGS.filter(x=>x.code).map(x=>[x.id,x.code.slice(3)]));
 
   /* ---------- controls driven by market config ---------- */
-  $('#qLbl').textContent = C.postal.kind==='district' ? translateUI('District or place') : CAN.radius ? translateUI("{0} or town",[C.postal.label]) : translateUI("Place or {0}",[C.region_label.singular]);
-  $('#q').placeholder = CAN.radius ? 'e.g. ' + C.postal.example : translateUI('Town or ') + C.region_label.singular;
+  $('#qLbl').textContent = C.postal.search_label ? translateUI(C.postal.search_label) : C.postal.kind==='district' ? translateUI('District or place') : CAN.radius ? translateUI("{0} or town",[C.postal.label]) : translateUI("Place or {0}",[C.region_label.singular]);
+  $('#q').placeholder = C.postal.search_example ? 'e.g. ' + C.postal.search_example : CAN.radius ? 'e.g. ' + C.postal.example : translateUI('Town or ') + C.region_label.singular;
   if (C.postal.kind==='district') $('#q').setAttribute('autocomplete','address-level2');
   $('#q').value = S.q;
   if (CAN.radius) { $('#radius').innerHTML = C.radius_options.map(v=>uiHTML`<option value="${v}">${v} ${units.word(UNIT,v)}</option>`).join('') + uiHTML`<option value="any">Anywhere in ${esc(C.the)}</option>`; if(![...$('#radius').options].some(o=>o.value===S.radius)) S.radius=DEF_R; $('#radius').value = S.radius; }
@@ -66,12 +66,13 @@
     const params = Object.assign(query(), { sort:S.sort||undefined, month:S.month||undefined, page:S.page, page_size:PAGE });
     let r; const my = (search.seq = (search.seq||0)+1);
     try { r = await api.opportunities.search(params); }
-    catch(e){ busy=false; $('#list').removeAttribute('aria-busy'); if(!append && my===search.seq) logSearch(null,true,reason); if(e.code==='postcode_not_found'||e.code==='postcode_lookup_unavailable'){ $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>${e.code==='postcode_not_found'?translateUI('Postcode not found'):translateUI('Postcode search unavailable')}</h2><p class="muted">${esc(e.message)}</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; } $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>Search didn’t work</h2><p class="muted">${esc(e.message)}. Try again in a moment.</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; }
+    catch(e){ busy=false; $('#list').removeAttribute('aria-busy'); if(!append && my===search.seq) logSearch(null,true,reason); if(e.code==='postcode_not_found'||e.code==='postcode_lookup_unavailable'||e.code==='place_not_found'){ $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>${e.code==='postcode_not_found'?translateUI('Postcode not found'):e.code==='place_not_found'?translateUI('Place not found'):translateUI('Postcode search unavailable')}</h2><p class="muted">${esc(e.message)}</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; } $('#list').innerHTML=uiHTML`<div class="zero" role="alert"><h2>Search didn’t work</h2><p class="muted">${esc(e.message)}. Try again in a moment.</p><button class="btn btn-line btn-sm" type="button" id="retry">Try again</button></div>`; $('#retry').onclick=()=>search(); return; }
     if (my !== search.seq) return; // a newer search replaced this one
     busy=false; $('#list').removeAttribute('aria-busy');
     const prevCount = shown.length;
     last = r; shown = append ? shown.concat(r.results) : r.results; if(!append) logSearch(r,false,reason);
     if (r.coverage==='none') return renderCoverage(r);
+    if (r.location.kind==='ambiguous') return renderChoice(r);
     $('#sort').value = S.sort || r.sort; $('#sort').querySelector('[value=nearest]').disabled = r.location.kind!=='point';
     renderHead(r); renderChips(r); renderFilters(r); renderView();
     const s = $('#sum'); s.classList.remove('updated'); void s.offsetWidth; if(!U.RM && reason!=='init') s.classList.add('updated');
@@ -79,6 +80,15 @@
     if (append && focusFirstNew) { const el = $$('#list .ocard')[prevCount]; if (el) el.querySelector('h3 a').focus(); }
   }
 
+  // A city name in more than one state: never guessed. The customer picks the place (largest first).
+  function renderChoice(r){
+    const loc=r.location;
+    $('#h1').textContent = translateUI('Which {0}?',[loc.query]); $('#sum').textContent=''; $('#lochint').textContent='';
+    $('#list').innerHTML = uiHTML`<div class="zero" role="status"><h2>“${esc(loc.query)}” is in more than one state</h2><p class="muted" style="margin:0">Choose the one you mean, or add the state (for example “${esc(loc.options[0].query)}”).</p>
+      <div class="sugs">${loc.options.map(o=>uiHTML`<button class="btn btn-line btn-sm" type="button" data-place="${esc(o.query)}">${esc(o.label)}</button>`).join('')}</div></div>`;
+    $$('[data-place]').forEach(b=>b.onclick=()=>{ S.q=b.dataset.place; $('#q').value=S.q; track('filters_changed',{place_choice:true}); search(); });
+    $('#status').textContent = translateUI('{0} is in more than one state. Choose one.',[loc.query]);
+  }
   function renderHead(r){
     const loc=r.location;
     $('#h1').textContent = heading(loc); document.title = heading(loc) + ' | FindPitches';
@@ -91,6 +101,7 @@
     // A district origin (a partial postcode, or a full one that was not found) is the district's centre, so it says so.
     const typed = String(loc.query||'').toUpperCase().replace(/[^A-Z0-9]/g,''), notFound = /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(typed);
     if (loc.kind==='point' && loc.precision==='postcode_district') h.innerHTML = (notFound ? uiHTML`<b>${esc(loc.query)}</b> wasn’t found, so this searches from` : uiHTML`Searching from`)+uiHTML` the centre of the <b>${esc(loc.label)}</b> postcode district, an approximate starting point. <span class="muted">${translateUI('Distances are approximate: a straight line to the listing’s town or postcode.')}</span>`;
+    else if (loc.kind==='point' && CAN.geocoder==='zip') h.innerHTML = uiHTML`Searching from the centre of <b>${esc(loc.label)}</b>, an approximate starting point. <span class="muted">${translateUI('Distances are approximate: a straight line to the listing’s city or ZIP Code area, not to the venue.')}</span>`;
     else if (loc.kind==='point') h.innerHTML = uiHTML`Searching from <b>${esc(loc.label)}</b>${draft}`+(CAN.geocoder==='postcode'?uiHTML` <span class="muted">${translateUI('Distances are approximate: a straight line to the listing’s town or postcode.')}</span>`:'');
     else if (loc.kind==='region') h.innerHTML = uiHTML`Showing <b>${esc(loc.label)}</b>${CAN.radius?'':translateUI(". {0} listings are grouped by {1} for now.",[esc(C.name),esc(C.region_label.singular)])}${draft}`;
     else if (loc.kind==='unresolved') h.innerHTML = uiHTML`Showing listings whose location includes “<b>${esc(loc.label)}</b>”.`;
@@ -149,8 +160,10 @@
     const opts=C.radius_options, next=opts.find(v=>v>+S.radius);
     if (CAN.radius && r.location.kind==='point' && S.radius!=='any') sugs.push(next?['widen',translateUI("Widen to {0} {1}",[next,units.word(UNIT,next)])]:['anywhere',translateUI("Anywhere in {0}",[C.the])]);
     if (S.q) sugs.push(['anywhere',translateUI("Search all of {0}",[C.the])]);
+    // Nothing within the distance: say how far the nearest matching listings are (the server sends up to three).
+    const near = (r.nearest||[]).length ? uiHTML`<p style="margin:12px 0 4px"><b>${translateUI('Nearest outside your search:')}</b></p><ul class="near">${r.nearest.map(o=>uiHTML`<li><a href="${esc(R.opportunityPath ? R.opportunityPath(o.market||MK,o.id) : 'opportunity.html?id='+encodeURIComponent(o.id))}">${esc(o.title)}</a> · ${esc(o.location.label||'')} · ${translateUI('about')} ${esc(units.fmt(o.distance_km,MK))}</li>`).join('')}</ul>` : '';
     $('#list').innerHTML = uiHTML`<div class="zero"><h2>No listings match this search yet</h2>
-      <p class="muted" style="margin:0">${esc(describeQuery(query(), r.location.label))}. New listings are checked and added every week.</p>
+      <p class="muted" style="margin:0">${esc(describeQuery(query(), r.location.label))}. New listings are checked and added every week.</p>${near}
       <div class="sugs">${sugs.map(([k,l])=>uiHTML`<button class="btn btn-line btn-sm" type="button" data-sug="${k}">${esc(l)}</button>`).join('')}<button class="btn btn-turf btn-sm" type="button" data-sug="alert">Alert me when one appears</button></div></div>`;
   }
   function applySuggestion(k){
