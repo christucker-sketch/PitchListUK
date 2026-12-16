@@ -51,3 +51,14 @@ test('the homepage links to both country hubs, every landing page and the larges
     assert.ok(home.includes(`href="${p}"`), p);
   for (const p of ['/us/texas/', '/us/food-vendors-wanted/', '/us/holiday-market-vendors/']) assert.equal((await page(e, p, GOOGLEBOT, 'US')).status, 200, p);
 });
+
+test('the US food page targets food truck searches in US words, with a ZIP search form, at its existing address', async t => {
+  const e = env(t), r = await page(e, '/us/food-vendors-wanted/', GOOGLEBOT, 'US');
+  assert.equal(r.status, 200);
+  assert.match(r.html, /<h1>Food truck events &amp; food vendor opportunities in the US<\/h1>/);
+  assert.match(r.html, /looking for food vendors, with the organizer’s own application link/);
+  assert.match(r.html, /<label for="ssr-q">ZIP Code, city or state<\/label>/);
+  assert.ok(!/food traders/.test(r.html.match(/<main id="page">[\s\S]*?<\/main>/)[0]), 'no UK wording in the page body');
+  const uk = await page(e, '/uk/food-traders-wanted/', GOOGLEBOT, 'GB');
+  assert.match(uk.html, /events that want food traders/);
+});

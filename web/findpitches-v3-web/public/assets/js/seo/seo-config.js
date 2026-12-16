@@ -32,8 +32,8 @@
       // food-truck-pitches is MERGED here (301). Its wording is kept as keyword metadata, not a second page.
       keywords: { GB: ['food traders wanted', 'food truck pitches', 'street food pitches', 'catering pitches'], US: ['food vendors wanted', 'food truck vendors wanted', 'food truck events'] },
       slugs: { GB: 'food-traders-wanted', US: 'food-vendors-wanted', CA: 'food-vendors-wanted', AU: 'food-vendors-wanted', IE: 'food-traders-wanted', NZ: 'food-vendors-wanted', SG: 'food-vendors-wanted', HK: 'food-vendors-wanted' },
-      labels: { GB: 'Food traders wanted', US: 'Food vendors & food trucks wanted', CA: 'Food vendors & food trucks wanted', AU: 'Food vendors wanted', IE: 'Food traders wanted', NZ: 'Food vendors wanted', SG: 'Food vendors wanted', HK: 'Food vendors wanted' },
-      blurb: 'Street food, catering, food trucks and drinks: events that want food traders.' },
+      labels: { GB: 'Food traders wanted', US: 'Food truck events & food vendor opportunities', CA: 'Food vendors & food trucks wanted', AU: 'Food vendors wanted', IE: 'Food traders wanted', NZ: 'Food vendors wanted', SG: 'Food vendors wanted', HK: 'Food vendors wanted' },
+      blurb: { GB: 'Street food, catering, food trucks and drinks: events that want food traders.', US: 'Food trucks, food vendors and concessions: festivals, fairs, markets and events looking for food vendors, with the organizer’s own application link.' } },
     { key: 'christmas', filters: { types: ['christmas_market', 'holiday_market'] },
       keywords: { GB: ['christmas market stalls', 'christmas market traders wanted', 'christmas market pitches'], US: ['holiday market vendors', 'christmas market vendor applications'] },
       slugs: { GB: 'christmas-market-stalls', US: 'holiday-market-vendors', CA: 'holiday-market-vendors', AU: 'christmas-market-stalls', IE: 'christmas-market-stalls', NZ: 'christmas-market-stalls', SG: 'christmas-market-booths', HK: 'christmas-market-booths' },

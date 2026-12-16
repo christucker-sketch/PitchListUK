@@ -190,7 +190,7 @@
     const intro = [];
     if (count) intro.push(`${count} checked ${d.intent ? 'listings' : w.noun} in ${place}${typesTop.length ? ', including ' + listJoin(typesTop) : ''}.${next ? ` The next one starts ${fmt(next.dates.start)}.` : ''}`);
     else intro.push(market.launch_status === 'live' ? `There are no live listings for this search right now.` : `FindPitches is building coverage in ${market.name}. Listings appear here once they’ve been checked.`);
-    if (d.intent) intro.push(d.intent.blurb);
+    if (d.intent) intro.push(typeof d.intent.blurb === 'object' ? (d.intent.blurb[d.market] ?? d.intent.blurb.GB) : d.intent.blurb);
     intro.push('Every listing comes from the organiser’s own page and shows when we last checked it. You apply direct: we never take a cut.');
     const keywords = d.intent && d.intent.keywords ? (d.intent.keywords[d.market] || []) : [];
     return { title, description, h1, canonical, robots: ix.indexable ? 'index,follow' : 'noindex,follow', indexable: ix.indexable, eligible: ix.eligible, index_reason: ix.reason, checks: ix.checks, keywords, count, hreflang, breadcrumbs: bc, jsonld, faq, intro, label, place, season, next };

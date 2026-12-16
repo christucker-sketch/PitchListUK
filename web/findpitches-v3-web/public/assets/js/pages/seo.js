@@ -67,7 +67,7 @@
       <section class="lblock faq"><h2>Questions</h2>${M.faq.map((f,i)=>uiHTML`<details ${i===0?'open':''}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')}</section>
     </div>
     <aside class="side">
-      ${d.intent?uiHTML`<div class="card"><h3>${esc(d.intent.labels[d.market])}</h3><p class="muted" style="margin:0">${esc(d.intent.blurb)}</p></div>`:''}
+      ${d.intent?uiHTML`<div class="card"><h3>${esc(d.intent.labels[d.market])}</h3><p class="muted" style="margin:0">${esc(typeof d.intent.blurb==='object'?(d.intent.blurb[d.market]??d.intent.blurb.GB):d.intent.blurb)}</p></div>`:''}
       <div class="card"><h3>Before you apply</h3><p class="muted" style="margin:0 0 8px;font-size:.92rem">Organisers in ${esc(market.the)} often ask for:</p><ul>${guide.map(g=>uiHTML`<li>${esc(g)}</li>`).join('')}</ul></div>
       <div class="card"><h3>How FindPitches works</h3><p class="muted" style="margin:0;font-size:.92rem">${esc(M.intro[M.intro.length-1])}</p><a class="link" href="index.html#checked" style="display:inline-block;margin-top:8px">How we check listings</a></div>
       <div class="card advertise-band"><h3>Have a pitch to fill?</h3><p class="muted" style="margin:0 0 8px;font-size:.92rem">Landowners, businesses, markets and event organisers in ${esc(market.the)} advertise trading pitches on FindPitches for free. No listing fees, no commission.</p><a class="btn btn-line btn-sm"${FP.supplyHref(d.market==='US'?'/us/advertise-vendor-space/':'/advertise-a-pitch/')} data-track="advertise_cta" data-placement="seo_page">Advertise your ${esc(market.vocab&&market.vocab.pitch||'pitch')} – free</a></div>
