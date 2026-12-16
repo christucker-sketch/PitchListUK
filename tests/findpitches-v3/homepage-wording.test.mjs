@@ -24,7 +24,8 @@ test('homepage: UK postcode wording, no ZIP Code, distance or "near you" claims'
   assert.match(html, /<dt>Where<\/dt><dd id="pvDist">/);
   // Script: a country with radius search shows its postcode label and example; one without, "Place or <county/state>"
   // and "Town or <county/state>".
-  assert.match(page, /m\.search&&m\.search\.radius \? m\.postal\.label\+translateUI\(' or town'\)/);
+  // A market with its own search label (the US: "ZIP Code, city or state") uses it; otherwise "<postcode> or town".
+  assert.match(page, /m\.search&&m\.search\.radius \? \(m\.postal\.search_label \? translateUI\(m\.postal\.search_label\) : m\.postal\.label\+translateUI\(' or town'\)\)/);
   assert.match(page, /translateUI\("Place or \{0\}",\[m\.region_label\.singular\]\)/);
   assert.match(page, /translateUI\('Town or '\)\+m\.region_label\.singular/);
   assert.doesNotMatch(page, /'3\.8 mi'/);
