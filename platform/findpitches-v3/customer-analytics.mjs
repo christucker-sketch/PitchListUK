@@ -37,7 +37,7 @@ export const EVENTS = Object.freeze({
   page_view: { market: v.market, market_source: v.oneOf('url', 'pref', 'default'), ref: v.host, utm_source: v.tag, utm_medium: v.tag, utm_campaign: v.tag, lang: v.oneOf('en', 'de', 'fr'), page: v.slug },
   home_search_submitted: { market: v.market, has_location: v.bool, what: v.slug },
   search_submitted: { market: v.market, has_location: v.bool, radius_km: v.num, sells: v.slug, when: v.slug },
-  search_results: { market: v.market, trigger: v.oneOf('initial', 'search', 'filter', 'sort', 'month', 'suggestion'), total: v.int, location_kind: v.oneOf('none', 'point', 'region', 'unresolved', 'unknown', 'error'), precision: v.slug, radius_km: v.num, q: v.q, coverage: v.slug },
+  search_results: { market: v.market, trigger: v.oneOf('initial', 'search', 'filter', 'sort', 'month', 'suggestion'), total: v.int, location_kind: v.oneOf('none', 'point', 'region', 'ambiguous', 'unresolved', 'unknown', 'error'), precision: v.slug, radius_km: v.num, q: v.q, coverage: v.slug },
   filters_changed: { changed: v.slug },
   sort_changed: { sort: v.slug },
   view_changed: { view: v.slug },
@@ -135,7 +135,7 @@ export function normalise(request, input, now) {
   // The searched text is kept only when it was recognised as a place (a postcode district, ZIP, town or city, county or
   // state) or when it matched listings' own locations (public place names). Anything else someone types into the
   // location box (a name, for example) is not kept: only that an unrecognised search was made.
-  if (input.event === 'search_results' && props.q !== undefined && !(['point', 'region'].includes(props.location_kind) || (props.location_kind === 'unresolved' && props.total > 0))) {
+  if (input.event === 'search_results' && props.q !== undefined && !(['point', 'region', 'ambiguous'].includes(props.location_kind) || (props.location_kind === 'unresolved' && props.total > 0))) {
     delete props.q; props.q_unrecognised = true;
   }
   delete props.market;

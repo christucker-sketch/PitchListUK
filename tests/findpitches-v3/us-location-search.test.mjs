@@ -99,3 +99,10 @@ test('market configuration: US searches by distance from ZIP Codes and cities, 2
   assert.deepEqual(us.search, { radius: true, region: true, geocoder: 'zip' }); assert.equal(us.default_radius, 25); assert.deepEqual(us.radius_options, [10, 25, 50, 100]);
   assert.equal(us.postal.search_label, 'ZIP Code, city or state');
 });
+
+test('statistics record a city name that asks "which one?" as ambiguous, keeping the place name', async () => {
+  const { normalise } = await import('../../platform/findpitches-v3/customer-analytics.mjs');
+  const r = new Request('https://findpitches.com/api/v3/events', { method: 'POST', headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36' } });
+  const p = JSON.parse(normalise(r, { event: 'search_results', props: { market: 'US', trigger: 'search', total: 0, location_kind: 'ambiguous', q: 'Springfield' } }, now).props);
+  assert.deepEqual(p, { trigger: 'search', total: 0, location_kind: 'ambiguous', q: 'springfield' });
+});
