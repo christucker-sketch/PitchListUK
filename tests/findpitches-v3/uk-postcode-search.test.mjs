@@ -88,11 +88,13 @@ test('without a postcode, a UK search is exactly as before: the form distance an
   assert.equal(search(ROWS, { market: 'GB', radius_km: '80.5' }, null, NOW).total, search(ROWS, { market: 'GB' }, null, NOW).total);
   assert.equal(countSearch(ROWS, { market: 'GB', q_text: 'faversham', radius_km: '40' }, NOW), 1);
   // Markets without postcode search still refuse a distance, as before.
-  assert.throws(() => search(ROWS, { market: 'US', radius_km: '40' }, null, NOW), e => e.code === 'radius_unavailable');
-  assert.throws(() => search(ROWS, { market: 'US', sort: 'nearest' }, null, NOW), e => e.code === 'radius_unavailable');
+  // The US has distance search too (16 Dec 2026): without a place it ignores the distance, like the UK. Canada has none.
+  assert.equal(search(ROWS, { market: 'US', radius_km: '40' }, null, NOW).location.kind, 'none');
+  assert.throws(() => search(ROWS, { market: 'CA', radius_km: '40' }, null, NOW), e => e.code === 'radius_unavailable');
+  assert.throws(() => search(ROWS, { market: 'CA', sort: 'nearest' }, null, NOW), e => e.code === 'radius_unavailable');
   assert.throws(() => search(ROWS, { market: 'GB', q: 'ME15 6DA', radius_km: '-5' }, null, NOW, ME15), e => e.code === 'validation');
   // Only the UK has postcode search.
-  assert.deepEqual(markets([]).filter(m => m.launch_status === 'live').map(m => [m.code, m.search.radius, m.search.geocoder]), [['GB', true, 'postcode'], ['US', false, 'none']]);
+  assert.deepEqual(markets([]).filter(m => m.launch_status === 'live').map(m => [m.code, m.search.radius, m.search.geocoder]), [['GB', true, 'postcode'], ['US', true, 'zip']]);
 });
 
 // End to end through the site Worker: snapshot -> search API, with postcodes.io stubbed.

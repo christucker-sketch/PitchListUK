@@ -9,9 +9,9 @@ import { markets } from '../../platform/findpitches-v3/customer-catalogue.mjs';
 const read = p => fs.readFileSync(new URL('../../web/findpitches-v3-web/public/' + p, import.meta.url), 'utf8');
 const html = read('index.html'), page = read('assets/js/pages/index.js');
 
-test('only the UK has postcode (radius) search; other live countries must not promise one', () => {
-  for (const m of markets([]).filter(m => m.launch_status === 'live'))
-    assert.deepEqual([m.code, m.search.radius, m.search.geocoder], m.code === 'GB' ? ['GB', true, 'postcode'] : [m.code, false, 'none']);
+test('distance search: UK postcodes and US ZIP Codes and cities (16 Dec 2026); other countries must not promise one', () => {
+  for (const m of markets([]))
+    assert.deepEqual([m.code, m.search.radius, m.search.geocoder], m.code === 'GB' ? ['GB', true, 'postcode'] : m.code === 'US' ? ['US', true, 'zip'] : [m.code, false, 'none']);
 });
 
 test('homepage: UK postcode wording, no ZIP Code, distance or "near you" claims', () => {
