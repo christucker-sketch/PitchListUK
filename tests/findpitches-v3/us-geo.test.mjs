@@ -73,6 +73,7 @@ test('listings are placed from their own text: ZIP in its state, else the one ci
 test('a state is never inferred from a city that shares its name; two states in the text fill nothing', () => {
   assert.equal(locateListing({ location: 'Some Venue, Washington, DC' }).label, 'Washington, DC');
   assert.deepEqual(locateListing({ location: 'Hall, Nowhereville, Washington' }), { outcome: 'state_only', state: 'WA' }, 'a state written after a town');
+  assert.deepEqual(locateListing({ location: 'Minnesota' }), { outcome: 'state_only', state: 'MN' }, 'a location that is only a state');
   assert.equal(locateListing({ location: 'Fairground, Texarkana, Texas, Texarkana, Arkansas' }).outcome, 'city', 'the first place that exists in its own state');
   assert.equal(locateListing({ location: 'Unknown Hall, Nowhere Town, Texas, Other Hall, Elsewhere, Arkansas' }).outcome, 'conflict');
 });

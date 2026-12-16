@@ -107,7 +107,8 @@ export function readLocationText(text) {
 }
 const STREET = /\b(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|hwy|highway|pkwy|parkway|ln|lane|way|ct|court|pl|place|sq|square)\.?\s+([A-Za-z][A-Za-z .'-]{2,40})$/i;
 export function locateListing({ location, locality, region_code } = {}) {
-  const known = typeof region_code === 'string' ? stateCode(region_code.replace(/^US-/, '')) : null, reads = readLocationText(location);
+  // The listing's own state; a location that is nothing but a state name ("Minnesota") counts as that state.
+  const known = (typeof region_code === 'string' ? stateCode(region_code.replace(/^US-/, '')) : null) ?? (typeof location === 'string' ? stateCode(location) : null), reads = readLocationText(location);
   for (const r of reads) if (r.zip) {
     const z = zipPoint(r.zip); if (!z) continue;
     if (z.state !== r.state) return { outcome: 'conflict', note: `ZIP ${r.zip} is in ${z.state}; the text says ${r.state}` };
