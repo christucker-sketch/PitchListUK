@@ -4,6 +4,84 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 16 December 2026: US acquisition — investigation findings; Phase 1 statistics built; Phase 2 US search designed (nothing deployed)
+
+**Live state, unchanged by this work.**
+- Site `62028347` (= `d678ab93` with the PitchList export binding removed, 10 Dec pause).
+- PitchList `324e378d`.
+- Catalogue `cb0fc923` (28 Nov: unattended Mycelium delivery paused on `71caf410`).
+- Confirmed with `wrangler deployments` on 16 Dec.
+
+**Investigation.** Claude Doc "FindPitches US acquisition and SEO investigation" (https://claude.ai/artifact/LyTRF2BVJ9BkJ16iZWVogm). Raw data and scripts: `findpitches-private/us-acquisition-investigation-2026-12-16/`.
+
+Confirmed findings:
+- **Funnel:** 2 US trials since launch, 1 paying. The other went `past_due` on 14 Dec.
+- **Googlebot:** about 9,000 requests on 19–25 Nov, then 10–40 a day. It was never rate-limited.
+- **US search:** 0 of 1,762 US listings have coordinates. ZIP searches return nothing for 17 of 20 ZIPs, and "TX" fails (regions are coded `US-TX`).
+- **Default market:** GB for every new visitor.
+- **Tracking:** none of the 26 defined events was sent.
+- **Alerts:** email delivery is off (`alerts_delivery:false`).
+- **Pro value:** weaker than free rivals.
+- **Competitors:** TruckScout is gettruckscout.com, not truckscout.com (corrected): Florida only, 13 listings, free for vendors now, $19 founding / $25 planned.
+
+**Chris's brief (16 Dec), approved in principle.**
+- Four phases: analytics; US location search; US localisation and SEO; subscription value.
+- Separate commits with test evidence. No pricing change, no paid services, discovery keeps running.
+- No customer email delivery until tested and approved.
+
+**Phase 1 built — branch `findpitches/us-growth-2026-12-16`, worktree `C:\Users\ChrisT\PitchListUK-growth`, from live source `536c71be`.**
+- `16c0a005`: the live export pause is recorded in the branch config, so a release from this branch keeps the PitchList export off.
+- `f61f4608`: anonymous first-party statistics.
+  - Page views carry visit source, landing page and how the site's country was chosen (link / remembered / GB default).
+  - Search results carry the count and how the place was understood. The place is reduced: UK postcode → district, ZIP+4 → ZIP, addresses dropped.
+  - Existing funnel events are now sent. `account_created` is recorded by the server with the country only.
+  - No cookie, storage, identifier, IP or browser string. Robots, own tools, cross-site posts and admins are excluded and counted.
+  - Storage: D1 migration `0007_analytics` (staging `0008`), 90 days raw and 25 months daily totals.
+  - New admin page `/ops/analytics` (sign-in + allowlist; it bypasses the operator-token gate like `/ops/submissions`).
+  - Recording stays off until `V3_ANALYTICS_ENABLED=true`.
+- `52e1de6a`: privacy notice 1.2 / 1.3, **draft for approval**. The live notice says "FindPitches: we do not run analytics". Test `legal-pages` deliberately fails while the notice is a draft, so the release cannot ship it unapproved.
+- **Tests on an LF export of `52e1de6a`:** 668/677. Failures:
+  - the 8 that also fail on the live source;
+  - the draft-notice gate above.
+  - The new suite `customer-analytics.test.mjs` passes 8/8.
+  - The working tree has CRLF files, so run the suite on an LF export.
+
+**PitchList statistics fix — branch `pitchlist/visit-statistics-2026-12-16`, worktree `C:\Users\ChrisT\PitchListUK-plstats`, from live `c25a64b6`, commit `e33ea9cd`.**
+- The 26 Nov "visitor tracking loss" was not a bug. `f6a051eb` removed the visitor and session codes on purpose, and privacy notice 1.0 says so.
+- There was a real bug as well: a direct visit sent an empty referrer, so the server used the beacon's own Referer (the page itself), and direct visits looked internal.
+- Fixed:
+  - the referrer is taken as sent;
+  - visits are counted as entries, with no identifier;
+  - Stripe returns continue the visit;
+  - the dashboard shows visits, sources and landing pages.
+- Stored 26 Nov–16 Dec events give 571 visits: Google 330, direct 188, Bing 22.
+- Tests 515/517 (the 2 failures are pre-existing).
+
+**Phase 2 design** (`9b6c5b08`, `docs/findpitches-us-geo-search-design.md`, for approval).
+- Data: US Census public-domain ZCTA, place and ZIP–county data, compiled into a local module. No API and no recurring cost.
+- A catalogue step mirrors `geo-town.mjs`: ZIP, then city, then state; ambiguous names are never guessed; previous values are logged.
+- Site resolver for ZIP / ZIP+4 / city / state, with a radius in miles.
+- Dry run on today's catalogue: 1,282 of 1,762 US listings placed (72.8%); the state is filled for 154 of 524. 15 of 20 test ZIPs go from none to results within 25 miles.
+- 361 listings have no location at all, mostly bare forms; the importer drops the producer's `geography_basis`.
+- Evidence: `findpitches-private/us-growth-2026-12-16/`.
+
+**Stripe recovery, read-only.**
+- The account is shared with PitchList: the webhook sees 46 checkout completions against FindPitches' few.
+- `stripe_webhook_receipts` keeps event types only, so the retry schedule is not visible from here.
+- FindPitches sends no payment-failure email of its own.
+- The US `past_due` subscription has had no cancellation since 14 Dec, which is consistent with retries still running.
+- Chris's checks: Stripe Dashboard → Settings → Billing → Revenue recovery (Retries; "If all retries fail"; failed-payment emails); the subscriber's invoice "Next payment attempt".
+
+**Waiting on Chris.**
+1. Approve the privacy notice wording (FindPitches statistics, 1.2 / 1.3).
+2. Release approval for Phase 1:
+   - site migration 0007, deploy from an LF export of the branch, then `V3_ANALYTICS_ENABLED=true`;
+   - PitchList `e33ea9cd` together with the regenerated privacy page.
+3. Search Console and Bing exports or access.
+4. Phase 2 design decisions (§10 of the design).
+
+**Observed, not changed:** in production every `/ops/` path except `/ops/submissions` (and now `/ops/analytics`) needs the operator token, so `/ops/inbox` cannot be opened in a browser.
+
 ## Update, 27 November 2026, evening: Mycelium connected to the catalogue; first five Mycelium listings live (approved by Chris)
 - **Catalogue rule.**
   - The catalogue Worker `findpitches-catalogue` now runs **`d095fa7f-f7fc-4d75-8969-9521ee1cde83`**.
