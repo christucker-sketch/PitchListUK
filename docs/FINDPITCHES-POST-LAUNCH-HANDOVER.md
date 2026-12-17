@@ -4,6 +4,54 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 17 December 2026, 00:20 UTC: Phase 2 US location search and Phase 3 US localisation LIVE; final status; other work deferred
+
+**Final production status, checked at 00:15Z:**
+
+| Component | Version | Built from | Rollback |
+|---|---|---|---|
+| Site | `bed67129` | `568bd7a5` | `8806ca56` (Phase 2), then `d04b8355` (Phase 1) |
+| Catalogue | `3d938f13` | `363d62f3` | `cb0fc923`, then `revert-us-geo.mjs` |
+| Monitor | `e27205c4` | | unchanged |
+| PitchList | `ea31bfc1` | `7e08e25c` | |
+
+- Health checks are 200 and the site mode is `production_public`.
+- The FindPitches→PitchList sync stays DISABLED: no `PITCHLIST_CATALOGUE_KV` binding.
+- Unattended Mycelium delivery stays DISABLED: no `CATALOGUE_MYCELIUM_TOKEN`.
+
+**Phase 2 (approved):**
+- **US backfill:** complete at 00:00Z. 1,317 of 1,795 US snapshot listings are placed at ZIP or city centre, labelled approximate. Missing states 651 → 367. 492 queued in `location_enrichment`; nothing deleted.
+- **Site:** `8806ca56` live at 00:08Z.
+- **Live verification:** 15 of 20 test ZIPs return listings within 25 miles (live before: 18 of 20 returned nothing); rural ZIPs offer the nearest. TX/Texas 138; ambiguous cities ask which one; UK unchanged (ME15 6AB 57, Kent 43).
+- **Fix during the release** (`804c4388`): the US map caption no longer describes approximate pins as source coordinates.
+
+**Phase 3, first part (approved subject to Phase 2):** live at 00:13Z.
+- The visitor's country selects the market for people only (never robots, no redirects).
+- US wording.
+- Server-rendered hub search forms and homepage links.
+- US food page.
+- Checks: suite 693/701 (environmental failures only), local and production browser checks clean.
+
+**Branches** (all pushed to origin on 16–17 Dec):
+- `findpitches/us-growth-2026-12-16`
+- `pitchlist/visit-statistics-2026-12-16`
+- `findpitches/catalogue-us-geo-2026-12-16`
+- `findpitches/us-geo-search-2026-12-16`
+- `findpitches/us-localisation-2026-12-16`
+
+The latest site source is `findpitches/us-localisation-2026-12-16` `568bd7a5`; build future site fixes on it.
+
+**Records:** `findpitches-private/us-growth-2026-12-16/release-phase{1,2,3}/RECORD.md`. Progress report: https://claude.ai/artifact/EAcUwCruNMhBYHYVzYuQSL
+
+**Deferred by Chris (17 Dec), so do not start without approval:**
+- sitemap lastmod;
+- further landing pages;
+- grouping repeated listings;
+- catalogue clean-up (V2-rejected, food tagging, non-vendor);
+- enrichment of the 357 states;
+- freshness batch size;
+- alerts (Phase 4);
+- discovery architecture.
 ## Update, 16 December 2026, evening: Phase 1 statistics LIVE on both sites; Phase 2 US location backfill LIVE in the catalogue; US site search ready; Phase 3 started
 
 **Live versions, checked with `wrangler deployments` / Pages:**
