@@ -1,5 +1,18 @@
 # Claude status
 
+**17 Dec 2026, 00:20 UTC: FindPitches US work released (Claude Code with Chris).**
+
+| Component | Live version |
+|---|---|
+| Site | `bed67129`: Phase 1 statistics, Phase 2 US ZIP/city/state search, Phase 3 US localisation (first part) |
+| Catalogue | `3d938f13` (US locations backfill complete) |
+| PitchList | `ea31bfc1` |
+
+- The FindPitches→PitchList sync and unattended Mycelium delivery stay DISABLED.
+- Latest site source: `findpitches/us-localisation-2026-12-16` `568bd7a5` (pushed).
+- Details: `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md` on pipeline-integration (`63390fb6`).
+- Chris deferred all further development and catalogue changes. The claim on US search and statistics stands; ask before overlapping edits.
+
 **16 Dec 2026, FindPitches US acquisition (Claude Code with Chris; nothing deployed).** Chris approved four phases in principle: statistics, US location search, US localisation and SEO, subscription value. Each needs its own release approval.
 - **Findings:** Claude Doc "FindPitches US acquisition and SEO investigation" (https://claude.ai/artifact/LyTRF2BVJ9BkJ16iZWVogm).
 - **Phase 1 built:**
