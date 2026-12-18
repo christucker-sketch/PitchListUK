@@ -1,5 +1,15 @@
 # Claude status
 
+**18 Dec 2026, about 16:40 UTC: FindPitches Release B live, the new organiser form (Claude Code with Chris; Chris approved the documents and emails).**
+
+- Site `b31a54bc` (rollback `dfc20948`): `/advertise-a-pitch/` and the form are live, with Turnstile; `/organisers/` redirects there.
+  - Submission terms 1.0 and organiser privacy notice 1.0 are effective 18 Dec; so are privacy 1.3 and terms 1.1.
+  - Organiser emails and the availability lifecycle are on. IndexNow is on; its first bulk request got 429 and retries hourly.
+- Catalogue `69046702` (rollback `206ac85b`): the D5 rule, so a closed direct listing needs no route.
+- Latest site source: `findpitches/release-b-2026-12-18` `a52fedd1` (pushed).
+- The FindPitches→PitchList sync and unattended Mycelium delivery stay DISABLED.
+- Details: `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md` on pipeline-integration.
+
 **18 Dec 2026, about 11:25 UTC: FindPitches inbox enquiries can become listings (Claude Code with Chris).**
 
 - Site `dfc20948` (rollback `81a01f1f`): "Create listing" on old-form organiser enquiries in `/ops/inbox`.
