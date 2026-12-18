@@ -1,5 +1,16 @@
 # Claude status
 
+**18 Dec 2026, about 10:50 UTC: FindPitches inbox link fix released (Claude Code with Chris).**
+
+- Site `81a01f1f`: `/ops/inbox`, the link in administrator inbox emails, now opens the admin sign-in in production. It returned 403 before.
+- Nothing else changed.
+- Rollback: `bed67129`.
+- Latest site source: `findpitches/ops-inbox-fix-2026-12-18` `3233b95f` (pushed).
+- Catalogue `3d938f13` and PitchList `ea31bfc1` are unchanged.
+- The FindPitches→PitchList sync and unattended Mycelium delivery stay DISABLED.
+- Details: `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md` on pipeline-integration (`28e59b8b`).
+- All other development remains deferred by Chris.
+
 **17 Dec 2026, 00:20 UTC: FindPitches US work released (Claude Code with Chris).**
 
 | Component | Live version |
