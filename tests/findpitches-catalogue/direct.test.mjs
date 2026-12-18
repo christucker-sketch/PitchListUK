@@ -356,3 +356,23 @@ test('a row an earlier catalogue version created for a taken-over page never tak
   assert.deepEqual(row(found.id), taken);
   assert.deepEqual(row('ent_' + 'e'.repeat(32)), stray, 'the stray row is not revived');
 });
+
+// D5 (25 Nov 2026), released to the live catalogue on 18 Dec 2026: a closed direct listing needs no route. Its closing
+// record carries no enquiry contact (removed for data protection) and may have no web address; it must still be applied,
+// or the listing would stay on the site.
+test('D5: a listing whose only route is the enquiry contact can still be paused, filled or withdrawn; an open one still needs a route', async t => {
+  const { send, row, call, env, siteRows } = setup(t);
+  await call('POST', '/ingest', INGEST, { records: [producer(1)] });
+  const ref = 'ds_fixture_d5', none = { name: null, email: null, phone: null };
+  const id = (await send(record({ submission_id: ref }))).result.id;
+  assert.equal(row(id).status, 'published');
+  for (const [revision, availability] of [[2, 'unconfirmed'], [4, 'filled'], [6, 'withdrawn']]) {
+    const closed = await send(record({ submission_id: ref, revision, availability, contact: none }));
+    assert.equal(closed.result.status, 'suppressed', availability); assert.equal(closed.result.reason, 'direct_' + availability);
+    await rebuild(env, NOW());
+    assert.ok(!(await siteRows()).some(r => r.id === id), availability + ' is not served');
+    if (revision < 6) assert.equal((await send(record({ submission_id: ref, revision: revision + 1 }))).result.status, 'published');
+  }
+  const open = await send(record({ submission_id: 'ds_fixture_d5_open', contact: none }));
+  assert.match(JSON.stringify(open.result), /missing_route/);
+});
