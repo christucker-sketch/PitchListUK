@@ -43,7 +43,7 @@ Review it: ${v.link}` }),
 
 ${v.url}
 
-We will email you every few weeks to check the pitch is still available. When it is filled, or you want to withdraw it, use this link at any time:
+We will email you about every two months to check the pitch is still available. When it is filled, or you want to withdraw it, use this link at any time:
 
 ${v.manage}
 

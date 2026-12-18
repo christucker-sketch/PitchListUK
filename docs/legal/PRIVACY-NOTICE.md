@@ -4,6 +4,7 @@ path: /privacy/
 title: Privacy notice
 version: 1.2
 version_live: 1.3
+effective_live: 18 December 2026
 status: published
 effective: 16 December 2026
 ---

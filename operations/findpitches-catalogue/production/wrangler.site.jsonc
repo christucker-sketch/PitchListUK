@@ -35,9 +35,8 @@
     "database_id": "b2738da7-7b00-4e0e-9347-4153c8c2aa53"
   }],
   // Kept: with CATALOGUE_SOURCE removed the site reads V3 again, which is the fallback.
-  // CATALOGUE (18 Dec 2026, approved by Chris): the organiser "direct" channel, used only to deliver listings an
-  // administrator approves from inbox enquiries (with the CATALOGUE_DIRECT_TOKEN secret). V3_DIRECT_SUBMISSIONS
-  // stays unset, so the public organiser form, organiser emails and the availability lifecycle stay off.
+  // CATALOGUE (18 Dec 2026, approved by Chris): the organiser "direct" channel (with the CATALOGUE_DIRECT_TOKEN
+  // secret), for listings an administrator approves from inbox enquiries and, from Release B, organiser submissions.
   "services": [{ "binding": "V3_READY_API", "service": "findpitches-v3-api-shadow" }, { "binding": "CATALOGUE", "service": "findpitches-catalogue" }],
   "kv_namespaces": [
     { "binding": "CATALOGUE_KV", "id": "2f3e2a3406f8410c881743c5265de28f" }
@@ -45,7 +44,7 @@
   ],
   "vars": {
     "CATALOGUE_SOURCE": "snapshot",
-    // Direct submissions phase 2 (NOT yet approved for production). Cloudflare
+    // Direct submissions phase 2 (Release B, approved 18 December 2026). Cloudflare
     // Turnstile site key for findpitches.com, supplied by Chris on 25 November
     // 2026. Public by design; its secret is set only at deployment, with
     // `wrangler versions secret put TURNSTILE_SECRET` on the uploaded version.
@@ -64,6 +63,12 @@
     "V3_DIRECT_MAIL": "send",
     // Anonymous first-party statistics (customer-analytics.mjs), approved by Chris on 16 December 2026 with privacy
     // notice 1.2. "false" or absent stops all recording; the browser keeps sending, the server drops it.
-    "V3_ANALYTICS_ENABLED": "true"
+    "V3_ANALYTICS_ENABLED": "true",
+    // Release B, approved by Chris on 18 December 2026 with the submission terms 1.0 and organiser privacy
+    // notice 1.0: the public organiser form (/advertise-a-pitch/), organiser emails, the availability lifecycle
+    // and IndexNow. Remove this line (and redeploy) to switch all of them off again; the inbox route keeps working.
+    "V3_DIRECT_SUBMISSIONS": "live",
+    // Organiser emails come from V3_EMAIL_FROM; replies go to the listings mailbox named in the documents.
+    "V3_DIRECT_REPLY_TO": "listings@findpitches.com"
   }
 }

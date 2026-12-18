@@ -4,6 +4,7 @@ path: /terms/
 title: Terms of use and subscription terms
 version: 1.0
 version_live: 1.1
+effective_live: 18 December 2026
 status: published
 effective: 26 November 2026
 ---

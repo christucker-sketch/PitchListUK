@@ -2,9 +2,9 @@
 id: submission-terms
 path: /submission-terms/
 title: Terms for advertising an opportunity
-version: 1.0-draft.2
-status: draft for review – not published
-effective:
+version: 1.0
+status: published
+effective: 18 December 2026
 ---
 # Terms for advertising an opportunity
 

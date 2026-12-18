@@ -2,9 +2,9 @@
 id: organiser-privacy
 path: /organiser-privacy/
 title: Organiser privacy notice
-version: 1.0-draft.2
-status: draft for review – not published
-effective:
+version: 1.0
+status: published
+effective: 18 December 2026
 ---
 # Organiser privacy notice
 
