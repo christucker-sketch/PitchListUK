@@ -4,6 +4,25 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 18 December 2026, about 11:25 UTC: organiser enquiries from the inbox become listings (LIVE: site `dfc20948`, catalogue `206ac85b`)
+
+Approved by Chris.
+- **How it works:** "Create listing" on an "Organiser enquiry (old form)" inbox case opens a draft in the existing submissions workflow (`/ops/submissions/<id>`), prefilled from the enquiry with nothing guessed.
+  - The administrator checks it against the organiser's page, saves (full validation; a web address is always kept) and approves with an explicit tick.
+  - Duplicate check, take-over, delivery with retries, verification on the site, withdraw and filled all work as for any submission.
+  - The inbox case is resolved with the live link.
+- **No organiser emails:** no verification, live, reminder, pause or rejection email, and no availability lifecycle (`next_confirmation_at` NULL). "Confirm still available" renews the catalogue's 120-day freshness. The enquiry email stays private.
+- **Infrastructure:**
+  - the direct channel is now connected: site `CATALOGUE` service binding and `CATALOGUE_DIRECT_TOKEN` on both Workers (the value is in `findpitches-private/cutover/catalogue-secrets.env`);
+  - `V3_DIRECT_SUBMISSIONS` stays unset, so the public organiser form (`/advertise-a-pitch/`) and organiser emails stay OFF;
+  - the site's scheduled job now delivers and verifies when the catalogue is connected, even with the switch off;
+  - sync (DISABLED) and Mycelium delivery (DISABLED) are untouched.
+- **Source:** `findpitches/inbox-listings-2026-12-18` `20796a65` (pushed, on top of `3233b95f`). This is the latest site source; build future site fixes on it.
+- **Rollback:** site `81a01f1f`; catalogue `3d938f13`.
+- **Checks:** suite 695/703 (the same 8 environmental failures); the new test also passes against the live catalogue code.
+- **Before Release B (the public organiser form):** the live catalogue (`363d62f3`) lacks the site lineage's D5 rule (a closed direct listing needs no route), so the lifecycle pause would not remove a contact-only listing. Pre-existing; fix it in the catalogue first.
+- **Record:** `findpitches-private/us-growth-2026-12-16/inbox-listings-2026-12-18/RECORD.md`.
+
 ## Update, 18 December 2026, about 10:50 UTC: inbox link fix LIVE (site `81a01f1f`)
 
 - **The problem:** the link in administrator inbox emails (`/ops/inbox`, e.g. "Organiser enquiry (old form)") returned 403 in production for everyone. The production operator-token gate in `customer-worker.mjs` exempted `/ops/submissions` and `/ops/analytics` but not `/ops/inbox`, which has its own admin-allowlist sign-in and CSRF check.
