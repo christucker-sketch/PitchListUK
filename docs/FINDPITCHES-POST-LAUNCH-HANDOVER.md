@@ -4,6 +4,20 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 18 December 2026, about 13:40 UTC: Release B (the new organiser form) PREPARED, not live
+
+Chris approved the preparation. Go-live waits for:
+- his approval of the organiser documents and emails ([review doc](https://claude.ai/artifact/5DMKehKvDU2KnMtjZEU3LU));
+- the Turnstile secret, saved to `findpitches-private/cutover/turnstile-secret.txt`.
+
+**Prepared:**
+- **Catalogue D5 rule:** branch `findpitches/catalogue-d5-2026-12-18` `798bfea2` (pushed; on top of the live `363d62f3`).
+- **Staging** now runs today's code: catalogue `ac632589`, site `b53af9bf` (migrations 0005 and 0008 applied on staging).
+- **Staging end-to-end:** 37/37, including a contact-only listing withdrawn through D5.
+- **IndexNow** starts only with `V3_DIRECT_SUBMISSIONS=live`; nothing has been announced yet.
+
+Go-live steps and checks: `findpitches-private/us-growth-2026-12-16/release-b-2026-12-18/PREP.md`.
+
 ## Update, 18 December 2026, about 11:25 UTC: organiser enquiries from the inbox become listings (LIVE: site `dfc20948`, catalogue `206ac85b`)
 
 Approved by Chris.
