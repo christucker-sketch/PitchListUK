@@ -1,5 +1,16 @@
 # Claude status
 
+**18 Dec 2026, about 11:25 UTC: FindPitches inbox enquiries can become listings (Claude Code with Chris).**
+
+- Site `dfc20948` (rollback `81a01f1f`): "Create listing" on old-form organiser enquiries in `/ops/inbox`.
+  - The administrator checks, saves and approves the listing in `/ops/submissions`.
+  - It goes through the direct channel to the catalogue.
+- Catalogue `206ac85b` (rollback `3d938f13`): adds the direct-channel token; the code is unchanged.
+- No organiser emails. The public organiser form stays off (`V3_DIRECT_SUBMISSIONS` unset).
+- Latest site source: `findpitches/inbox-listings-2026-12-18` `20796a65` (pushed).
+- The FindPitches→PitchList sync and unattended Mycelium delivery stay DISABLED.
+- Details: `docs/FINDPITCHES-POST-LAUNCH-HANDOVER.md` on pipeline-integration.
+
 **18 Dec 2026, about 10:50 UTC: FindPitches inbox link fix released (Claude Code with Chris).**
 
 - Site `81a01f1f`: `/ops/inbox`, the link in administrator inbox emails, now opens the admin sign-in in production. It returned 403 before.
