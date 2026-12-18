@@ -4,6 +4,20 @@ Written 16 November 2026, about 21:00 UTC, by Claude (Fable 5.2), whose access e
 
 **State in one paragraph.** `findpitches.com` has served the recovered catalogue to the UK and US at 100% of traffic since 20:25 UTC on 16 November. The site reads one KV snapshot; no page view queries a database. Source checks run every 30 minutes. A monitor samples every 5 minutes but **has no alert destination yet**. The old V3 pipeline still runs and is the rollback path. The Pi is **not** connected to the new catalogue.
 
+## Update, 18 December 2026, about 10:50 UTC: inbox link fix LIVE (site `81a01f1f`)
+
+- **The problem:** the link in administrator inbox emails (`/ops/inbox`, e.g. "Organiser enquiry (old form)") returned 403 in production for everyone. The production operator-token gate in `customer-worker.mjs` exempted `/ops/submissions` and `/ops/analytics` but not `/ops/inbox`, which has its own admin-allowlist sign-in and CSRF check.
+- **The fix:** the gate now exempts exactly `/ops/inbox` and `/ops/inbox/<id>`. Every other `/ops/` path still needs the operator token. A production-mode test was added.
+- **Release:**
+  - site `81a01f1f` from `3233b95f`, branch `findpitches/ops-inbox-fix-2026-12-18` (pushed, built on `568bd7a5`);
+  - controlled release 10% → 100%; rollback `bed67129`;
+  - suite 694/702 (the same 8 environmental failures);
+  - `/ops/inbox` now shows the sign-in page; other `/ops/` tools 403; public pages and US/UK search unchanged.
+- **Waiting for Chris:** 6 organiser enquiries from the live `/organisers/` form (14–17 Dec).
+- Catalogue, PitchList, sync (DISABLED) and Mycelium delivery (DISABLED) are untouched.
+- **Latest site source:** `findpitches/ops-inbox-fix-2026-12-18` `3233b95f`. Build future site fixes on it.
+- **Record:** `findpitches-private/us-growth-2026-12-16/inbox-fix-2026-12-18/RECORD.md`.
+
 ## Update, 17 December 2026, 00:20 UTC: Phase 2 US location search and Phase 3 US localisation LIVE; final status; other work deferred
 
 **Final production status, checked at 00:15Z:**
