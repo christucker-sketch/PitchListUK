@@ -35,7 +35,10 @@
     "database_id": "b2738da7-7b00-4e0e-9347-4153c8c2aa53"
   }],
   // Kept: with CATALOGUE_SOURCE removed the site reads V3 again, which is the fallback.
-  "services": [{ "binding": "V3_READY_API", "service": "findpitches-v3-api-shadow" }],
+  // CATALOGUE (18 Dec 2026, approved by Chris): the organiser "direct" channel, used only to deliver listings an
+  // administrator approves from inbox enquiries (with the CATALOGUE_DIRECT_TOKEN secret). V3_DIRECT_SUBMISSIONS
+  // stays unset, so the public organiser form, organiser emails and the availability lifecycle stay off.
+  "services": [{ "binding": "V3_READY_API", "service": "findpitches-v3-api-shadow" }, { "binding": "CATALOGUE", "service": "findpitches-catalogue" }],
   "kv_namespaces": [
     { "binding": "CATALOGUE_KV", "id": "2f3e2a3406f8410c881743c5265de28f" }
     // PITCHLIST_CATALOGUE_KV removed 10 Dec 2026: FindPitches -> PitchList export paused (catalogue quality review).

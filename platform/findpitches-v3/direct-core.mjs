@@ -23,6 +23,7 @@ import { DIRECT_SCHEMA } from '../findpitches-catalogue/importers.mjs';
 import { publicUrl } from '../findpitches-catalogue/model.mjs';
 import { readCatalogue } from './customer-catalogue.mjs';
 import { sendDirectMail } from './direct-mail.mjs';
+import { caseAction } from './customer-compliance.mjs';
 
 // The versions of the submission terms (accepted) and the organiser privacy notice
 // (shown, not consented to) recorded with each submission; generated from docs/legal/.
@@ -200,6 +201,52 @@ export async function verifySubmission(env, token, now, { fetcher = fetch } = {}
 }
 
 // ---------------------------------------------------------------------------
+// Organiser enquiries from the old form (/organisers/, inbox kind organiser_submission) become listings through
+// the same moderation and delivery as submissions (approved by Chris, 18 Dec 2026). The administrator creates a
+// draft from the enquiry, checks and completes every field against the organiser's own page, saves, then approves
+// with an explicit tick. The organiser accepted no submission terms and confirmed no email address, so nothing is
+// ever emailed to them from here (no verification, "live", reminder or rejection emails, and no availability
+// lifecycle); the administrator replies personally. The enquiry email stays private: traders are sent to the
+// organiser's own application page unless the administrator adds another route.
+const POSTCODE_GB = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i, ZIP_US = /\b\d{5}(?:-\d{4})?\b/;
+export const inboxOf = sub => { try { const c = JSON.parse(sub?.consent_json ?? '{}'); return c.source === 'inbox' && c.inbox_id ? c : null; } catch { return null; } };
+export const inboxDraftId = async caseId => 'ds_' + (await hash('inbox-draft|' + caseId)).slice(0, 32);
+export async function inboxDraft(db, caseId) { return get(db, await inboxDraftId(caseId)); }
+// Notes on the inbox case are a courtesy record; a missing case (retention) never blocks a listing action.
+const caseNote = async (env, caseId, action, note, actor, now) => { try { await caseAction(env, caseId, action, note, actor, now); } catch { /* case gone */ } };
+
+export async function createFromInbox(env, caseId, actor, now) {
+  const db = env.V3_CUSTOMER_DB, row = await stmt(db, 'SELECT * FROM customer_inbox WHERE id=?', caseId).first();
+  if (!row) return { ok: false, error: 'not_found' };
+  if (row.kind !== 'organiser_submission') return { ok: false, error: 'not_an_organiser_enquiry' };
+  const id = await inboxDraftId(caseId), existing = await get(db, id);
+  if (existing) return { ok: true, id, existing: true };
+  let b; try { b = JSON.parse(row.payload_json || '{}'); } catch { b = {}; }
+  const market = MARKETS.find(m => m.code === b.market)?.code ?? null;
+  if (!market) return { ok: false, error: 'unknown_market' };
+  const date = v => (typeof v === 'string' && DATE.test(v) ? v : null);
+  const location = line(b.location, 200), start = date(b.event_start ?? b.start), end = date(b.event_end ?? b.end);
+  // A postcode or ZIP Code the organiser wrote in their own location text, nothing inferred.
+  const gb = market === 'GB' ? location.match(POSTCODE_GB) : null, postcode = gb ? (gb[1] + ' ' + gb[2]).toUpperCase() : market === 'US' ? location.match(ZIP_US)?.[0] ?? '' : '';
+  const url = b.application_url ? publicUrl(line(b.application_url, 500)) : null, email = line(b.email, 254).toLowerCase();
+  const fields = {
+    organisation: line(b.organiser_name, 150), title: line(b.event_name, 140), description: text(b.notes, 2000),
+    category: null, arrangement: start ? 'one_off' : null, country: market, address: location, town: '', region: '', postcode, show_address: true,
+    website: url, rent_text: line(b.fee, 200), free_pitch: false, trading: '', busiest_times: '', electricity: null, water: null, toilets: null,
+    facilities_other: '', requirements: '', trader_types: '', sells: [], event_start: start, event_end: end, application_deadline: date(b.application_deadline ?? b.deadline),
+    enquiry: { name: null, email: null, phone: null, application_url: url },
+  };
+  const contact = { name: line(b.organiser_name, 120) || null, email: EMAIL.test(email) ? email : null, phone: null };
+  await stmt(db, `INSERT INTO direct_submissions(id,status,market,contact_json,email_hash,submitted_json,consent_json,flags_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    id, 'pending_review', market, JSON.stringify(contact), await hash(contact.email ?? 'inbox-draft|' + caseId), JSON.stringify(fields),
+    JSON.stringify({ source: 'inbox', inbox_id: caseId, form: 'organisers (old form)', received_at: row.created_at, authorised: false, terms_version: null, privacy_version: null, accepted_at: null }),
+    JSON.stringify(contactExposure(fields)), row.created_at ?? now, now).run();
+  await logEvent(db, id, actor, 'created_from_inbox', caseId, now);
+  await caseNote(env, caseId, 'investigate', 'Draft listing created: /ops/submissions/' + id, actor, now);
+  return { ok: true, id };
+}
+
+// ---------------------------------------------------------------------------
 // Delivery to the catalogue. The record is built once per revision and stored,
 // so every retry resends exactly the same content (the catalogue applies a
 // revision once and refuses different content under the same revision).
@@ -267,8 +314,15 @@ export async function verifyDeliveries(env, now, { limit = 25, fetcher = fetch }
       await logEvent(db, sub.id, 'system', 'published_live', 'revision ' + sub.revision, now);
       if (first) {
         await count(db, 'direct_published', sub.market, now);
-        const c = contactOf(sub), manage = await issueToken(db, sub.id, 'manage', 180, now);
-        await sendDirectMail(env, { to: c.email, template: 'live', vars: { name: c.name, title: publicFields(sub).title, url: listingUrl(env, sub), manage: link(env, '/advertise-a-pitch/manage/', manage) }, submissionId: sub.id, now, fetcher });
+        const inbox = inboxOf(sub);
+        // From an old-form enquiry: no email to the organiser; the inbox case is resolved with the live link.
+        if (inbox) {
+          const open = await stmt(db, "SELECT status FROM customer_inbox WHERE id=?", inbox.inbox_id).first().catch(() => null);
+          await caseNote(env, inbox.inbox_id, open && open.status !== 'resolved' ? 'resolve' : 'note', 'Published: ' + listingUrl(env, sub), 'system', now);
+        } else {
+          const c = contactOf(sub), manage = await issueToken(db, sub.id, 'manage', 180, now);
+          await sendDirectMail(env, { to: c.email, template: 'live', vars: { name: c.name, title: publicFields(sub).title, url: listingUrl(env, sub), manage: link(env, '/advertise-a-pitch/manage/', manage) }, submissionId: sub.id, now, fetcher });
+        }
       }
     } else await logEvent(db, sub.id, 'system', sub.delivery_expect === 'published' ? 'republished_live' : 'withdrawn_live', 'revision ' + sub.revision, now);
   }
@@ -356,9 +410,13 @@ export async function runLifecycle(env, now, { limit = 10, fetcher = fetch } = {
   return out;
 }
 
+// With the organiser form switched off, listings an administrator approved from inbox enquiries are still
+// delivered and verified once the catalogue is connected; the availability lifecycle (organiser emails) never runs.
+export const catalogueConnected = env => Boolean(env.CATALOGUE && env.CATALOGUE_DIRECT_TOKEN);
 export async function directTick(env, now, options = {}) {
-  if (!directEnabled(env)) return { skipped: 'disabled' };
-  return { deliveries: await processDeliveries(env, now, options), verification: await verifyDeliveries(env, now, options), lifecycle: await runLifecycle(env, now, options) };
+  if (directEnabled(env)) return { deliveries: await processDeliveries(env, now, options), verification: await verifyDeliveries(env, now, options), lifecycle: await runLifecycle(env, now, options) };
+  if (catalogueConnected(env)) return { deliveries: await processDeliveries(env, now, options), verification: await verifyDeliveries(env, now, options) };
+  return { skipped: 'disabled' };
 }
 
 // ---------------------------------------------------------------------------
@@ -409,6 +467,9 @@ export async function adminSave(env, id, form, actor, now) {
   // An unticked checkbox is simply absent from a submitted form.
   const { errors, fields, enquiry } = validateSubmission({ ...form, show_address: form.show_address === 'yes' ? 'yes' : 'no', country: sub.market, contact_name: contact.name ?? 'redacted', contact_email: contact.email ?? 'redacted@example.invalid', authorised: true, accept_terms: true, enquiry_mode: 'separate' });
   if (Object.keys(errors).length) return { ok: false, error: 'validation', fields: errors };
+  // A listing from an old-form enquiry always keeps a web address (the organiser's site or application page): traders
+  // need a route, and the catalogue refuses a later withdrawal of a direct listing that has none.
+  if (inboxOf(sub) && !fields.website && !enquiry.application_url) return { ok: false, error: 'validation', fields: { website: 'Give a web address: the organiser’s website or application page' } };
   const next = { ...fields, enquiry, lat: original.lat, lng: original.lng };
   await set(db, id, { published_json: JSON.stringify(next), flags_json: JSON.stringify(contactExposure(next)) }, now);
   await logEvent(db, id, actor, 'edited', null, now);
@@ -416,20 +477,37 @@ export async function adminSave(env, id, form, actor, now) {
   return { ok: true };
 }
 
-export async function adminApprove(env, id, { takeover = null, distinct = [], acceptText = false }, actor, now) {
+export async function adminApprove(env, id, { takeover = null, distinct = [], acceptText = false, checked: checkedPage = false }, actor, now) {
   const db = env.V3_CUSTOMER_DB, sub = await get(db, id), cfg = lifecycle(env);
   if (!sub) return { ok: false, error: 'not_found' };
   if (!(sub.status === 'pending_review' || (sub.status === 'approved' && ['needs_review', 'failed'].includes(sub.delivery_state)))) return { ok: false, error: 'not_reviewable' };
+  // An old-form enquiry was never validated as a listing: only a version the administrator saved (which validates
+  // every field) can be approved, and only with the explicit check against the organiser's own page.
+  const inbox = inboxOf(sub);
+  if (inbox && !sub.published_json) return { ok: false, error: 'save_the_checked_version_first' };
+  if (inbox && !checkedPage) return { ok: false, error: 'confirm_you_checked_the_organiser_page' };
   const exposure = contactExposure(publicFields(sub));
   if (exposure.length && !acceptText) return { ok: false, error: 'contact_details_in_public_text', flags: exposure };
   if (takeover && !/^ent_[a-f0-9]{32}$/.test(takeover)) return { ok: false, error: 'invalid_listing' };
   const listing_id = takeover ?? await directListingId(id), p = publicFields(sub);
   const firstDue = p.event_start ? new Date(Math.min(Date.parse(plus(now, cfg.confirm)), Math.max(Date.parse(now), Date.parse(p.event_start + 'T12:00:00Z') - 14 * DAY))).toISOString() : plus(now, cfg.confirm);
   await set(db, id, { status: 'approved', listing_id, takeover: takeover ? 1 : 0, distinct_from: JSON.stringify(distinct.filter(d => /^ent_[a-f0-9]{32}$/.test(d))), reviewed_at: now,
-    last_confirmed_at: sub.last_confirmed_at ?? now, next_confirmation_at: firstDue, confirmation_sent_at: null, reminder_sent_at: null }, now);
+    last_confirmed_at: sub.last_confirmed_at ?? now, next_confirmation_at: inbox ? null : firstDue, confirmation_sent_at: null, reminder_sent_at: null }, now);
   await queueDelivery(db, await get(db, id), 'published', now);
-  await logEvent(db, id, actor, 'approved', [takeover ? 'takes over ' + takeover : null, distinct.length ? 'distinct from ' + distinct.join(' ') : null, exposure.length ? 'public text accepted with warnings' : null].filter(Boolean).join('; ') || null, now);
+  await logEvent(db, id, actor, 'approved', [inbox ? 'old-form enquiry ' + inbox.inbox_id + ', checked against the organiser page' : null, takeover ? 'takes over ' + takeover : null, distinct.length ? 'distinct from ' + distinct.join(' ') : null, exposure.length ? 'public text accepted with warnings' : null].filter(Boolean).join('; ') || null, now);
   await count(db, 'submission_approved', sub.market, now);
+  if (inbox) await caseNote(env, inbox.inbox_id, 'note', 'Listing approved, publishing: ' + linkOrigin(env) + routes.opportunityPath(sub.market, listing_id), actor, now);
+  return { ok: true };
+}
+
+// An administrator confirms that a listing from an old-form enquiry is still available (it has no organiser
+// lifecycle): the catalogue keeps an organiser listing for 120 days after its last confirmation.
+export async function adminConfirm(env, id, actor, now) {
+  const db = env.V3_CUSTOMER_DB, sub = await get(db, id);
+  if (!sub || !inboxOf(sub) || !['published', 'approved'].includes(sub.status)) return { ok: false, error: 'not_confirmable' };
+  await set(db, id, { last_confirmed_at: now }, now);
+  await queueDelivery(db, await get(db, id), 'published', now);
+  await logEvent(db, id, actor, 'confirmed_available', 'by the administrator', now);
   return { ok: true };
 }
 
@@ -439,7 +517,10 @@ export async function adminReject(env, id, { reason = '', notify = false }, acto
   await set(db, id, { status: 'rejected', closed_at: now }, now);
   if (sub.revision > 0) await queueDelivery(db, await get(db, id), 'withdrawn', now);
   await logEvent(db, id, actor, 'rejected', line(reason, 300) || null, now);
-  if (notify && sub.status !== 'unverified') { const c = contactOf(sub); await sendDirectMail(env, { to: c.email, template: 'rejected', vars: { name: c.name, title: publicFields(sub).title, reason: line(reason, 300) }, submissionId: id, now, fetcher }); }
+  const inbox = inboxOf(sub);
+  if (inbox) await caseNote(env, inbox.inbox_id, 'note', 'Draft listing not published' + (line(reason, 300) ? ': ' + line(reason, 300) : ''), actor, now);
+  // Never an email to the organiser of an old-form enquiry (they accepted no terms); the administrator replies personally.
+  if (notify && sub.status !== 'unverified' && !inbox) { const c = contactOf(sub); await sendDirectMail(env, { to: c.email, template: 'rejected', vars: { name: c.name, title: publicFields(sub).title, reason: line(reason, 300) }, submissionId: id, now, fetcher }); }
   return { ok: true };
 }
 

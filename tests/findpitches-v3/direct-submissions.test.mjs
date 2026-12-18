@@ -494,3 +494,69 @@ test('production: the inbox link in administrator emails opens the sign-in page,
   for (const path of ['/ops/preflight', '/ops/inboxes', '/ops/'])
     assert.equal((await s.call(path)).status, 403, path + ' still needs the operator token, even for a signed-in administrator');
 });
+
+// Old-form organiser enquiries become listings (approved by Chris, 18 Dec 2026): a draft from the inbox case, checked,
+// saved and approved by the administrator in the submissions workflow, delivered with the organiser form OFF, and
+// never an email to the organiser (they accepted no terms); the enquiry email stays private.
+test('production, organiser form off: an old-form enquiry becomes a listing only after the administrator saves and approves a checked draft; delivered and verified; the case is resolved; nothing is emailed to the organiser', async t => {
+  const s = stack(t, { mode: 'production_public', extra: { V3_DIRECT_SUBMISSIONS: 'off' } }); await seed(s);
+  const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10), loc = r => decodeURIComponent(r.headers.get('location') ?? '');
+  await s.call('/api/v3/session');
+  const enquiry = { event_name: 'Riverside Night Market', organiser_name: 'Riverside Events', email: 'Organiser@Example.org', market: 'GB', location: 'Riverside Park, Abergele LL22 7ZZ',
+    start: day(30), end: day(31), application_url: 'https://example.org/apply', fee: '£40 a pitch', deadline: '', notes: 'Twenty stalls for street food and craft traders.' };
+  const ref = (await (await s.call('/api/v3/inbox/organiser_submission', { method: 'POST', json: enquiry })).json()).reference;
+  await s.signIn(ADMIN);
+  assert.match(await (await s.call('/ops/inbox/' + ref)).text(), /Create listing/);
+  const created = await adminPost(s, '/ops/inbox/' + ref, { action: 'create_listing' }), draftPath = loc(created);
+  assert.equal(created.status, 303); assert.match(draftPath, /^\/ops\/submissions\/ds_[a-f0-9]{32}$/);
+  assert.equal(loc(await adminPost(s, '/ops/inbox/' + ref, { action: 'create_listing' })), draftPath, 'the same draft again, not a second one');
+  assert.equal(s.db.sqlite.prepare('SELECT COUNT(*) AS n FROM direct_submissions').get().n, 1);
+  const id = draftPath.split('/').pop(), row = subRow(s, id), draft = JSON.parse(row.submitted_json);
+  assert.equal(row.status, 'pending_review'); assert.equal(draft.title, 'Riverside Night Market'); assert.equal(draft.organisation, 'Riverside Events');
+  assert.equal(draft.postcode, 'LL22 7ZZ', 'the postcode the organiser wrote'); assert.equal(draft.category, null, 'nothing guessed'); assert.equal(draft.town, '');
+  assert.deepEqual(draft.enquiry, { name: null, email: null, phone: null, application_url: 'https://example.org/apply' }, 'the enquiry email stays private');
+  assert.equal(JSON.parse(row.contact_json).email, 'organiser@example.org');
+  assert.equal(s.db.sqlite.prepare('SELECT status FROM customer_inbox WHERE id=?').get(ref).status, 'investigating');
+  assert.match(await (await s.call('/ops/inbox/' + ref)).text(), /draft, waiting for your check/);
+  const page1 = await (await s.call(draftPath)).text();
+  assert.match(page1, /From an organiser enquiry \(old form\)/); assert.match(page1, /Not yet saved/); assert.ok(!page1.includes('name="notify"'), 'no option to email the organiser');
+  // Not approvable before a saved version, and a save validates every field.
+  assert.match(loc(await adminPost(s, draftPath, { action: 'approve', checked: 'on' })), /save_the_checked_version_first/);
+  const save = { organisation: 'Riverside Events', title: 'Riverside Night Market', description: 'Twenty stalls for street food and craft traders.', arrangement: 'one_off',
+    address: 'Riverside Park', town: 'Abergele', region: 'Wales', postcode: 'LL22 7ZZ', show_address: 'yes', event_start: day(30), event_end: day(31), rent_text: '£40 a pitch', sells: 'food', trader_types: 'Street food and craft traders',
+    website: 'https://example.org/apply', enquiry_url: 'https://example.org/apply' };
+  assert.match(loc(await adminPost(s, draftPath, { action: 'save', ...save })), /validation:.*kind of opportunity/, 'the category must be chosen');
+  assert.match(loc(await adminPost(s, draftPath, { action: 'save', ...save, category: 'market', website: '', enquiry_url: '', enquiry_email: 'stalls@example.org' })), /validation:Give a web address/, 'a web address is kept');
+  assert.equal(subRow(s, id).published_json, null);
+  assert.match(loc(await adminPost(s, draftPath, { action: 'save', ...save, category: 'market' })), /ok:save/);
+  assert.match(loc(await adminPost(s, draftPath, { action: 'approve' })), /confirm_you_checked_the_organiser_page/);
+  assert.match(loc(await adminPost(s, draftPath, { action: 'approve', checked: 'on' })), /ok:approve/);
+  assert.equal(subRow(s, id).next_confirmation_at, null, 'no organiser availability lifecycle');
+  // Delivered with the organiser form off, then verified on the site.
+  let now = new Date().toISOString();
+  await core.directTick(s.env, now); await rebuild(s.catEnv, now); now = minutes(now, 10); await core.directTick(s.env, now);
+  const done = subRow(s, id);
+  assert.equal(done.status, 'published'); assert.equal(done.delivery_state, 'live');
+  const cat = s.catDb.sqlite.prepare('SELECT origin,status,title,application_url FROM listings WHERE id=?').get(done.listing_id);
+  assert.deepEqual({ origin: cat.origin, status: cat.status, title: cat.title }, { origin: 'direct', status: 'published', title: 'Riverside Night Market' });
+  const kase = s.db.sqlite.prepare('SELECT status,resolution FROM customer_inbox WHERE id=?').get(ref);
+  assert.equal(kase.status, 'resolved'); assert.ok(kase.resolution.includes(done.listing_id), 'resolved with the live link');
+  assert.equal(s.db.sqlite.prepare('SELECT COUNT(*) AS n FROM direct_outbox').get().n, 0, 'nothing emailed to the organiser');
+  assert.ok(!JSON.stringify(s.store.get('catalogue:current') ?? '').includes('organiser@example.org'), 'the private enquiry email is not in the catalogue snapshot');
+  // Confirmed still available by the administrator: a new revision; then withdrawn.
+  assert.match(loc(await adminPost(s, draftPath, { action: 'confirm' })), /ok:confirm/);
+  assert.equal(subRow(s, id).revision, 2);
+  assert.match(loc(await adminPost(s, draftPath, { action: 'withdraw' })), /ok:withdraw/);
+  now = minutes(now, 6); await core.directTick(s.env, now); await rebuild(s.catEnv, now);
+  assert.notEqual(s.catDb.sqlite.prepare('SELECT status FROM listings WHERE id=?').get(done.listing_id).status, 'published');
+  // A second enquiry that is not published: never an email, even if asked; the case gets a note and stays open.
+  await s.call('/api/v3/session');
+  const ref2 = (await (await s.call('/api/v3/inbox/organiser_submission', { method: 'POST', json: { ...enquiry, event_name: 'Spam Fair' } })).json()).reference;
+  const draft2 = loc(await adminPost(s, '/ops/inbox/' + ref2, { action: 'create_listing' }));
+  assert.match(loc(await adminPost(s, draft2, { action: 'reject', reason: 'Not a trader opportunity', notify: 'on' })), /ok:reject/);
+  assert.equal(s.db.sqlite.prepare('SELECT COUNT(*) AS n FROM direct_outbox').get().n, 0);
+  assert.equal(s.db.sqlite.prepare('SELECT status FROM customer_inbox WHERE id=?').get(ref2).status, 'investigating');
+  // Other kinds of case offer no listing; the organiser form stays off.
+  assert.ok(!(await (await s.call('/ops/inbox')).text()).includes('create_listing'));
+  assert.equal((await s.call('/api/v3/direct/form')).status, 404);
+});

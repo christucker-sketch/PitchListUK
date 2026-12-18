@@ -18,7 +18,7 @@ import {seoPageBody,opportunityBody,opportunityMeta} from './customer-ssr.mjs';
 import {isDirectPath,directRoute,countPageView} from './direct-routes.mjs';
 import {LEGAL_PAGES,LEGAL_VERSIONS} from './legal-versions.mjs';
 import {createInboxItem,recordAcceptance,coolingOff,coolingOffCancel,retentionTick,inboxNotifyTick,billingNoticeTick} from './customer-compliance.mjs';
-import {directTick,directEnabled} from './direct-core.mjs';
+import {directTick,directEnabled,catalogueConnected} from './direct-core.mjs';
 import {indexNowKey,indexNowKeyFile,indexNowTick} from './indexnow.mjs';
 import {pitchListExportTick} from './pitchlist-export.mjs';
 import {recordServerEvent,analyticsTick,internalEmail,automated} from './customer-analytics.mjs';
@@ -357,8 +357,9 @@ export default {
     if(env.V3_CUSTOMER_DB&&(production(env)||env.V3_CUSTOMER_MODE==='restricted_shadow_preview')){const t=new Date().toISOString();
       ctx.waitUntil((async()=>{if(new Date(t).getUTCMinutes()<5){await retentionTick(env,t);await analyticsTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'analytics','failed'));}await inboxNotifyTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'inbox_notify','failed'));await billingNoticeTick(env,t).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'billing_notice','failed'));})());}
     // Direct submissions: deliveries, verification on the site, the availability lifecycle and retention.
-    // Everything it does is stored, so a failed or skipped run is caught up by the next one.
-    if(directEnabled(env)&&env.V3_CUSTOMER_DB)ctx.waitUntil(directTick(env,new Date().toISOString()).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'direct_tick','failed')));
+    // Everything it does is stored, so a failed or skipped run is caught up by the next one. With the organiser
+    // form off, a connected catalogue still receives listings approved from inbox enquiries (no lifecycle).
+    if((directEnabled(env)||catalogueConnected(env))&&env.V3_CUSTOMER_DB)ctx.waitUntil(directTick(env,new Date().toISOString()).catch(()=>noteCustomerEvent(env.V3_CUSTOMER_DB,'direct_tick','failed')));
     if(env.V3_CUSTOMER_MODE==='restricted_shadow_preview'||production(env)&&env.V3_PUBLIC_ENABLED==='true')ctx.waitUntil(readCatalogue(env,new Date().toISOString()).then(async s=>{
       await recordInventoryChanges(env.V3_CUSTOMER_DB,s.rows,new Date().toISOString());
       // IndexNow (production with INDEXNOW_KEY only): announce newly appeared pages. Its failure never affects the inventory log.
