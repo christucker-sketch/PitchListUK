@@ -13,7 +13,7 @@ import worker from '../../platform/findpitches-v3/customer-worker.mjs';
 import { LEGAL_VERSIONS, LEGAL_PAGES } from '../../platform/findpitches-v3/legal-versions.mjs';
 import { TERMS_VERSION, PRIVACY_VERSION } from '../../platform/findpitches-v3/direct-core.mjs';
 import { BUSINESS, ADDRESS_LINE } from '../../platform/findpitches-v3/business.mjs';
-import { render, markdown, parse, resolve } from '../../operations/findpitches-v3/build-legal-pages.mjs';
+import { render, markdown, parse, resolve, blockers } from '../../operations/findpitches-v3/build-legal-pages.mjs';
 import { openLocalD1 } from '../../operations/findpitches-v3/local-d1.mjs';
 
 const PUBLIC = new URL('../../web/findpitches-v3-web/public/', import.meta.url);
@@ -82,9 +82,18 @@ test('the Markdown subset, site-state blocks and business details render as inte
 test('a release build refuses while anything blocks publication; a check never writes files', () => {
   const script = fileURLToPath(new URL('../../operations/findpitches-v3/build-legal-pages.mjs', import.meta.url));
   const before = read('legal-privacy.html');
-  assert.throws(() => execFileSync(process.execPath, [script, '--release'], { stdio: 'pipe' }), e => /Refusing to build for release/.test(String(e.stdout)));
+  // A draft, an unset effective date, a passage to complete or an unknown token each block publication.
+  const sample = blockers('---\nid: x\nversion: 1.0-draft.1\nstatus: draft for review\neffective:\n---\nText [[TO COMPLETE: a name]] {{nope}}\n');
+  assert.ok(sample.draft && sample.effective === null && sample.todo.length === 1 && sample.tokens.length === 1);
+  const { docs } = render(), blocked = docs.some(d => { const b = blockers(d.source); return b.draft || !b.effective || b.todo.length || b.discrepancies.length || b.tokens.length; });
   const out = execFileSync(process.execPath, [script, '--check'], { encoding: 'utf8' });
-  assert.match(out, /DRAFT/); assert.equal(read('legal-privacy.html'), before);
+  assert.equal(read('legal-privacy.html'), before);
+  if (blocked) {
+    assert.match(out, /Not publishable yet/);
+    assert.throws(() => execFileSync(process.execPath, [script, '--release'], { stdio: 'pipe' }), e => /Refusing to build for release/.test(String(e.stdout)));
+  } else assert.match(out, /No blockers found in the documents/); // Release B (18 Dec 2026): all four documents published.
+  // A live-state text (version_live) shows the date it takes effect (effective_live), not the earlier version's date.
+  for (const d of docs.filter(x => x.meta.effective_live)) assert.ok(read(`legal-${d.meta.id}-live.html`).includes(`version ${d.meta.version_live} · effective ${d.meta.effective_live}`), d.meta.id);
 });
 
 test('linked from the footer, sign-in, pricing, the organiser form and the manage page; the form separates terms from the privacy notice', () => {
