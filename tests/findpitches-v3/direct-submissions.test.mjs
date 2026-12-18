@@ -471,3 +471,26 @@ test('listing reports and complaints: stored durably, urgent ones flagged, repea
   const opp = fs.readFileSync(new URL('../../web/findpitches-v3-web/public/assets/js/pages/opportunity.js', import.meta.url), 'utf8');
   assert.ok(opp.includes('value="fraud"') && opp.includes('value="unlawful"') && opp.includes('id="rpE"'));
 });
+
+// The link in the administrator email (…/ops/inbox) must open in production, where every other /ops/ path needs the
+// operator token: it asks a person to sign in, then shows the case to an allowlisted administrator only (18 Dec fix).
+test('production: the inbox link in administrator emails opens the sign-in page, then the case for an allowlisted administrator; other /ops/ tools still need the operator token', async t => {
+  const s = stack(t, { mode: 'production_public' }); await seed(s);
+  await s.call('/api/v3/session');
+  const r1 = await s.call('/api/v3/inbox/organiser_submission', { method: 'POST', json: { event_name: 'Riverside Night Market', organiser_name: 'Pat Organiser', email: 'pat@example.org', market: 'GB', location: 'Riverside Park, Abergele', application_url: 'https://example.org/apply' } });
+  assert.equal(r1.status, 201); const ref = (await r1.json()).reference;
+  for (const path of ['/ops/inbox', '/ops/inbox/' + ref]) {
+    const r = await s.call(path), html = await r.text();
+    assert.equal(r.status, 401, path + ' asks a person to sign in (not the operator-token refusal)');
+    assert.match(html, /Sign in/, path); assert.ok(!html.includes('Riverside Night Market'), path + ' shows nothing before sign-in');
+  }
+  await s.signIn('someone@example.org');
+  assert.equal((await s.call('/ops/inbox/' + ref)).status, 403, 'a signed-in customer who is not on the allowlist is refused');
+  s.signOut(); await s.signIn(ADMIN);
+  assert.ok((await (await s.call('/ops/inbox')).text()).includes(ref));
+  const detail = await s.call('/ops/inbox/' + ref); assert.equal(detail.status, 200); assert.ok((await detail.text()).includes('Riverside Night Market'));
+  assert.equal((await adminPost(s, '/ops/inbox/' + ref, { action: 'resolve', note: 'Listed and replied' })).status, 303);
+  assert.equal(s.db.sqlite.prepare('SELECT status FROM customer_inbox WHERE id=?').get(ref).status, 'resolved');
+  for (const path of ['/ops/preflight', '/ops/inboxes', '/ops/'])
+    assert.equal((await s.call(path)).status, 403, path + ' still needs the operator token, even for a signed-in administrator');
+});
